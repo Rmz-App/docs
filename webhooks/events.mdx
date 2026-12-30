@@ -24,7 +24,7 @@ description: "All 13 webhook events, when RMZ sends each one, and a real payload
 | `subscription.unpaused` | A paused subscription continues |
 
 <Warning>
-  Not every subscription that ends sends an event. One without a saved card, including a free trial, usually ends silently, and so does one that was canceled for the end of its period. Store `current_period_end` and close access when it passes, or check with [Look up subscriptions](/merchant-api/subscriptions/lookup-subscriptions).
+  A refund or a canceled order can end a subscription too. Then you may get only the order's `order.status.changed`, with status `5` or `6`. Close the access on those statuses as well, and when `current_period_end` passes with no renewal, or check with [Look up subscriptions](/merchant-api/subscriptions/lookup-subscriptions).
 </Warning>
 
 A webhook set to all events also gets events RMZ adds later. Answer `2xx` to an event you don't know, and ignore it.
@@ -170,7 +170,7 @@ This is the bank transfer order from review (`2`) to completed (`4`):
     "discount_amount": "0.00",
     "balance_paid": "0.00",
     "cost": "431.84",
-    "current_status": 2,
+    "current_status": 4,
     "source": "embed",
     "customer_note": null,
     "meta": {
@@ -274,12 +274,8 @@ This is the bank transfer order from review (`2`) to completed (`4`):
 }
 ```
 
-- `status.status` is the new status.
+- `status.status` is the new status. `current_status` is the same number.
 - `statuses` is the full history, newest first.
-
-<Warning>
-  In this event `current_status` still holds the status **before** the change, as you see above: `2`, while the order is now `4`. Always read `status.status`.
-</Warning>
 
 An order that is paid by card and completes at once sends only `order.created`, with `status.status` `4`. To deliver from your server, handle both events and check for `4`.
 

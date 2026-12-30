@@ -247,11 +247,11 @@ The Node.js sample needs Node.js 22.13 or later and `npm install express`. The P
 - **Save first, work later.** RMZ waits 3 seconds. A slow email or API call would turn a good delivery into a failure, and you would get the event again.
 - **`event_id` is the key of the table.** A repeated event changes nothing.
 - **Orders have their own table.** An event you [send again](/webhooks/reliability#send-again) has a new `event_id`, and a completed order can reach you through two events. The order's number stops a second delivery.
-- **Only status `4` delivers.** A bank transfer order arrives with status `2` and waits for your review. Read `status.status`: in `order.status.changed`, `current_status` still holds the [status before the change](/webhooks/payload-format#order-data).
+- **Only status `4` delivers.** A bank transfer order arrives with status `2` and waits for your review. Read the number in `status.status`.
 - **Access follows `status`, not the event's name.** `subscription.canceled` with `end_of_period` usually still has the status `active`, because the customer paid for that time.
 
 <Warning>
-  A subscription can end without an event: one without a saved card, or one canceled for the end of its period. Save `current_period_end` in `setAccess`, and close the access when that date passes and no newer event came.
+  A webhook can still be missed, for example while your server is down for long. Save `current_period_end` in `setAccess`, and check a subscription with [Look up subscriptions](/merchant-api/subscriptions/lookup-subscriptions) when that date passes and no newer event came.
 </Warning>
 
 <Warning>

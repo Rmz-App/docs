@@ -30,7 +30,7 @@ Every delivery is a `POST` with a JSON body.
 
 ## Order data
 
-`order.created` and `order.status.changed` put the order straight in `data`. These are the fields to build on. A payload carries more than these, such as copies of store and product settings. Don't use or store them, and ignore fields you don't know: they can change without notice.
+`order.created` and `order.status.changed` put the order straight in `data`. These are the fields to build on. A payload can carry more than these. Ignore fields you don't know: they can change without notice.
 
 | Field | Type | Description |
 |-------|------|-------------|
@@ -42,7 +42,7 @@ Every delivery is a `POST` with a JSON body.
 | `balance_paid` | string | The part paid from the customer's balance |
 | `cost` | string | Your cost for this order |
 | `status` | object | The current status. Read the number in `status.status`: see [order statuses](#order-statuses). |
-| `current_status` | integer | The same number in `order.created`. In `order.status.changed` it is the status **before** the change, so don't rely on it. |
+| `current_status` | integer | The same number as `status.status` |
 | `source` | string | `checkout` (your store, or a payment link made by the API), `embed` or `manual` |
 | `customer_note` | string or null | The customer's note on the order |
 | `coupon_id` | integer or null | The coupon used |
@@ -166,5 +166,5 @@ Subscription events put a `subscription` object in `data`, and sometimes extra f
 <Tip>
   Give access by `status`: allow `trialing` and `active`, and stop on `paused`, `canceled` and `expired`. For `past_due`, decide whether to keep the access while RMZ tries the charge again.
 
-  Also close access when `current_period_end` passes. Some subscriptions [end without an event](/webhooks/events).
+  Also close access when `current_period_end` passes with no renewal, and when the order is refunded or canceled: that can [end a subscription](/webhooks/events) too.
 </Tip>

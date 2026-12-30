@@ -81,7 +81,7 @@ When you send one of these, it replaces what is saved:
 | Parameter | What happens |
 |-----------|--------------|
 | `codes` | Replaces the unsold codes. A code you send again keeps its ID. Sold codes stay. `[]` removes every unsold code |
-| `subscriptionVariants` | A plan sent with its `id` is updated, one without an `id` is added, and a saved plan you leave out is deleted. Send `price`, `badge` and `features` each time: a plan sent without `price` becomes **free**, and one sent without `badge` or `features` loses them. An update saves only the `name` of a feature, not its `description` |
+| `subscriptionVariants` | A plan sent with its `id` is updated, one without an `id` is added, and a saved plan you leave out is deleted. A saved plan keeps the `price`, `duration`, `badge` and `features` you don't send. We still recommend sending the `price` each time. `features` sent as a list replaces the whole list. A plan whose `id` is no longer on the product needs a `price`: without one, the whole update is refused with `422`. An update saves only the `name` of a feature, not its `description` |
 | `course` | Replaces all sections and lessons, which affects the progress of enrolled customers. The API does not return the current content, so keep your own copy |
 | `categories`, `benefits`, `tags`, `related_products` | Replaces the links. `[]` clears them. Automatic categories do not change: they follow their own rules |
 | `extra_images`, `product_files` | Files you leave out are removed from the product. An ID that is not yours is skipped without an error |
