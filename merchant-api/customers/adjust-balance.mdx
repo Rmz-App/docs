@@ -1,0 +1,237 @@
+---
+title: Adjust customer balance
+description: Add store credit to a customer's balance, or take some away.
+---
+
+import AuthBearerHeader from "/snippets/auth-bearer-header.mdx";
+import RmzPlusRequired from "/snippets/rmz-plus-required.mdx";
+
+<div className="flex items-center gap-2 mb-4">
+  <span className="px-2 py-1 bg-blue-100 text-blue-800 rounded text-sm font-mono font-bold">POST</span>
+  <code>/customers/{"{id}"}/balance/adjust</code>
+</div>
+
+Adds to or takes from the balance a customer holds in your store. The balance is store credit, so adding to it does not take money from the store's own balance.
+
+<RmzPlusRequired />
+
+## Permission
+
+The API key needs the **Customer balances: Read & write** permission (`customers:write`) or **All permissions**. See [API key permissions](/merchant-api/overview#api-key-permissions).
+
+## Authentication
+
+<AuthBearerHeader />
+
+## Headers
+
+| Header | Value | Required |
+|--------|-------|----------|
+| `Authorization` | `Bearer YOUR_API_TOKEN` | Yes |
+| `Accept` | `application/json` | Recommended |
+| `Content-Type` | `application/json` | Yes |
+| `Idempotency-Key` | A unique text for this change, such as `gift-29-2026-12` | Recommended |
+
+## Path parameters
+
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| `id` | integer | Yes | Customer ID. You get it as `customer_id` from [List orders](/merchant-api/orders/list-orders) or [Get order](/merchant-api/orders/get-order) |
+
+## Request body
+
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| `amount` | number | Yes | Amount in SAR, from `0.01` to `999999.99` |
+| `type` | string | Yes | `credit` to add, `debit` to take away |
+| `description` | string | Yes | Reason for the change, up to 500 characters. It is saved in the balance history |
+
+## Example request
+
+<CodeGroup>
+```bash cURL
+curl -X POST "https://merchant-api.rmz.gg/shawarma/customers/29/balance/adjust" \
+  -H "Authorization: Bearer YOUR_API_TOKEN" \
+  -H "Accept: application/json" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: gift-29-2026-12" \
+  -d '{
+    "amount": 50,
+    "type": "credit",
+    "description": "Welcome gift"
+  }'
+```
+
+```javascript JavaScript
+const response = await fetch("https://merchant-api.rmz.gg/shawarma/customers/29/balance/adjust", {
+  method: "POST",
+  headers: {
+    "Authorization": "Bearer YOUR_API_TOKEN",
+    "Accept": "application/json",
+    "Content-Type": "application/json",
+    "Idempotency-Key": "gift-29-2026-12"
+  },
+  body: JSON.stringify({
+    amount: 50,
+    type: "credit",
+    description: "Welcome gift"
+  })
+});
+const result = await response.json();
+
+console.log(response.status, result);
+```
+
+```python Python
+import requests
+
+response = requests.post(
+    "https://merchant-api.rmz.gg/shawarma/customers/29/balance/adjust",
+    headers={
+        "Authorization": "Bearer YOUR_API_TOKEN",
+        "Accept": "application/json",
+        "Idempotency-Key": "gift-29-2026-12"
+    },
+    json={
+        "amount": 50,
+        "type": "credit",
+        "description": "Welcome gift"
+    }
+)
+result = response.json()
+
+print(response.status_code, result)
+```
+
+```php PHP
+<?php
+
+$ch = curl_init("https://merchant-api.rmz.gg/shawarma/customers/29/balance/adjust");
+curl_setopt($ch, CURLOPT_POST, true);
+curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+curl_setopt($ch, CURLOPT_HTTPHEADER, [
+    "Authorization: Bearer YOUR_API_TOKEN",
+    "Accept: application/json",
+    "Content-Type: application/json",
+    "Idempotency-Key: gift-29-2026-12"
+]);
+curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode([
+    "amount" => 50,
+    "type" => "credit",
+    "description" => "Welcome gift"
+]));
+
+$result = json_decode(curl_exec($ch), true);
+$status = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+
+print_r([$status, $result]);
+```
+</CodeGroup>
+
+## Success response
+
+**HTTP 200 OK**
+
+```json
+{
+  "message": "تم إضافة الرصيد بنجاح",
+  "data": {
+    "customer_id": 29,
+    "balance": 50,
+    "transaction": {
+      "id": 19,
+      "type": "credit",
+      "amount": 50,
+      "balance_after": 50,
+      "source": "api",
+      "description": "Welcome gift",
+      "created_at": "2026-12-30T07:09:41+03:00"
+    }
+  },
+  "api": "rmz.shawarma",
+  "timestamp": 1798603781
+}
+```
+
+The message means "Balance added". A debit returns `تم خصم الرصيد بنجاح` ("Balance deducted").
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `customer_id` | integer | Customer ID |
+| `balance` | number | The new balance in SAR |
+| `transaction.id` | integer | Transaction ID, also shown by [Get customer balance](/merchant-api/customers/get-balance) |
+| `transaction.type` | string | `credit` or `debit` |
+| `transaction.amount` | number | Amount changed |
+| `transaction.balance_after` | number | Balance right after the change |
+| `transaction.source` | string | Always `api` |
+| `transaction.description` | string | Your description |
+| `transaction.created_at` | string | Date and time in Riyadh time (`+03:00`) |
+
+## Safe retries
+
+Send an `Idempotency-Key` header so a retry never changes the balance twice. For 24 hours, a request with the same key returns the first result and changes nothing. Its message is `تمت العملية سابقاً` ("Already done"):
+
+```json
+{
+  "message": "تمت العملية سابقاً",
+  "data": {
+    "customer_id": 29,
+    "balance": 50,
+    "transaction": {
+      "id": 19,
+      "type": "credit",
+      "amount": 50,
+      "balance_after": 50,
+      "source": "api",
+      "description": "Welcome gift",
+      "created_at": "2026-12-30T07:09:41+03:00"
+    }
+  },
+  "api": "rmz.shawarma",
+  "timestamp": 1798603781
+}
+```
+
+<Warning>
+  A key belongs to your whole store, not to one customer or amount. Reusing a key for a different change returns the old result, and the new change is not made. Use a new key for each change.
+</Warning>
+
+Without the header, every request changes the balance.
+
+## Error responses
+
+| Code | Message | Cause |
+|------|---------|-------|
+| `400` | Your plan does not have the API Feature, please upgrade through https://app.rmz.gg/platform/pricing | The store is not on a plan with API access |
+| `401` | Unauthenticated. | The key is missing, wrong or revoked |
+| `403` | مفتاح الـ API لا يملك صلاحية write لهذا المورد | The key lacks a permission. `data.required_scope` is `customers:write` |
+| `403` | هذه الميزة غير متاحة في باقتك الحالية | "This feature is not available in your current plan": the plan has no customer balances |
+| `404` | Names the missing record | No customer with this ID in your store |
+| `422` | رصيد العميل غير كافي | "Not enough balance": a debit is larger than the balance |
+| `422` | The first invalid field | A field is missing or invalid. `data` lists every field |
+| `429` | عملية قيد التنفيذ، يرجى الانتظار | "In progress, please wait": another change for this customer is running. Retry with the same key |
+| `429` | Too Many Attempts. | You passed a [rate limit](/merchant-api/overview#rate-limits). Wait a minute, then retry |
+
+This endpoint allows 10 requests a minute.
+
+Example of a validation error:
+
+```json
+{
+  "message": "يجب أن يكون المبلغ على الأقل 0.01. (و 2 أخطاء أخرى)",
+  "data": {
+    "amount": [
+      "يجب أن يكون المبلغ على الأقل 0.01."
+    ],
+    "type": [
+      "type المحدد غير صالح."
+    ],
+    "description": [
+      "الوصف مطلوب"
+    ]
+  },
+  "api": "rmz.shawarma",
+  "timestamp": 1798603781,
+  "error": true
+}
+```

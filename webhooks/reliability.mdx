@@ -1,134 +1,85 @@
 ---
-title: "Reliability & Retries"
-description: "How RMZ handles webhook delivery failures, retries, and logging."
+title: "Webhook delivery and retries"
+description: "Timeouts, retries, duplicates, the delivery log and sending an event again."
 ---
 
-RMZ uses [Spatie Webhook Server](https://github.com/spatie/laravel-webhook-server) under the hood for reliable webhook delivery. This page covers the retry strategy, timeouts, and how delivery status is tracked.
+## What counts as delivered
 
-## Timeout
+RMZ marks a delivery as successful when your server answers with any `2xx` status within **3 seconds**. Everything else is a failure:
 
-Each webhook delivery attempt has a **3-second timeout**. If your server does not respond within 3 seconds, the attempt is marked as failed and may be retried.
+- Another status, such as `400` or `500`
+- No answer within 3 seconds
+- A connection or certificate error
 
-<Tip>
-  Return a 200 response immediately and process the webhook payload asynchronously (e.g., in a background job). This prevents timeouts for heavy processing.
-</Tip>
+Save the event, answer `200`, then do the slow work. The [guide](/guides/webhook-integration) shows how.
 
-## Retry Strategy
+RMZ follows up to 5 redirects, but most redirects turn the `POST` into a `GET` without a body. Enter the final address.
 
-Failed deliveries are retried using an **exponential backoff** strategy. The delay between attempts increases exponentially:
+## Retries
 
-| Attempt | Approximate Delay |
-|---------|-------------------|
-| 1st retry | ~10 seconds |
-| 2nd retry | ~100 seconds |
-| 3rd retry | ~1,000 seconds (~17 min) |
-| 4th retry | ~10,000 seconds (~2.8 hrs) |
+The **Attempts** setting, from 1 to 5, is the total number of tries. The wait grows each time.
 
-### Configurable Retries
+| Attempt | Sent |
+|---------|------|
+| 1 | At once |
+| 2 | 10 seconds after the first failure |
+| 3 | 100 seconds later (about 2 minutes) |
+| 4 | 1,000 seconds later (about 17 minutes) |
+| 5 | 10,000 seconds later (about 2 hours and 47 minutes) |
 
-When creating a webhook, you choose the maximum number of tries (1 to 5):
+Every attempt sends the same body, the same `event_id`, the same `X-RMZ-REQUEST-ID` and the same `Signature`. It goes to the address the webhook had when the event happened.
 
-| Tries Setting | Behavior |
-|---------------|----------|
-| 1 | Single attempt, no retries |
-| 2 | 1 initial attempt + 1 retry |
-| 3 | 1 initial attempt + 2 retries |
-| 4 | 1 initial attempt + 3 retries |
-| 5 | 1 initial attempt + 4 retries |
-
-<Note>
-  The `tries` setting includes the initial attempt. Setting tries to `3` means 1 initial attempt and 2 retries for a total of 3 delivery attempts.
-</Note>
-
-## Success Criteria
-
-A delivery is considered **successful** when your server responds with any `2xx` HTTP status code (200, 201, 202, etc.).
-
-A delivery is considered **failed** when:
-- Your server responds with a non-2xx status code (4xx, 5xx)
-- The connection times out (exceeds 3 seconds)
-- The connection is refused or DNS resolution fails
-
-## Delivery Logging
-
-Every webhook delivery attempt is logged with the following information:
-
-| Field | Description |
-|-------|-------------|
-| `uri` | The destination URL |
-| `payload` | The webhook payload (encrypted at rest) |
-| `status_code` | HTTP response status code (0 if no response received) |
-| `response` | Response body from your server |
-| `headers` | Response headers |
-| `is_pending` | `true` while delivery is in progress |
-| `is_error` | `true` if the final attempt failed |
-
-<Note>
-  Webhook payloads are encrypted at rest in the database for security. The `X-RMZ-REQUEST-ID` header value corresponds to the log entry ID.
-</Note>
-
-## Automatic Disabling of Failing Webhooks
-
-RMZ periodically evaluates webhook delivery history and automatically disables webhooks that are consistently failing. The default criteria are:
-
-| Parameter | Default | Description |
-|-----------|---------|-------------|
-| **Failure rate threshold** | 80% | Webhooks with a failure rate at or above this percentage are disabled |
-| **Minimum requests** | 5 | A webhook must have at least this many delivery attempts before it can be evaluated |
-| **Lookback period** | 3 months | Only delivery attempts within this window are considered |
-
-A delivery is counted as failed if `is_error` is true or the response status code is outside the 2xx range.
-
-When a webhook is disabled, the store owner can re-enable it from the dashboard after fixing the endpoint issue.
-
-## SSL Verification
-
-By default, RMZ verifies the SSL certificate of your webhook endpoint. Self-signed certificates or invalid certificates will cause delivery to fail.
-
-<Warning>
-  Always use HTTPS for your webhook endpoints. While the webhook will attempt delivery to HTTP URLs, sensitive order data (including customer details and digital codes) is included in the payload.
-</Warning>
-
-## Idempotency
-
-Webhooks may be delivered more than once due to retries or network issues. Design your webhook handler to be **idempotent** — processing the same event twice should produce the same result.
-
-Use the `X-RMZ-REQUEST-ID` header to detect duplicate deliveries:
-
-```javascript
-const processedRequests = new Set();
-
-app.post("/webhooks/rmz", (req, res) => {
-  const requestId = req.headers["x-rmz-request-id"];
-
-  if (processedRequests.has(requestId)) {
-    // Already processed, return success to prevent further retries
-    return res.status(200).json({ received: true, duplicate: true });
-  }
-
-  // Process the webhook...
-  processedRequests.add(requestId);
-
-  res.status(200).json({ received: true });
-});
-```
+After the last attempt RMZ stops. You can [send it again](#send-again) from the log.
 
 <Tip>
-  In production, store processed request IDs in a database or Redis rather than in-memory. Use a TTL of 7 days to automatically clean up old entries.
+  Choose 5 attempts for a webhook you depend on. It covers a server that is down for up to 3 hours.
 </Tip>
 
-## Best Practices
+## Duplicates
 
-1. **Respond quickly.** Return `200` immediately and process asynchronously. Do not perform slow operations (API calls, database writes, email sending) before responding.
+Your server can get the same event twice, for example when it handled the event but answered too late. Store `event_id` and skip the ones you already handled.
 
-2. **Handle retries.** Use the `X-RMZ-REQUEST-ID` header for deduplication. Store processed IDs to avoid duplicate processing.
+An event you send again by hand gets a **new** `event_id`. Protect important actions by their own number too: don't deliver order `80` twice, whatever the `event_id`.
 
-3. **Use HTTPS.** Protect sensitive customer and order data in transit.
+## Order of events
 
-4. **Verify signatures.** When signing is enabled, always [verify the signature](/webhooks/signature-verification) before processing the payload.
+Events can arrive out of order, because a failed one is tried later. Don't assume `order.created` comes before `order.status.changed`.
 
-5. **Set appropriate retry counts.** Use higher retry counts (3-5) for critical integrations and lower counts (1-2) for non-critical notifications.
+- For orders, `status.status` and the `statuses` history show where the order was when the event happened.
+- When the order matters, read the current state from the [Merchant API](/merchant-api/overview).
 
-6. **Monitor delivery status.** Check the webhook logs in your dashboard to identify persistent failures. Fix endpoint issues promptly to avoid missing events.
+## Delivery log
 
-7. **Handle all status codes.** If your server returns a non-2xx status intentionally (e.g., `422` for an invalid payload), be aware that RMZ will retry the delivery.
+**Settings > API & webhooks** shows every delivery. You can filter by status.
+
+| Status | Meaning |
+|--------|---------|
+| Succeeded | Your server answered `2xx` |
+| Failed | Every attempt so far failed |
+| Sending | Not sent yet, or waiting for an answer |
+
+Open a delivery to see the payload, the headers, the status code and how long it took. A status code of `0` means your server gave no answer at all. What your server wrote in its answer is not shown, so log it on your side.
+
+## Send again
+
+| From | What is sent |
+|------|--------------|
+| A delivery in the log, **Retry** | The same data to the webhook's **current** address, signed with its current key, with a new `event_id` |
+| An order's page, **Resend webhook** | `order.created` with the order as it is **now**, to every enabled webhook that has this event |
+
+The webhook must be on. You can resend up to 30 deliveries a minute from the log.
+
+## If your server was down
+
+1. Fix it, and check that it answers `2xx` within 3 seconds.
+2. Filter the log by **Failed**.
+3. Send those deliveries again.
+4. For a long outage, list the orders you missed with the [Merchant API](/merchant-api/orders/list-orders).
+
+## Checklist
+
+- [Verify the signature](/webhooks/signature-verification) on every request.
+- Answer `2xx` within 3 seconds.
+- Skip an `event_id` you already handled.
+- Answer `2xx` to events you don't use.
+- Deliver an order only when `status.status` is `4`.

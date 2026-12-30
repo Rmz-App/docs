@@ -1,130 +1,181 @@
 ---
-title: "Guest Cart & Cart Tokens"
-description: "How unauthenticated visitors can manage shopping carts using the X-Cart-Token header."
+title: "Guest cart"
+description: "Keep a cart for visitors who are not signed in, and move it to the customer at sign-in."
 ---
 
-Guest visitors can browse products and manage a shopping cart without authenticating. Cart state is tracked via a cart token passed in the `X-Cart-Token` header.
+A visitor can fill a cart before signing in. The cart token connects the visitor to that cart.
 
-## How It Works
+## Get a cart token
 
-1. When a guest adds their first item to the cart, the API creates a cart and returns a `cart_token` in the response
-2. Store this token on the client (e.g., in `localStorage` or a cookie)
-3. Include it in all subsequent cart and checkout requests via the `X-Cart-Token` header
-4. When the customer authenticates, the cart is associated with their account and a `cart_token` is returned in the auth response
-
-## X-Cart-Token Header
-
-```
-X-Cart-Token: cart_abc123
-```
-
-Include this header on all cart-related requests:
-
-- `GET /cart`
-- `POST /cart/add`
-- `PATCH /cart/items/{id}`
-- `DELETE /cart/items/{id}`
-- `DELETE /cart/clear`
-- `GET /cart/count`
-- `GET /cart/validate`
-- `GET /cart/summary`
-- `POST /cart/coupon`
-- `DELETE /cart/coupon`
-- `POST /checkout`
-
-## Example: Guest Cart Flow
+Read the cart or add a product without a token. The API creates a cart and returns its `cart_token`.
 
 <CodeGroup>
+```bash cURL
+curl "https://front.rmz.gg/api/cart" \
+  -H "Accept: application/json" \
+  -H "X-Public-Key: YOUR_PUBLIC_KEY" \
+  -H "X-Secret-Key: YOUR_SECRET_KEY" \
+  -H "X-Timestamp: $(date +%s)"
+```
+
 ```javascript JavaScript
-// 1. Add item to cart (first time, no token yet)
-const addResponse = await fetch("https://front.rmz.gg/api/cart/add", {
-  method: "POST",
-  headers: { "Content-Type": "application/json" },
-  body: JSON.stringify({ product_id: 101, qty: 1 })
+const response = await fetch("https://front.rmz.gg/api/cart", {
+  headers: {
+    "Accept": "application/json",
+    "X-Public-Key": "YOUR_PUBLIC_KEY",
+    "X-Timestamp": Math.floor(Date.now() / 1000).toString()
+  }
 });
-const addData = await addResponse.json();
-
-// 2. Store the cart token from the response
-const cartToken = addData.data.cart_token;
-localStorage.setItem("cart_token", cartToken);
-
-// 3. Use the token for subsequent requests
-const cartResponse = await fetch("https://front.rmz.gg/api/cart", {
-  headers: { "X-Cart-Token": cartToken }
-});
-const cart = await cartResponse.json();
+const data = await response.json();
 ```
 
 ```python Python
+import time
 import requests
 
-# 1. Add item to cart
-add_response = requests.post("https://front.rmz.gg/api/cart/add", json={
-    "product_id": 101,
-    "qty": 1
-})
-cart_token = add_response.json()["data"]["cart_token"]
-
-# 2. Use the token for subsequent requests
-cart_response = requests.get("https://front.rmz.gg/api/cart", headers={
-    "X-Cart-Token": cart_token
-})
-cart = cart_response.json()
+response = requests.get(
+    "https://front.rmz.gg/api/cart",
+    headers={
+        "Accept": "application/json",
+        "X-Public-Key": "YOUR_PUBLIC_KEY",
+        "X-Secret-Key": "YOUR_SECRET_KEY",
+        "X-Timestamp": str(int(time.time())),
+    },
+)
+data = response.json()
 ```
 
-```php PHP
-// 1. Add item to cart
-$addResponse = Http::post("https://front.rmz.gg/api/cart/add", [
-    "product_id" => 101,
-    "qty" => 1
-]);
-$cartToken = $addResponse->json()["data"]["cart_token"];
+```php PHP (Laravel)
+use Illuminate\Support\Facades\Http;
 
-// 2. Use the token for subsequent requests
-$cartResponse = Http::withHeaders([
-    "X-Cart-Token" => $cartToken
+$response = Http::withHeaders([
+    "Accept" => "application/json",
+    "X-Public-Key" => "YOUR_PUBLIC_KEY",
+    "X-Secret-Key" => "YOUR_SECRET_KEY",
+    "X-Timestamp" => (string) time(),
 ])->get("https://front.rmz.gg/api/cart");
-$cart = $cartResponse->json();
+$data = $response->json();
 ```
 </CodeGroup>
 
-## Cart Token After Authentication
-
-When a customer authenticates via the OTP flow, the verify response includes a `cart_token`. Use this token for all subsequent cart operations alongside the `Authorization` header.
+### Response
 
 ```json
 {
   "success": true,
   "data": {
-    "type": "authenticated",
-    "token": "1|abc123xyz...",
-    "cart_token": "cart_xyz789",
-    "customer": { ... }
+    "cart_token": "YOUR_CART_TOKEN",
+    "items": [],
+    "count": 0,
+    "subtotal": 0,
+    "discount_amount": 0,
+    "total": 0,
+    "total_before_tax": 0,
+    "coupon": null,
+    "currency": "SAR",
+    "tax": {
+      "enabled": false,
+      "rate": 0,
+      "rate_formatted": "0%",
+      "amount": 0,
+      "amount_formatted": 0,
+      "country_code": null,
+      "country_name": null
+    },
+    "review_token": "772767efa1d24fb88414086a08154e6802b723ced3eff4876f41e2a495bc9468"
   }
 }
 ```
 
-For authenticated checkout requests, include both headers:
+Save the `cart_token` from the response's `data` in the visitor's browser, for example in `localStorage`. In the JavaScript sample it is `data.data.cart_token`.
 
-```bash
-curl -X POST "https://front.rmz.gg/api/checkout" \
-  -H "Authorization: Bearer 1|abc123xyz..." \
-  -H "X-Cart-Token: cart_xyz789" \
-  -H "Content-Type: application/json"
+<Note>
+The JavaScript samples run in the browser with the public key only. The cURL, Python and PHP samples run on your server with the secret key. Never put the secret key in a browser.
+</Note>
+
+## Send the token
+
+Add the token to every cart request:
+
+| Header | Value |
+|--------|-------|
+| `X-Cart-Token` | The `cart_token` that you saved |
+
+<CodeGroup>
+```bash cURL
+curl "https://front.rmz.gg/api/cart" \
+  -H "Accept: application/json" \
+  -H "X-Cart-Token: YOUR_CART_TOKEN" \
+  -H "X-Public-Key: YOUR_PUBLIC_KEY" \
+  -H "X-Secret-Key: YOUR_SECRET_KEY" \
+  -H "X-Timestamp: $(date +%s)"
 ```
 
-<Tip>
-Always persist the cart token on the client side. If the token is lost, the guest cart cannot be recovered.
-</Tip>
+```javascript JavaScript
+const response = await fetch("https://front.rmz.gg/api/cart", {
+  headers: {
+    "Accept": "application/json",
+    "X-Cart-Token": "YOUR_CART_TOKEN",
+    "X-Public-Key": "YOUR_PUBLIC_KEY",
+    "X-Timestamp": Math.floor(Date.now() / 1000).toString()
+  }
+});
+const data = await response.json();
+```
 
-## Public Endpoints (No Auth Required)
+```python Python
+import time
+import requests
 
-The following endpoints work without any authentication and do not require a cart token:
+response = requests.get(
+    "https://front.rmz.gg/api/cart",
+    headers={
+        "Accept": "application/json",
+        "X-Cart-Token": "YOUR_CART_TOKEN",
+        "X-Public-Key": "YOUR_PUBLIC_KEY",
+        "X-Secret-Key": "YOUR_SECRET_KEY",
+        "X-Timestamp": str(int(time.time())),
+    },
+)
+data = response.json()
+```
 
-- All `GET /store/*` endpoints
-- All `GET /products/*` endpoints
-- All `GET /categories/*` endpoints
-- All `GET /pages/*` endpoints
-- All `GET /components/*` endpoints
-- All `GET /reviews/*` endpoints
-- `GET /featured-products`
+```php PHP (Laravel)
+use Illuminate\Support\Facades\Http;
+
+$response = Http::withHeaders([
+    "Accept" => "application/json",
+    "X-Cart-Token" => "YOUR_CART_TOKEN",
+    "X-Public-Key" => "YOUR_PUBLIC_KEY",
+    "X-Secret-Key" => "YOUR_SECRET_KEY",
+    "X-Timestamp" => (string) time(),
+])->get("https://front.rmz.gg/api/cart");
+$data = $response->json();
+```
+</CodeGroup>
+
+<Warning>
+Read `cart_token` from every cart response and save it again. An unknown token does not give an error. You get a new empty cart with a new token.
+</Warning>
+
+## Move the cart at sign-in
+
+Signing in alone does not move the cart. Send `X-Cart-Token` together with the customer token on the first cart request after sign-in. What happens depends on the customer:
+
+| The customer | Result |
+|--------------|--------|
+| Has no cart in this store | The guest cart becomes the customer's cart |
+| Already has a cart in this store, also an empty one from an earlier purchase | The customer's own cart is used. The guest cart is **not** merged into it. |
+
+Most returning customers have a cart, so read the guest cart before sign-in. If the first cart response after sign-in has another `cart_token`, add the guest products again with [`POST /cart/add`](/storefront-api/cart/manage-cart), then [apply the coupon](/storefront-api/cart/coupons) again if there was one.
+
+After sign-in the customer token is enough to reach the cart. A cart that belongs to a customer cannot be opened with its cart token alone.
+
+## What needs a customer
+
+| Without sign-in | With a customer token |
+|-----------------|-----------------------|
+| Read the store, products, categories and reviews | [Checkout](/storefront-api/checkout) and its result |
+| Add, change and remove cart products | [Profile](/storefront-api/authentication/customer-profile) |
+| Apply most coupons | [Orders](/storefront-api/orders) and [wishlist](/storefront-api/wishlist) |
+| | Coupons with customer rules, and writing reviews |

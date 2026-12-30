@@ -1,242 +1,332 @@
 ---
-title: "Products"
-description: "Browse, search, and query products using sdk.products — including Firebase/Supabase-style method chaining."
+title: "Products and categories"
+description: "List, filter, search and read products and categories with the SDK."
 ---
 
-The `sdk.products` namespace provides both direct methods and a chainable query builder for retrieving products. All product listing methods are public and do not require authentication.
+These methods need only the public key.
 
-## Query Builder
+## `products.getAll(params?)`
 
-The SDK provides a Firebase/Supabase-style query builder for intuitive product filtering:
-
-```typescript
-// Chain where, orderBy, and limit
-const products = await sdk.products
-  .where('featured', '=', true)
-  .orderBy('created_at', 'desc')
-  .limit(8)
-  .get();
-
-// Filter by category and price
-const expensive = await sdk.products
-  .where('category', '=', 'electronics')
-  .orderBy('price', 'desc')
-  .limit(10)
-  .get();
-
-// Price range filtering
-const midRange = await sdk.products
-  .where('price', '>=', 50)
-  .get();
-```
-
-**Supported `where` fields and operators:**
-
-| Field | Operators | Example |
-|-------|-----------|---------|
-| `featured` | `=` | `.where('featured', '=', true)` |
-| `category` | `=` | `.where('category', '=', 'electronics')` |
-| `price` | `>=`, `<=` | `.where('price', '>=', 100)` |
-
-**Chainable methods:**
-
-| Method | Description |
-|--------|-------------|
-| `.where(field, operator, value)` | Add a filter condition |
-| `.orderBy(field, direction)` | Sort results (`'asc'` or `'desc'`) |
-| `.limit(count)` | Limit the number of results |
-| `.get()` | Execute the query and return `Product[]` |
-
-## Direct Methods
-
-### `products.getAll(params?)`
-
-Get a paginated list of products with optional filtering.
-
-```typescript
+```javascript
 const { data, pagination } = await sdk.products.getAll({
-  page: 1,
-  per_page: 12,
   category: 'electronics',
-  sort: 'price_asc'
+  sort: 'price_asc',
+  per_page: 1,
+});
+
+console.log(data[0].name, data[0].price.formatted, pagination.total);
+```
+
+```json
+{
+  "data": [
+    {
+      "id": 9,
+      "name": "Wireless headphones",
+      "marketing_title": null,
+      "slug": "wireless-headphones",
+      "description": "<p>Clear sound and a long battery life.</p>",
+      "short_description": "Clear sound and a long battery life....",
+      "type": "product",
+      "status": 1,
+      "is_featured": false,
+      "is_noticeable": true,
+      "is_new": false,
+      "is_discounted": true,
+      "is_discount_expired": false,
+      "show_reviews": 1,
+      "price": {
+        "original": "349.00",
+        "actual": "279.00",
+        "discount": "279.00",
+        "discount_expiry": null,
+        "show_discount_countdown": false,
+        "show_discount_savings": false,
+        "savings_amount": 70,
+        "formatted": "279.00",
+        "formatted_original": "349.00",
+        "discount_percentage": 20,
+        "currency": "SAR"
+      },
+      "bnpl": {
+        "enabled": false,
+        "currency": "SAR",
+        "providers": []
+      },
+      "stock": {
+        "available": 47,
+        "unlimited": null,
+        "min_qty": null,
+        "codes_count": 0,
+        "is_in_stock": true
+      },
+      "sales": {
+        "badge": null
+      },
+      "image": {
+        "id": 24,
+        "url": "https://app.rmz.gg/storage/products/headphones.jpg",
+        "full_link": "https://app.rmz.gg/storage/products/headphones.jpg",
+        "path": "products/",
+        "filename": "headphones.jpg",
+        "alt_text": "Wireless headphones"
+      },
+      "categories": [
+        {
+          "id": 12,
+          "name": "Electronics",
+          "slug": "electronics",
+          "description": null,
+          "image": null,
+          "icon": null,
+          "is_active": true,
+          "sort_order": null,
+          "created_at": "2026-12-26T09:34:35.000000Z",
+          "updated_at": "2026-12-30T03:58:51.000000Z"
+        }
+      ],
+      "fields": null,
+      "meta": null,
+      "metadata": null,
+      "custom": [],
+      "tags": null,
+      "seo": {
+        "meta_title": null,
+        "meta_description": null
+      },
+      "created_at": "2026-12-26T03:39:07.000000Z",
+      "updated_at": "2026-12-30T04:01:45.000000Z"
+    }
+  ],
+  "pagination": {
+    "current_page": 1,
+    "last_page": 3,
+    "per_page": 1,
+    "total": 3,
+    "from": 1,
+    "to": 1,
+    "has_more_pages": true,
+    "next_page_url": "https://front.rmz.gg/api/products?page=2",
+    "prev_page_url": null
+  }
+}
+```
+
+The product's category list is cut to one above.
+
+| Parameter | Type | Default | Description |
+|-----------|------|---------|-------------|
+| `page` | `number` | `1` | Page number |
+| `per_page` | `number` | `12` | 1 to 50 |
+| `category` | `string` | None | Category slug |
+| `search` | `string` | None | Text to find, up to 255 characters |
+| `sort` | `string` | None | `price_asc`, `price_desc`, `name_asc`, `name_desc`, `created_asc` or `created_desc` |
+| `price_min`, `price_max` | `number` | None | Range of the price before any discount |
+| `featured` | `0` or `1` | None | `1` returns only featured products. `0` changes nothing |
+| `in_stock` | `0` or `1` | None | `1` leaves out sold-out codes. It does not check stock counts, so read `stock.is_in_stock` too. `0` changes nothing |
+| `type` | `string` | None | `subscription` or `course` |
+
+The last four rows work, but aren't in the TypeScript types. A value outside these limits gives `422`.
+
+### Product fields
+
+| Field | Description |
+|-------|-------------|
+| `type` | `product`, `code`, `service`, `subscription`, `course` or another type of the store |
+| `price.actual` | What the customer pays, as a string |
+| `price.formatted` | The same price, ready to show. It has no currency. |
+| `price.original` | The price before the discount |
+| `price.discount_percentage` | A whole number, `0` without a discount |
+| `stock.is_in_stock` | Whether any units are left |
+| `stock.min_qty` | The smallest quantity, or `null` |
+| `image.url` | Full image address. `image` can be `null`. |
+| `fields` | Questions to ask before adding to the cart, or `null`. See [Custom fields](/storefront-sdk/cart#custom-fields). |
+| `subscription_variants` | Plans of a subscription. You need the `id` of one to add it to the cart. |
+| `variants` | Options of a physical product, such as sizes. `items` holds each variant with its `id`, `price` and `stock`. |
+| `course` | Sections and lessons of a course, without the lesson content |
+
+`subscription_variants`, `variants` and `course` are present only on products that have them.
+
+## `products.getBySlug(slug)`
+
+```javascript
+const product = await sdk.products.getBySlug('smart-watch');
+
+for (const field of product.fields ?? []) {
+  console.log(field.name, field.type, field.required);
+}
+```
+
+It returns one product with the fields above. This product has two custom fields:
+
+```json
+{
+  "fields": [
+    {
+      "name": "Strap color",
+      "type": "select",
+      "required": true,
+      "options": [
+        {
+          "name": "White",
+          "price": 0
+        },
+        {
+          "name": "Black",
+          "price": 10
+        }
+      ]
+    },
+    {
+      "name": "Name on the box",
+      "type": "text",
+      "required": false
+    }
+  ]
+}
+```
+
+A subscription has its plans:
+
+```json
+{
+  "subscription_variants": [
+    {
+      "id": 3,
+      "price": "99.00",
+      "badge": null,
+      "duration": "monthly",
+      "duration_text": "شهر",
+      "duration_text_en": "1 Month",
+      "formatted_price": "99.00",
+      "features": []
+    }
+  ]
+}
+```
+
+A physical product with sizes or colors has its variants:
+
+```json
+{
+  "variants": {
+    "options": [
+      {
+        "id": 1,
+        "name": "Size",
+        "values": [
+          {
+            "id": 1,
+            "value": "A3"
+          }
+        ]
+      }
+    ],
+    "items": [
+      {
+        "id": 1,
+        "sku": "POSTER-A3",
+        "price": "55.00",
+        "formatted_price": "55.00",
+        "stock": 5,
+        "option_values": [
+          "A3"
+        ]
+      }
+    ]
+  }
+}
+```
+
+`stock` is `null` when there is no limit.
+
+An unknown slug gives `404`. `products.getById()` doesn't work, because the API finds products by slug only.
+
+## `products.search(query, options?)`
+
+```javascript
+const { data, pagination } = await sdk.products.search('watch', {
+  price_min: 100,
+  sort: 'price_asc',
+  per_page: 5,
 });
 ```
 
-**Parameters:**
+`query` needs 2 to 255 characters. A shorter one gives `422`. It accepts `category`, `price_min`, `price_max`, `type`, `per_page`, `page` and `sort`. Here `sort` is `relevance`, `price_asc`, `price_desc`, `name_asc`, `name_desc` or `created_desc`.
 
-| Field | Type | Description |
-|-------|------|-------------|
-| `page` | `number` | Page number (default: 1) |
-| `per_page` | `number` | Items per page (default: 12) |
-| `search` | `string` | Search query |
-| `category` | `string` | Filter by category slug |
-| `sort` | `string` | Sort order (e.g., `price_asc`, `price_desc`, `created_at_desc`) |
+Wait until the customer stops typing before you search. Searches have their own rate limit.
 
-**Returns:** `{ data: Product[]; pagination?: Pagination }`
+## Featured and related products
 
----
-
-### `products.getBySlug(slug)`
-
-Get a single product by its URL slug.
-
-```typescript
-const product = await sdk.products.getBySlug('premium-software-license');
+```javascript
+const featured = await sdk.products.getFeatured(4);
+const related = await sdk.products.getRelated(9, 4);
 ```
 
-**Returns:** `Product`
+| Method | Limit | Returns |
+|--------|-------|---------|
+| `getFeatured(limit)` | 1 to 20, default 8 | A list of products |
+| `getRelated(productId, limit)` | 1 to 20, default 4 | A random selection of products |
 
----
+## `products.getReviews(productId, params?)`
 
-### `products.getById(id)`
-
-Get a single product by its numeric ID.
-
-```typescript
-const product = await sdk.products.getById(42);
+```javascript
+const { data, pagination } = await sdk.products.getReviews(9, { per_page: 1 });
 ```
 
-**Returns:** `Product`
+Takes `page` and `per_page` (1 to 50, default 10). Each review has `id`, `rating`, `comment`, `is_published`, `reviewer`, `product`, `created_at` and `updated_at`. `reviewer` can be `null`.
 
----
+## Query builder
 
-### `products.search(query, options?)`
+`products.where()` builds a simple list query:
 
-Search products by keyword with optional filters.
-
-```typescript
-const { data, pagination } = await sdk.products.search('laptop', {
-  category: 'electronics',
-  price_min: 500,
-  price_max: 2000,
-  per_page: 20
-});
+```javascript
+const products = await sdk.products
+  .where('category', '=', 'electronics')
+  .orderBy('price', 'asc')
+  .limit(3)
+  .get();
 ```
 
-**Parameters:**
+It returns a plain list without page details. Only these work:
 
-| Field | Type | Description |
-|-------|------|-------------|
-| `query` | `string` | Search keyword |
-| `category` | `string` | Filter by category slug |
-| `price_min` | `number` | Minimum price filter |
-| `price_max` | `number` | Maximum price filter |
-| `per_page` | `number` | Results per page |
+| Part | Values |
+|------|--------|
+| `where('category', '=', slug)` | A category slug |
+| `where('price', '>=', number)` | Lowest price |
+| `where('price', '<=', number)` | Highest price |
+| `orderBy(field, direction)` | `price`, `name` or `created`, with `asc` or `desc` |
+| `limit(count)` | 1 to 50. Only after `orderBy()`. |
 
-**Returns:** `{ data: Product[]; pagination?: Pagination }`
-
----
-
-### `products.getFeatured(limit?)`
-
-Get featured products.
-
-```typescript
-const featured = await sdk.products.getFeatured(8);
-```
-
-**Parameters:**
-
-| Field | Type | Default | Description |
-|-------|------|---------|-------------|
-| `limit` | `number` | `8` | Maximum number of products to return |
-
-**Returns:** `Product[]`
-
----
-
-### `products.getRelated(productId, limit?)`
-
-Get products related to a specific product.
-
-```typescript
-const related = await sdk.products.getRelated(42, 4);
-```
-
-**Returns:** `Product[]`
-
----
-
-### `products.getReviews(productId, params?)`
-
-Get reviews for a specific product.
-
-```typescript
-const { data: reviews, pagination } = await sdk.products.getReviews(42, {
-  page: 1,
-  per_page: 10
-});
-```
-
-**Returns:** `{ data: Review[]; pagination?: Pagination }`
+You can use one `where()` per query. Other fields and operators are ignored without an error, so you get all products. For more than one filter, use `getAll()`.
 
 ## Categories
 
-The `sdk.categories` namespace provides methods for browsing categories and their products:
-
-```typescript
-// Get all categories
+```javascript
 const categories = await sdk.categories.getAll();
-
-// Get a category by slug
 const category = await sdk.categories.getBySlug('electronics');
-
-// Get a category by ID
-const category = await sdk.categories.getById(5);
-
-// Get products in a category with pagination
 const { data, pagination } = await sdk.categories.getProducts('electronics', {
-  page: 1,
-  per_page: 12,
-  sort: 'price_asc'
+  sort: 'price_asc',
+  per_page: 10,
 });
 ```
 
-## Types
+One category:
 
-```typescript
-interface Product {
-  id: number;
-  name: string;
-  slug: string;
-  description?: string;
-  price: number;
-  image?: {
-    url: string;
-    alt?: string;
-  };
-  category?: Category;
-  is_featured?: boolean;
-  stock?: number;
-}
-
-interface Category {
-  id: number;
-  name: string;
-  slug: string;
-  description?: string;
-  image?: string;
-}
-
-interface Pagination {
-  current_page: number;
-  last_page: number;
-  per_page: number;
-  total: number;
-  has_more_pages: boolean;
+```json
+{
+  "id": 12,
+  "name": "Electronics",
+  "slug": "electronics",
+  "description": null,
+  "image": null,
+  "icon": null,
+  "is_active": true,
+  "sort_order": null,
+  "products_count": 3,
+  "created_at": "2026-12-26T09:34:35.000000Z",
+  "updated_at": "2026-12-30T03:58:51.000000Z"
 }
 ```
 
-## Example: Product Listing Page
-
-```typescript
-// Load category products with pagination
-async function loadCategoryPage(slug: string, page: number) {
-  const [category, { data: products, pagination }] = await Promise.all([
-    sdk.categories.getBySlug(slug),
-    sdk.categories.getProducts(slug, { page, per_page: 12 }),
-  ]);
-
-  return { category, products, pagination };
-}
-```
+`getProducts()` takes `page`, `per_page` (1 to 50, default 19) and `sort`, with the same sort values as `getAll()`. `categories.getById()` doesn't work. Use the slug.

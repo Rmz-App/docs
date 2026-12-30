@@ -1,494 +1,181 @@
 ---
-title: "Custom Storefront Tokens"
-description: "Generate, manage, and validate API tokens for custom storefronts connecting to your store."
+title: "Storefront keys"
+description: "Create, replace and delete the keys that connect a custom storefront to your store."
 ---
 
-Custom Storefront Tokens allow store owners to generate API keys that external developers can use to build custom storefronts. Tokens are scoped by domain, environment, and permissions.
+Every Storefront API request needs a storefront key. A key is a pair: a **public key** that can be used in a browser, and a **secret key** for your server. You manage keys in your RMZ dashboard. There is no API for creating, listing or deleting them.
 
----
+<Note>
+  Custom storefronts are in **beta**. Your store needs a plan that includes API access, and support has to turn the beta on for you. Contact support to ask for it.
+</Note>
 
-## POST /custom/tokens
+## Create a key
 
-Generate a new API token for a custom storefront domain.
+<Steps>
+  <Step title="Open the settings">
+    In your dashboard, go to **Settings** and open **Custom storefront** in the **Developers** group, or open [app.rmz.gg/settings?section=storefront](https://app.rmz.gg/settings?section=storefront).
+  </Step>
+  <Step title="Start a new key">
+    Click **Create key** and choose the **Environment**: **Development** or **Production**.
+  </Step>
+  <Step title="Add your site domains">
+    Under **Site domains**, type each domain and press Enter. See [site domains](#site-domains).
+  </Step>
+  <Step title="Choose the permissions">
+    Pick only what your storefront needs, then click **Create key**.
+  </Step>
+  <Step title="Copy both keys">
+    The secret key is shown **once**. Copy it to a safe place, such as an environment variable on your server.
+  </Step>
+</Steps>
 
-### Authentication
+| Environment | Key starts with | Works for |
+|---|---|---|
+| Development | `pk_rmz_development_`, `sk_rmz_development_` | 30 days |
+| Production | `pk_rmz_production_`, `sk_rmz_production_` | 1 year |
 
-Requires Bearer token (`auth:customer_api`).
+After that the key stops working. Create a new key before the old one ends.
 
-### Headers
+## Site domains
 
-| Header | Value | Required |
-|--------|-------|----------|
-| Authorization | Bearer {token} | Yes |
-| Content-Type | application/json | Yes |
-
-### Body Parameters
-
-| Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| domain | string | Yes | The domain where the token will be used (max 255 chars). Production domains must use HTTPS and cannot be localhost. |
-| permissions | array | Yes | Array of permission strings (minimum 1) |
-| environment | string | Yes | Either `development` or `production` |
-
-### Available Permissions
-
-| Permission | Description |
-|------------|-------------|
-| `read_products` | Read product data |
-| `read_categories` | Read category data |
-| `read_orders` | Read order data |
-| `read_store` | Read store information |
-| `read_analytics` | Read analytics data |
-| `write_cart` | Manage cart operations |
-| `write_wishlist` | Manage wishlist operations |
+A request from a browser works only when its address is one of the key's site domains. Requests from your server with the secret key don't need one.
 
 <Warning>
-Development tokens are limited to `read_products`, `read_categories`, and `read_store` permissions only. Requesting other permissions for a development token will return an error.
+  Type the domain only: `shop.example.com`, not `https://shop.example.com`. A domain with `https://` or `http://` never matches, and the API answers `Unauthorized domain`. For a **Development** key the form already holds `http://localhost:3000`: replace it with `localhost`.
 </Warning>
 
-### Example Request
+| You enter | What it allows |
+|---|---|
+| `shop.example.com` | That domain, and `www.shop.example.com` |
+| `*.example.com` | `example.com` and all its subdomains |
+| `localhost` | Your own computer, on any port. `localhost:3000` allows only that port |
+
+Don't add the same domain to keys of two stores. [Analytics events](/storefront-api/analytics) then can't tell which store they belong to.
+
+## Permissions
+
+| Permission | In the dashboard |
+|---|---|
+| `read_products` | **Read products** |
+| `read_categories` | **Read categories** |
+| `read_store` | **Read store details** |
+| `read_orders` | **Read orders** |
+| `read_analytics` | **Read analytics** |
+| `write_cart` | **Manage cart** |
+| `write_wishlist` | **Manage wishlist** |
+| `write_reviews` | **Write reviews** |
+| `write_orders` | **Manage orders** |
+| `manage_inventory` | **Manage inventory** |
+| `export_data` | **Export data** |
+
+The [management endpoints](/storefront-api/management#permissions) return `403` when the key doesn't have their permission. For the management permissions, a team member can only choose what their own role allows.
+
+## Use a key
+
+| Where your code runs | Headers |
+|---|---|
+| Your server | `X-Public-Key`, `X-Secret-Key`, `X-Timestamp` |
+| A browser | `X-Public-Key`, `X-Timestamp`. The browser adds `Origin` |
+
+This request checks that a key works. See [authentication](/storefront-api/authentication/request-signing) for all the options.
 
 <CodeGroup>
 ```bash cURL
-curl -X POST "https://front.rmz.gg/api/custom/tokens" \
-  -H "Authorization: Bearer 1|abc123xyz..." \
-  -H "Content-Type: application/json" \
-  -d '{
-    "domain": "https://mystore.example.com",
-    "permissions": ["read_products", "read_categories", "read_store", "write_cart"],
-    "environment": "production"
-  }'
+curl "https://front.rmz.gg/api/store" \
+  -H "X-Public-Key: YOUR_PUBLIC_KEY" \
+  -H "X-Secret-Key: YOUR_SECRET_KEY" \
+  -H "X-Timestamp: $(date +%s)" \
+  -H "Accept: application/json"
 ```
 
-```javascript JavaScript
-const response = await fetch("https://front.rmz.gg/api/custom/tokens", {
-  method: "POST",
+```javascript Node.js
+const response = await fetch("https://front.rmz.gg/api/store", {
   headers: {
-    "Authorization": "Bearer 1|abc123xyz...",
-    "Content-Type": "application/json"
-  },
-  body: JSON.stringify({
-    domain: "https://mystore.example.com",
-    permissions: ["read_products", "read_categories", "read_store", "write_cart"],
-    environment: "production"
-  })
+    "X-Public-Key": "YOUR_PUBLIC_KEY",
+    "X-Secret-Key": "YOUR_SECRET_KEY",
+    "X-Timestamp": Math.floor(Date.now() / 1000).toString(),
+    "Accept": "application/json"
+  }
 });
-const data = await response.json();
+const result = await response.json();
+
+console.log(response.status, result);
 ```
 
 ```python Python
-response = requests.post("https://front.rmz.gg/api/custom/tokens",
-    headers={"Authorization": "Bearer 1|abc123xyz..."},
-    json={
-        "domain": "https://mystore.example.com",
-        "permissions": ["read_products", "read_categories", "read_store", "write_cart"],
-        "environment": "production"
+import time
+
+import requests
+
+response = requests.get(
+    "https://front.rmz.gg/api/store",
+    headers={
+        "X-Public-Key": "YOUR_PUBLIC_KEY",
+        "X-Secret-Key": "YOUR_SECRET_KEY",
+        "X-Timestamp": str(int(time.time())),
+        "Accept": "application/json"
     }
 )
-data = response.json()
+
+print(response.status_code, response.json())
 ```
 
 ```php PHP
-$response = Http::withToken("1|abc123xyz...")->post("https://front.rmz.gg/api/custom/tokens", [
-    "domain" => "https://mystore.example.com",
-    "permissions" => ["read_products", "read_categories", "read_store", "write_cart"],
-    "environment" => "production"
+<?php
+
+$ch = curl_init("https://front.rmz.gg/api/store");
+curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+curl_setopt($ch, CURLOPT_HTTPHEADER, [
+    "X-Public-Key: YOUR_PUBLIC_KEY",
+    "X-Secret-Key: YOUR_SECRET_KEY",
+    "X-Timestamp: " . time(),
+    "Accept: application/json"
 ]);
-$data = $response->json();
+
+$result = json_decode(curl_exec($ch), true);
+$status = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+
+print_r([$status, $result]);
 ```
 </CodeGroup>
 
-### Response
+### Errors
 
-#### Success (200)
+| Status | Message | When |
+|---|---|---|
+| `401` | `Invalid public key` | The key was deleted, replaced or has expired |
+| `401` | `Invalid secret key` | The secret key doesn't belong to this public key |
+| `401` | `Missing Origin header` | There is no secret key and no `Origin` |
+| `401` | `Unauthorized domain` | The address isn't one of the site domains |
+| `401` | `Request timestamp expired` | `X-Timestamp` is more than 5 minutes off |
 
 ```json
 {
-  "success": true,
-  "data": {
-    "id": 1,
-    "token": "cst_42_a1b2c3d4e5f6...",
-    "domain": "https://mystore.example.com",
-    "permissions": ["read_products", "read_categories", "read_store", "write_cart"],
-    "environment": "production",
-    "expires_at": "2025-06-15T00:00:00.000000Z",
-    "created_at": "2024-06-15T10:30:00.000000Z",
-    "usage_note": "Store this token securely. It will not be shown again."
-  },
-  "message": "API token generated successfully"
+  "success": false,
+  "message": "Unauthorized domain",
+  "error_code": "UNAUTHORIZED"
 }
 ```
+
+## Replace or delete a key
+
+Open the key in **Custom storefront** in your settings.
+
+- **Stats** shows how the key is used.
+- **Regenerate key** gives you a new pair. The old pair stops working right away. Domains, permissions and the end date stay the same.
+- **Delete key** stops the key right away.
 
 <Warning>
-The raw token value is only returned once at creation time. Store it securely -- it cannot be retrieved again. The token is stored as a SHA-256 hash on the server.
+  If a secret key leaks, regenerate it at once and update your server.
 </Warning>
 
-#### Error Responses
+## Removed endpoints
 
-| Status | Description |
-|--------|-------------|
-| 400 | Production domain uses localhost, production domain not HTTPS, or development token with restricted permissions |
-| 401 | Not authenticated |
-| 409 | Token already exists for this domain and environment |
-| 422 | Validation error |
-
-### Token Expiry
-
-| Environment | Expires After |
-|-------------|---------------|
-| `development` | 30 days |
-| `production` | 1 year |
-
----
-
-## GET /custom/tokens
-
-List all tokens for the authenticated customer's store.
-
-### Authentication
-
-Requires Bearer token (`auth:customer_api`).
-
-### Headers
-
-| Header | Value | Required |
-|--------|-------|----------|
-| Authorization | Bearer {token} | Yes |
-
-### Example Request
-
-<CodeGroup>
-```bash cURL
-curl "https://front.rmz.gg/api/custom/tokens" \
-  -H "Authorization: Bearer 1|abc123xyz..."
-```
-
-```javascript JavaScript
-const response = await fetch("https://front.rmz.gg/api/custom/tokens", {
-  headers: { "Authorization": "Bearer 1|abc123xyz..." }
-});
-const data = await response.json();
-```
-
-```python Python
-response = requests.get("https://front.rmz.gg/api/custom/tokens", headers={
-    "Authorization": "Bearer 1|abc123xyz..."
-})
-data = response.json()
-```
-
-```php PHP
-$response = Http::withToken("1|abc123xyz...")->get("https://front.rmz.gg/api/custom/tokens");
-$data = $response->json();
-```
-</CodeGroup>
-
-### Response
-
-#### Success (200)
+Older versions had endpoints for keys under `/custom/tokens`. They are gone. `POST /custom/tokens/validate` and `GET /custom/tokens/permissions` return `410`:
 
 ```json
 {
-  "success": true,
-  "data": [
-    {
-      "id": 1,
-      "domain": "https://mystore.example.com",
-      "permissions": ["read_products", "read_categories", "read_store", "write_cart"],
-      "environment": "production",
-      "is_active": true,
-      "last_used_at": "2024-06-15T12:00:00.000000Z",
-      "usage_count": 1500,
-      "expires_at": "2025-06-15T00:00:00.000000Z",
-      "created_at": "2024-06-15T10:30:00.000000Z"
-    }
-  ]
+  "success": false,
+  "message": "This endpoint has been removed. Storefront keys are managed in the RMZ dashboard."
 }
 ```
-
-<Note>
-The raw token value is never returned in list responses. Only metadata is shown.
-</Note>
-
----
-
-## DELETE /custom/tokens/{tokenId}
-
-Revoke (deactivate) a token.
-
-### Authentication
-
-Requires Bearer token (`auth:customer_api`).
-
-### Path Parameters
-
-| Parameter | Type | Description |
-|-----------|------|-------------|
-| tokenId | integer | Token ID to revoke |
-
-### Example Request
-
-<CodeGroup>
-```bash cURL
-curl -X DELETE "https://front.rmz.gg/api/custom/tokens/1" \
-  -H "Authorization: Bearer 1|abc123xyz..."
-```
-
-```javascript JavaScript
-const response = await fetch("https://front.rmz.gg/api/custom/tokens/1", {
-  method: "DELETE",
-  headers: { "Authorization": "Bearer 1|abc123xyz..." }
-});
-const data = await response.json();
-```
-
-```python Python
-response = requests.delete("https://front.rmz.gg/api/custom/tokens/1", headers={
-    "Authorization": "Bearer 1|abc123xyz..."
-})
-data = response.json()
-```
-
-```php PHP
-$response = Http::withToken("1|abc123xyz...")->delete("https://front.rmz.gg/api/custom/tokens/1");
-$data = $response->json();
-```
-</CodeGroup>
-
-### Response
-
-#### Success (200)
-
-```json
-{
-  "success": true,
-  "data": null,
-  "message": "Token revoked successfully"
-}
-```
-
-#### Error Responses
-
-| Status | Description |
-|--------|-------------|
-| 401 | Not authenticated |
-| 404 | Token not found |
-
----
-
-## GET /custom/tokens/{tokenId}/stats
-
-Get usage statistics for a specific token.
-
-### Authentication
-
-Requires Bearer token (`auth:customer_api`).
-
-### Path Parameters
-
-| Parameter | Type | Description |
-|-----------|------|-------------|
-| tokenId | integer | Token ID |
-
-### Example Request
-
-<CodeGroup>
-```bash cURL
-curl "https://front.rmz.gg/api/custom/tokens/1/stats" \
-  -H "Authorization: Bearer 1|abc123xyz..."
-```
-
-```javascript JavaScript
-const response = await fetch("https://front.rmz.gg/api/custom/tokens/1/stats", {
-  headers: { "Authorization": "Bearer 1|abc123xyz..." }
-});
-const data = await response.json();
-```
-
-```python Python
-response = requests.get("https://front.rmz.gg/api/custom/tokens/1/stats", headers={
-    "Authorization": "Bearer 1|abc123xyz..."
-})
-data = response.json()
-```
-
-```php PHP
-$response = Http::withToken("1|abc123xyz...")->get("https://front.rmz.gg/api/custom/tokens/1/stats");
-$data = $response->json();
-```
-</CodeGroup>
-
-### Response
-
-#### Success (200)
-
-```json
-{
-  "success": true,
-  "data": {
-    "usage_count": 1500,
-    "last_used_at": "2024-06-15T12:00:00.000000Z",
-    "created_at": "2024-06-15T10:30:00.000000Z",
-    "is_active": true,
-    "environment": "production",
-    "days_until_expiry": 365
-  }
-}
-```
-
-#### Error Responses
-
-| Status | Description |
-|--------|-------------|
-| 401 | Not authenticated |
-| 404 | Token not found |
-
----
-
-## POST /custom/tokens/validate
-
-Validate a custom storefront token. This is a public endpoint that does not require Bearer authentication.
-
-### Authentication
-
-None required. The token to validate is passed in the request body.
-
-### Headers
-
-| Header | Value | Required |
-|--------|-------|----------|
-| Content-Type | application/json | Yes |
-
-### Body Parameters
-
-| Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| token | string | Yes | The raw token value to validate |
-
-### Example Request
-
-<CodeGroup>
-```bash cURL
-curl -X POST "https://front.rmz.gg/api/custom/tokens/validate" \
-  -H "Content-Type: application/json" \
-  -d '{"token": "cst_42_a1b2c3d4e5f6..."}'
-```
-
-```javascript JavaScript
-const response = await fetch("https://front.rmz.gg/api/custom/tokens/validate", {
-  method: "POST",
-  headers: { "Content-Type": "application/json" },
-  body: JSON.stringify({ token: "cst_42_a1b2c3d4e5f6..." })
-});
-const data = await response.json();
-```
-
-```python Python
-response = requests.post("https://front.rmz.gg/api/custom/tokens/validate", json={
-    "token": "cst_42_a1b2c3d4e5f6..."
-})
-data = response.json()
-```
-
-```php PHP
-$response = Http::post("https://front.rmz.gg/api/custom/tokens/validate", [
-    "token" => "cst_42_a1b2c3d4e5f6..."
-]);
-$data = $response->json();
-```
-</CodeGroup>
-
-### Response
-
-#### Valid Token (200)
-
-```json
-{
-  "success": true,
-  "data": {
-    "valid": true,
-    "store_id": 42,
-    "permissions": ["read_products", "read_categories", "read_store", "write_cart"],
-    "environment": "production"
-  }
-}
-```
-
-#### Error Responses
-
-| Status | Description |
-|--------|-------------|
-| 401 | Invalid or expired token |
-| 403 | Token domain mismatch (production tokens are validated against the `Origin` header) |
-| 422 | Validation error (missing token) |
-
-<Note>
-For production tokens, the `Origin` or `Referer` header of the request must match the domain registered with the token. Development tokens skip this check.
-</Note>
-
----
-
-## GET /custom/tokens/permissions
-
-Get the permissions and metadata for a token identified by the `X-Custom-Token` header. This is a public endpoint.
-
-### Authentication
-
-None required. Pass the token via the `X-Custom-Token` header.
-
-### Headers
-
-| Header | Value | Required |
-|--------|-------|----------|
-| X-Custom-Token | {token} | Yes |
-
-### Example Request
-
-<CodeGroup>
-```bash cURL
-curl "https://front.rmz.gg/api/custom/tokens/permissions" \
-  -H "X-Custom-Token: cst_42_a1b2c3d4e5f6..."
-```
-
-```javascript JavaScript
-const response = await fetch("https://front.rmz.gg/api/custom/tokens/permissions", {
-  headers: { "X-Custom-Token": "cst_42_a1b2c3d4e5f6..." }
-});
-const data = await response.json();
-```
-
-```python Python
-response = requests.get("https://front.rmz.gg/api/custom/tokens/permissions", headers={
-    "X-Custom-Token": "cst_42_a1b2c3d4e5f6..."
-})
-data = response.json()
-```
-
-```php PHP
-$response = Http::withHeaders(["X-Custom-Token" => "cst_42_a1b2c3d4e5f6..."])
-    ->get("https://front.rmz.gg/api/custom/tokens/permissions");
-$data = $response->json();
-```
-</CodeGroup>
-
-### Response
-
-#### Success (200)
-
-```json
-{
-  "success": true,
-  "data": {
-    "permissions": ["read_products", "read_categories", "read_store", "write_cart"],
-    "environment": "production",
-    "domain": "https://mystore.example.com",
-    "expires_at": "2025-06-15T00:00:00.000000Z"
-  }
-}
-```
-
-#### Error Responses
-
-| Status | Description |
-|--------|-------------|
-| 401 | Missing, invalid, or expired token |

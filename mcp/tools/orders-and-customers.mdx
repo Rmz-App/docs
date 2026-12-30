@@ -1,0 +1,207 @@
+---
+title: "Order, customer and marketing tools"
+description: "Tools for orders, shipping, customers, reviews, complaints, coupons and campaigns."
+---
+
+Every tool on this page is a write unless its table says read. Writes need the **RMZ+** plan, `store_id` and `idempotency_key`, so the tables leave those two out. "Arguments" lists required arguments first, then the ones that only some cases need.
+
+## Orders and subscriptions
+
+### Fulfill and ship orders
+
+`mcp:orders:fulfill`. Mark orders as read or in progress and manage shipping, tracking and delivery. The usual customer notifications and webhooks may be sent. Does not include cancelling, refunding or collecting payments.
+
+| Tool | What it does | Arguments |
+|---|---|---|
+| `mark_order_seen` | Marks an order as seen. Its status does not change. | `record_id`, `data.seen` |
+| `update_order_status` | Moves a digital or service order from under review (2) to processing (3). | `record_id`, `data.expected_status` (`2`), `data.status` (`3`) |
+| `create_order_shipment` | Ships a physical order with a carrier and a tracking number. | `record_id`, `data.expected_status` (`2`, `3`), `data.carrier_code` (`smsa`, `aramex`, `spl`, `dhl`, `other`), `data.tracking_number`. Sometimes required: `data.carrier_name` (when `data.carrier_code` is `other`). Optional: `data.notes` |
+| `update_order_tracking` | Corrects the tracking of an active shipment. | `record_id`, `data.expected_status` (`3`), `data.tracking_number` |
+| `deliver_order_shipment` | Marks a shipped order delivered and completed. Refuses buy-now-pay-later orders: complete them in the dashboard. | `record_id`, `data.expected_status` (`3`), `data.delivered` |
+
+### Fulfill orders in bulk
+
+`mcp:orders:bulk`. Mark orders as read and update fulfillment and shipping for several orders. Customer notifications may be sent.
+
+| Tool | What it does | Arguments |
+|---|---|---|
+| `bulk_mark_orders_seen` | Marks up to 20 orders as seen in one step. | `data.order_ids` |
+| `bulk_update_order_status` | Moves up to 20 digital orders to processing in one step. | `data.orders[]` (`order_id`, `expected_status`, `status`) |
+| `bulk_create_order_shipments` | Ships up to 20 physical orders in one step, each with its own tracking number. `carrier_name` is needed when `carrier_code` is `other`. | `data.orders[]` (`order_id`, `expected_status`, `carrier_code`, `carrier_name`, `tracking_number`, `notes`) |
+
+### Create manual orders
+
+`mcp:orders:create`. Record sales paid outside the platform or create payment links. Affects stock, reports and delivery.
+
+| Tool | What it does | Arguments |
+|---|---|---|
+| `create_manual_order` | Records a sale paid outside RMZ, or creates a payment link, for an existing customer. A subscription or license needs its plan: `variant_id` and `plan_duration`. Does not charge a card. | `data.customer_id`, `data.payment_mode` (`paid`, `pending_payment`), `data.items[]` (`fields`, `product_id`, `quantity`, `price`, `variant_id`, `plan_duration`), `data.deduct_inventory`, `data.expected_total`. Sometimes required: `data.confirm_offline_payment` (`true`, for a sale that is already paid). Optional: `data.discount_amount`, `data.customer_note`, `data.paid_at`, `data.confirm_duplicate` |
+
+### Send order reminders and webhooks
+
+`mcp:orders:notify`. Send review reminders and resend order data to the webhook.
+
+| Tool | What it does | Arguments |
+|---|---|---|
+| `resend_order_webhook` | Queues the order webhook again. | `record_id`, `data.confirm_send` |
+| `send_order_review_reminder` | Queues a review reminder for a completed order that has no review yet. Once per 24 hours at most. | `record_id`, `data.confirm_send` |
+
+### Manage product benefits
+
+`mcp:benefits:write`. Create benefits using the store's connections, edit and delete them, and attach them to products.
+
+| Tool | What it does | Arguments |
+|---|---|---|
+| `create_benefit` | Creates a benefit from an integration the store already connected. | `data.source_benefit_id`, `data.name`. Optional: `data.description`, `data.revoke_on_refund`, `data.expires_after_days` (`15`, `30`, `60`, `180`, `360`), `data.properties.donation_name_field`, `data.properties.donation_message_field` |
+| `update_benefit` | Changes a benefit. | `record_id`. Optional: `data.name`, `data.description`, `data.revoke_on_refund`, `data.expires_after_days` (`15`, `30`, `60`, `180`, `360`), `data.properties.donation_name_field`, `data.properties.donation_message_field` |
+| `delete_benefit` | Deletes a benefit that nobody holds. | `record_id`, `data.confirm_delete` |
+| `set_product_benefits` | Sets which benefits a product gives. Past orders do not change. | `record_id`, `data.benefit_ids` |
+
+### Complete digital orders
+
+`mcp:orders:complete` · sensitive. Complete paid orders, activate subscriptions, courses, licenses and benefits, and deliver codes. Does not include collecting payments.
+
+| Tool | What it does | Arguments |
+|---|---|---|
+| `complete_digital_order` | Completes a paid digital order: delivers codes and activates subscriptions, courses, licenses and benefits. Refuses buy-now-pay-later orders: complete them in the dashboard. | `record_id`, `data.expected_status` (`3`), `data.confirm_fulfillment` |
+
+### Deliver and revoke benefits
+
+`mcp:benefits:fulfill` · sensitive. Revoke granted access and retry StreamLabs grants. This may affect the customer's access to outside services.
+
+| Tool | What it does | Arguments |
+|---|---|---|
+| `revoke_benefit_grant` | Queues taking a benefit back from a customer. | `record_id`, `data.reason`. Optional: `data.kick_from_server` |
+| `retry_streamlabs_grant` | Queues a failed StreamLabs grant again. | `record_id`, `data.acknowledge_possible_duplicate` |
+
+### Stop customer subscription renewals
+
+`mcp:subscriptions:renewal` · sensitive. Stop future renewals while access continues until the end of the paid period. No refund and no charge.
+
+| Tool | What it does | Arguments |
+|---|---|---|
+| `stop_subscription_auto_renew` | Stops future renewals. Access continues to the end of the paid period. No refund. | `record_id`, `data.confirm` |
+
+## Customers and complaints
+
+### Import customers
+
+`mcp:customers:import`. Preview and create customer records without changing their balances or sending messages.
+
+| Tool | What it does | Arguments |
+|---|---|---|
+| `preview_customer_import` | Checks up to 100 customer rows and reports invalid and duplicate ones. Creates nothing. | `data.rows[]` (`firstName`, `lastName`, `email`, `country_code`, `phone`) |
+| `apply_customer_import` | Creates the customers of a reviewed preview. Sends no messages. | `data.preview_id`, `data.confirm` |
+
+### Manage customers
+
+`mcp:customers:write` · sensitive. Ban and unban customers and edit the ban reason. Does not include changing balances.
+
+| Tool | What it does | Arguments |
+|---|---|---|
+| `update_customer` | Bans or unbans a customer and sets the reason. | `record_id`. Optional: `data.is_banned`, `data.ban_reason` |
+
+### Manage reviews
+
+`mcp:reviews:write` · sensitive. Publish, hide, delete and reply to reviews. By default, the customer gets an email about the first reply.
+
+| Tool | What it does | Arguments |
+|---|---|---|
+| `update_review` | Publishes or hides a review. Live at once. | `record_id`, `data.is_published` |
+| `delete_review` | Deletes a review and its reply. | `record_id`, `data.confirm_delete` |
+| `reply_review` | Writes or changes the store's reply to a review. The customer gets an email about the first reply unless you send `notify_customer` as `false`. | `record_id`, `data.content`. Optional: `data.notify_customer` |
+| `delete_review_reply` | Deletes the store's reply. | `record_id`, `data.confirm_delete` |
+
+### Manage complaints
+
+`mcp:complaints:write` · sensitive. Reply publicly or privately and request escalation or closure. A closure request gives the customer 48 hours to object before the complaint closes automatically.
+
+| Tool | What it does | Arguments |
+|---|---|---|
+| `reply_complaint` | Replies to an open complaint, for the customer or for the store only. | `record_id`, `data.message`. Optional: `data.attachment_ids`, `data.audience` (`public`, `merchant`) |
+| `request_complaint_closure` | Asks to close a resolved complaint. The customer has 48 hours to object. | `record_id`, `data.reason`, `data.confirm_resolution` |
+| `request_complaint_escalation` | Asks RMZ to review a complaint, with evidence. | `record_id`, `data.reason`, `data.evidence_reply_ids` |
+
+## Marketing
+
+### Manage coupons
+
+`mcp:coupons:write`. Create discount coupons and edit their terms.
+
+| Tool | What it does | Arguments |
+|---|---|---|
+| `create_coupon` | Creates a coupon. It starts disabled unless you send `is_enabled`. | `data.code`, `data.type` (`fixed`, `percent`), `data.amount`. Optional: `data.max_discount_amount`, `data.min_cart_value`, `data.max_cart_value`, `data.activate_date`, `data.end_date`, `data.max_uses`, `data.max_uses_per_customer`, `data.is_enabled`, `data.product_eligibility_type` (`all`, `selected_products`, `selected_categories`, `except_products`, `discounted_only`), `data.eligible_product_ids`, `data.eligible_category_ids`, `data.exclude_discounted_products`, `data.redemption_rules[]` (`type`, `mode`, `countries`, `methods`, `value`, `days`) |
+| `update_coupon` | Changes a coupon. | `record_id`. Optional: `data.code`, `data.type` (`fixed`, `percent`), `data.amount`, `data.max_discount_amount`, `data.min_cart_value`, `data.max_cart_value`, `data.activate_date`, `data.end_date`, `data.max_uses`, `data.max_uses_per_customer`, `data.is_enabled`, `data.product_eligibility_type` (`all`, `selected_products`, `selected_categories`, `except_products`, `discounted_only`), `data.eligible_product_ids`, `data.eligible_category_ids` and 2 more |
+
+### Manage announcements
+
+`mcp:announcements:write`. Create and edit store announcements.
+
+| Tool | What it does | Arguments |
+|---|---|---|
+| `create_announcement` | Creates a storefront announcement. | `data.content`. Optional: `data.color`, `data.text_color`, `data.icon`, `data.icon_type` (`fontawesome`, `emoji`), `data.route` (`product`, `category`), `data.href`, `data.is_enabled`, `data.starts_at`, `data.ends_at`, `data.config.is_moving`, `data.config.is_dismissible` |
+| `update_announcement` | Changes an announcement. | `record_id`. Optional: `data.content`, `data.color`, `data.text_color`, `data.icon`, `data.icon_type` (`fontawesome`, `emoji`), `data.route` (`product`, `category`), `data.href`, `data.is_enabled`, `data.starts_at`, `data.ends_at`, `data.config.is_moving`, `data.config.is_dismissible` |
+
+### Prepare campaigns
+
+`mcp:marketing:drafts`. Create, edit and delete campaign drafts. Does not send messages.
+
+| Tool | What it does | Arguments |
+|---|---|---|
+| `create_broadcast` | Creates a campaign draft for email, WhatsApp or push. Sends nothing. | `data.name`, `data.channel` (`email`, `whatsapp`, `push`), `data.message`. Sometimes required: `data.subject` (for email). Optional: `data.recipient_limit`, `data.audience_filters.audience` (`all`, `with_orders`, `without_orders`), `data.audience_filters.min_orders`, `data.audience_filters.min_spent`, `data.audience_filters.countries`, `data.audience_filters.has_abandoned_cart`, `data.audience_filters.min_cart_value` |
+| `update_broadcast` | Changes a campaign that was not sent. | `record_id`. Sometimes required: `data.subject` (for email, if the campaign has none). Optional: `data.name`, `data.channel` (`email`, `whatsapp`, `push`), `data.message`, `data.recipient_limit`, `data.audience_filters.audience` (`all`, `with_orders`, `without_orders`), `data.audience_filters.min_orders`, `data.audience_filters.min_spent`, `data.audience_filters.countries`, `data.audience_filters.has_abandoned_cart`, `data.audience_filters.min_cart_value` |
+| `delete_broadcast` | Deletes a campaign that was not sent. | `record_id`, `data.confirm_delete` |
+
+### Manage store goals
+
+`mcp:targets:write`. Create, edit and delete performance goals.
+
+| Tool | What it does | Arguments |
+|---|---|---|
+| `create_store_target` | Creates a monthly or quarterly goal. | `data.type` (`sales_amount`, `customer_count`, `order_count`, `visits_count`, `reviews_count`), `data.period` (`monthly`, `quarterly`), `data.target_value`. Optional: `data.min_rating` |
+| `update_store_target` | Changes the value of an active goal. | `record_id`, `data.target_value`. Optional: `data.min_rating` |
+| `delete_store_target` | Deletes a goal. | `record_id`, `data.confirm_delete` |
+| `mark_target_achievement_seen` | Marks a reached goal as seen. | `record_id`, `data.seen` |
+
+### Manage the referral code and milestones
+
+`mcp:referral:write`. Change the store's custom referral code and mark referral milestones as seen, without changing commissions or balances.
+
+| Tool | What it does | Arguments |
+|---|---|---|
+| `update_referral_code` | Changes the store's referral code. Commissions do not change. | `data.code` |
+| `mark_referral_milestone_seen` | Marks a referral milestone as seen. | `record_id`, `data.confirm` |
+
+### Send paid campaigns
+
+`mcp:marketing:send` · sensitive. Send customer messages within the set cost and count limits, and take the sending cost from the store balance. The request can be cancelled before it starts.
+
+| Tool | What it does | Arguments |
+|---|---|---|
+| `send_broadcast` | Queues a campaign within a maximum cost and number of recipients. The cost comes out of the store balance. | `record_id`, `data.max_cost`, `data.max_recipients`, `data.expected_updated_at`, `data.confirm_send` |
+| `cancel_broadcast` | Cancels a campaign this connection queued, before it starts. | `record_id`, `data.confirm_cancel` |
+
+### Send cart reminders
+
+`mcp:carts:notify` · sensitive. Send abandoned cart reminders within the set cost limit, and take the sending cost from the store balance.
+
+| Tool | What it does | Arguments |
+|---|---|---|
+| `send_cart_reminder` | Queues one paid cart reminder within a maximum cost. | `record_id`, `data.channel` (`email`, `whatsapp`), `data.template_id` (`friendly`, `urgency`), `data.max_cost`, `data.confirm_send` |
+| `bulk_send_cart_reminders` | Queues reminders for 1 to 20 carts within a total maximum cost. | `data.cart_ids`, `data.channel` (`email`, `whatsapp`), `data.template_id` (`friendly`, `urgency`), `data.max_cost`, `data.confirm_send` |
+
+### Delete coupons
+
+`mcp:coupons:delete` · sensitive. Stop discount coupons from being used by deleting them. Past orders do not change.
+
+| Tool | What it does | Arguments |
+|---|---|---|
+| `delete_coupon` | Deletes a coupon. Past orders do not change. | `record_id`, `data.confirm_delete` |
+
+### Delete announcements
+
+`mcp:announcements:delete` · sensitive. Delete storefront announcements.
+
+| Tool | What it does | Arguments |
+|---|---|---|
+| `delete_announcement` | Deletes an announcement. | `record_id`, `data.confirm_delete` |

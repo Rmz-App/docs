@@ -1,116 +1,193 @@
 ---
-title: "Manage Cart"
-description: "Add, update, remove, and validate cart items for guest and authenticated customers."
+title: "Manage the cart"
+description: "Add products with their options, change quantities, and check the cart before checkout."
 ---
 
-All cart endpoints accept the `X-Cart-Token` header for guest carts. Authenticated customers should also include their `Authorization: Bearer` token.
+Every cart belongs to a visitor or to a signed-in customer:
 
----
+- **Visitor:** send `X-Cart-Token`. Without it you get a new cart. See [Guest cart](/storefront-api/authentication/guest-cart).
+- **Customer:** send the customer token. It is enough on its own.
 
-## GET /cart
+The samples on this page use a cart token. For a customer, send `Authorization: Bearer YOUR_CUSTOMER_TOKEN` instead.
 
-Get the current cart contents.
+<Note>
+The JavaScript samples run in the browser with the public key only. The cURL, Python and PHP samples run on your server with the secret key. Never put the secret key in a browser.
+</Note>
 
-### Authentication
+## Get the cart
 
-Optional. Use `X-Cart-Token` for guest carts or `Authorization: Bearer` for authenticated customers.
+<div className="flex items-center gap-2 mb-4">
+  <span className="px-2 py-1 bg-green-100 text-green-800 rounded text-sm font-mono font-bold">GET</span>
+  <code>/cart</code>
+</div>
 
 ### Headers
 
 | Header | Value | Required |
 |--------|-------|----------|
-| X-Cart-Token | {cart_token} | Yes (guest) |
-| Authorization | Bearer {token} | No |
+| X-Public-Key | Your public key | Yes |
+| X-Timestamp | Current Unix time in seconds | Yes |
+| X-Secret-Key | Your secret key | Server calls |
+| Origin | A domain allowed for your key. Browsers add it. | Browser calls |
+| Authorization | Bearer `YOUR_CUSTOMER_TOKEN` | Signed-in customers |
+| X-Cart-Token | The cart token | Guest carts |
+| Accept | `application/json` | Yes |
 
-### Example Request
+### Example request
 
 <CodeGroup>
 ```bash cURL
 curl "https://front.rmz.gg/api/cart" \
-  -H "X-Cart-Token: cart_abc123"
+  -H "Accept: application/json" \
+  -H "X-Cart-Token: YOUR_CART_TOKEN" \
+  -H "X-Public-Key: YOUR_PUBLIC_KEY" \
+  -H "X-Secret-Key: YOUR_SECRET_KEY" \
+  -H "X-Timestamp: $(date +%s)"
 ```
 
 ```javascript JavaScript
 const response = await fetch("https://front.rmz.gg/api/cart", {
-  headers: { "X-Cart-Token": "cart_abc123" }
+  headers: {
+    "Accept": "application/json",
+    "X-Cart-Token": "YOUR_CART_TOKEN",
+    "X-Public-Key": "YOUR_PUBLIC_KEY",
+    "X-Timestamp": Math.floor(Date.now() / 1000).toString()
+  }
 });
 const data = await response.json();
 ```
 
 ```python Python
-response = requests.get("https://front.rmz.gg/api/cart", headers={
-    "X-Cart-Token": "cart_abc123"
-})
+import time
+import requests
+
+response = requests.get(
+    "https://front.rmz.gg/api/cart",
+    headers={
+        "Accept": "application/json",
+        "X-Cart-Token": "YOUR_CART_TOKEN",
+        "X-Public-Key": "YOUR_PUBLIC_KEY",
+        "X-Secret-Key": "YOUR_SECRET_KEY",
+        "X-Timestamp": str(int(time.time())),
+    },
+)
 data = response.json()
 ```
 
-```php PHP
-$response = Http::withHeaders(["X-Cart-Token" => "cart_abc123"])->get("https://front.rmz.gg/api/cart");
+```php PHP (Laravel)
+use Illuminate\Support\Facades\Http;
+
+$response = Http::withHeaders([
+    "Accept" => "application/json",
+    "X-Cart-Token" => "YOUR_CART_TOKEN",
+    "X-Public-Key" => "YOUR_PUBLIC_KEY",
+    "X-Secret-Key" => "YOUR_SECRET_KEY",
+    "X-Timestamp" => (string) time(),
+])->get("https://front.rmz.gg/api/cart");
 $data = $response->json();
 ```
 </CodeGroup>
 
 ### Response
 
-#### Success (200)
-
 ```json
 {
   "success": true,
   "data": {
-    "cart_token": "cart_abc123",
+    "cart_token": "YOUR_CART_TOKEN",
     "items": [
       {
-        "id": 1,
-        "product_id": 101,
-        "name": "Premium Game Key",
-        "slug": "premium-game-key",
+        "id": 309,
+        "key": "106732",
+        "product_id": 106732,
+        "variant_id": null,
+        "variant": null,
+        "name": "Wireless headphones",
+        "slug": "wireless-headphones",
         "image": {
-          "url": "https://...",
-          "full_link": "https://...",
-          "alt_text": "Premium Game Key"
+          "url": "https://cdn.rmz.gg/products/headphones.jpg",
+          "full_link": "https://cdn.rmz.gg/products/headphones.jpg",
+          "alt_text": "Wireless headphones"
         },
         "quantity": 2,
-        "unit_price": 199.99,
-        "total_price": 399.98,
+        "unit_price": "319.00",
+        "total_price": "638.00",
         "pricing": {
-          "base_price": 199.99,
-          "addons_price": 0,
+          "base_price": "299.00",
+          "addons_price": 20,
           "subscription_price": 0,
-          "unit_total": 199.99,
+          "unit_total": "319.00",
           "formatted": {
-            "base_price": "199.99 ر.س",
-            "addons_price": null,
+            "base_price": "299.00",
+            "addons_price": 20,
             "subscription_price": null,
-            "unit_total": "199.99 ر.س",
-            "total_price": "399.98 ر.س"
+            "unit_total": "319.00",
+            "total_price": "638.00"
           }
         },
-        "custom_fields": [],
+        "custom_fields": [
+          {
+            "name": "Color",
+            "type": "select",
+            "field": 0,
+            "price": 20,
+            "value": "Silver",
+            "option": 1
+          },
+          {
+            "name": "Name to engrave",
+            "type": "text",
+            "price": null,
+            "value": "Sara"
+          }
+        ],
         "subscription_plan": null,
         "notice": null,
         "product": {
-          "id": 101,
-          "name": "Premium Game Key",
-          "slug": "premium-game-key",
-          "type": "code",
-          "fields": null,
+          "id": 106732,
+          "name": "Wireless headphones",
+          "slug": "wireless-headphones",
+          "type": "product",
+          "fields": [
+            {
+              "type": "select",
+              "name": "Color",
+              "required": true,
+              "options": [
+                {
+                  "name": "Black",
+                  "price": 0
+                },
+                {
+                  "name": "Silver",
+                  "price": 20
+                }
+              ]
+            },
+            {
+              "type": "text",
+              "name": "Name to engrave",
+              "placeholder": "Up to 20 letters",
+              "required": false,
+              "maxLength": 20
+            }
+          ],
           "price": {
-            "formatted": "199.99 ر.س"
+            "formatted": "299.00"
           },
           "image": {
-            "url": "https://...",
-            "full_link": "https://...",
-            "alt_text": "Premium Game Key"
+            "url": "https://cdn.rmz.gg/products/headphones.jpg",
+            "full_link": "https://cdn.rmz.gg/products/headphones.jpg",
+            "alt_text": "Wireless headphones"
           }
         }
       }
     ],
     "count": 2,
-    "subtotal": 399.98,
+    "subtotal": 638,
     "discount_amount": 0,
-    "total": 399.98,
-    "total_before_tax": 399.98,
+    "total": 638,
+    "total_before_tax": 638,
     "coupon": null,
     "currency": "SAR",
     "tax": {
@@ -118,55 +195,110 @@ $data = $response->json();
       "rate": 0,
       "rate_formatted": "0%",
       "amount": 0,
-      "amount_formatted": "0.00 ر.س",
+      "amount_formatted": 0,
       "country_code": null,
       "country_name": null
-    }
+    },
+    "review_token": "dc41363e37e032c0d45a12472c7b3085dfd96a5b16c8e67950edf1840c5cc6ef"
   }
 }
 ```
 
----
+### Cart fields
 
-## POST /cart/add
+| Field | Type | Description |
+|-------|------|-------------|
+| `cart_token` | string | Save it after every response |
+| `items` | array | The cart lines |
+| `count` | integer | The total quantity |
+| `subtotal` | number | The sum of all lines |
+| `discount_amount` | number | What the coupon takes off |
+| `total_before_tax` | number | The total after the discount, before tax is added on top. See [Tax](#tax) |
+| `total` | number | What the customer pays |
+| `coupon` | object or null | The [coupon](/storefront-api/cart/coupons) in use |
+| `currency` | string | Always `SAR` |
+| `tax` | object | The tax. See [Tax](#tax). |
+| `review_token` | string | Stands for the prices and lines that the customer sees. Send it at [checkout](/storefront-api/checkout) when the customer pays with their balance. |
 
-Add a product to the cart.
+### Line fields
 
-### Authentication
+| Field | Type | Description |
+|-------|------|-------------|
+| `key` | string | The line's key: the product id, or `{product id}:{variant id}` for a choice. Use it to change or remove the line. |
+| `quantity` | integer | The quantity |
+| `unit_price` | string | The price of one unit with options and plan |
+| `total_price` | string | The unit price times the quantity |
+| `pricing` | object | The unit price in parts: base, options and plan |
+| `variant_id`, `variant` | integer, object | The choice, or `null` |
+| `custom_fields` | array | The answers to the product's [custom fields](/storefront-api/products/get-product#custom-fields). Only a `select` has `field`, its position. For the others, find the position by `name` in `product.fields` |
+| `subscription_plan` | object or null | The plan of a subscription or license: `id`, `price`, `duration` and `durationText`. Send its `id` to add the line again |
+| `notice` | string or null | The customer's note for this product |
 
-Optional. Use `X-Cart-Token` for guest carts.
+### Tax
+
+`tax.enabled` is `true` when the customer is signed in and the store charges VAT for the country of the customer's phone number. A visitor sees `enabled: false`, so the total can change after sign-in.
+
+`tax.prices_include_tax` is there only when tax is on. When it is `false`, the tax is added on top and `total` includes it. When it is `true`, the prices already contain `tax.amount`, so `total` and `total_before_tax` are the same.
+
+### Errors
+
+| Status | Message | Cause |
+|--------|---------|-------|
+| 401 | See [key errors](/storefront-api/authentication/request-signing#errors) | Wrong key, time or domain |
+
+An unknown cart token is not an error. You get a new empty cart.
+
+## Add a product
+
+<div className="flex items-center gap-2 mb-4">
+  <span className="px-2 py-1 bg-blue-100 text-blue-800 rounded text-sm font-mono font-bold">POST</span>
+  <code>/cart/add</code>
+</div>
 
 ### Headers
 
 | Header | Value | Required |
 |--------|-------|----------|
-| X-Cart-Token | {cart_token} | No (created if absent) |
-| Content-Type | application/json | Yes |
+| X-Public-Key | Your public key | Yes |
+| X-Timestamp | Current Unix time in seconds | Yes |
+| X-Secret-Key | Your secret key | Server calls |
+| Origin | A domain allowed for your key. Browsers add it. | Browser calls |
+| Authorization | Bearer `YOUR_CUSTOMER_TOKEN` | Signed-in customers |
+| X-Cart-Token | The cart token | Guest carts |
+| Content-Type | `application/json` | Yes |
+| Accept | `application/json` | Yes |
 
-### Body Parameters
+### Body parameters
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| product_id | integer | Yes | Product ID (must belong to the current store) |
-| qty | numeric | Yes | Quantity to add (minimum 1) |
-| fields | array | No | Custom field values (key-value pairs matching product fields) |
-| subscription_plan | integer | No | Subscription variant ID (required for subscription/license products) |
-| notice | string | No | Customer note for this item (max 800 characters) |
+| `product_id` | integer | Yes | A product of this store |
+| `qty` | integer | Yes | At least `1`. Together with the quantity already in the cart, it must reach the product's `stock.min_qty`. |
+| `fields` | object | If the product has required custom fields | Answers by the position of each field, starting at `0`. For a `select`, send the position of the option. |
+| `variant_id` | integer | If the product has `variants` | The `id` from `variants.items` |
+| `subscription_plan` | integer | For subscriptions and licenses | The `id` from `subscription_variants`. The product response has no plans for licenses yet. |
+| `notice` | string | No | A note from the customer, up to 800 characters |
 
-### Example Request
+### Example request
+
+This adds one pair of headphones. It picks the second color and answers the engraving question.
 
 <CodeGroup>
 ```bash cURL
 curl -X POST "https://front.rmz.gg/api/cart/add" \
+  -H "Accept: application/json" \
   -H "Content-Type: application/json" \
-  -H "X-Cart-Token: cart_abc123" \
+  -H "X-Cart-Token: YOUR_CART_TOKEN" \
+  -H "X-Public-Key: YOUR_PUBLIC_KEY" \
+  -H "X-Secret-Key: YOUR_SECRET_KEY" \
+  -H "X-Timestamp: $(date +%s)" \
   -d '{
-    "product_id": 101,
-    "qty": 2,
+    "product_id": 106732,
+    "qty": 1,
     "fields": {
-      "platform": "PC"
-    },
-    "notice": "Please include receipt"
+      "0": 1,
+      "1": "Sara"
+    }
   }'
 ```
 
@@ -174,401 +306,327 @@ curl -X POST "https://front.rmz.gg/api/cart/add" \
 const response = await fetch("https://front.rmz.gg/api/cart/add", {
   method: "POST",
   headers: {
+    "Accept": "application/json",
     "Content-Type": "application/json",
-    "X-Cart-Token": "cart_abc123"
+    "X-Cart-Token": "YOUR_CART_TOKEN",
+    "X-Public-Key": "YOUR_PUBLIC_KEY",
+    "X-Timestamp": Math.floor(Date.now() / 1000).toString()
   },
   body: JSON.stringify({
-    product_id: 101,
-    qty: 2,
-    fields: { platform: "PC" },
-    notice: "Please include receipt"
+    "product_id": 106732,
+    "qty": 1,
+    "fields": {
+      "0": 1,
+      "1": "Sara"
+    }
   })
 });
 const data = await response.json();
 ```
 
 ```python Python
-response = requests.post("https://front.rmz.gg/api/cart/add",
-    headers={"X-Cart-Token": "cart_abc123"},
+import time
+import requests
+
+response = requests.post(
+    "https://front.rmz.gg/api/cart/add",
+    headers={
+        "Accept": "application/json",
+        "X-Cart-Token": "YOUR_CART_TOKEN",
+        "X-Public-Key": "YOUR_PUBLIC_KEY",
+        "X-Secret-Key": "YOUR_SECRET_KEY",
+        "X-Timestamp": str(int(time.time())),
+    },
     json={
-        "product_id": 101,
-        "qty": 2,
-        "fields": {"platform": "PC"},
-        "notice": "Please include receipt"
-    }
+        "product_id": 106732,
+        "qty": 1,
+        "fields": {
+            "0": 1,
+            "1": "Sara"
+        }
+    },
 )
 data = response.json()
 ```
 
-```php PHP
-$response = Http::withHeaders(["X-Cart-Token" => "cart_abc123"])
-    ->post("https://front.rmz.gg/api/cart/add", [
-        "product_id" => 101,
-        "qty" => 2,
-        "fields" => ["platform" => "PC"],
-        "notice" => "Please include receipt"
-    ]);
+```php PHP (Laravel)
+use Illuminate\Support\Facades\Http;
+
+$response = Http::withHeaders([
+    "Accept" => "application/json",
+    "X-Cart-Token" => "YOUR_CART_TOKEN",
+    "X-Public-Key" => "YOUR_PUBLIC_KEY",
+    "X-Secret-Key" => "YOUR_SECRET_KEY",
+    "X-Timestamp" => (string) time(),
+])->post("https://front.rmz.gg/api/cart/add", [
+    "product_id" => 106732,
+    "qty" => 1,
+    "fields" => [
+        0 => 1,
+        1 => "Sara",
+    ],
+]);
+$data = $response->json();
+```
+</CodeGroup>
+
+The body for a product with sizes:
+
+```json
+{
+  "product_id": 106737,
+  "qty": 1,
+  "variant_id": 2
+}
+```
+
+The body for a subscription:
+
+```json
+{
+  "product_id": 106735,
+  "qty": 1,
+  "subscription_plan": 8
+}
+```
+
+### Response
+
+The full cart, with the same fields as [Get the cart](#get-the-cart), and this `message`: `تمت إضافة المنتج إلى السلة` (the product was added to the cart).
+
+### Quantity rules
+
+- Adding the same product with the same answers raises the quantity of its line.
+- A product, or one choice of it, has one line. The same product with other answers or another note is refused. Remove the line first.
+- Subscriptions, licenses and courses are sold one at a time.
+- The quantity cannot be more than the stock.
+
+### Errors
+
+| Status | Message | Cause |
+|--------|---------|-------|
+| 400 | `يرجى تعبئة جميع الحقول المطلوبة: Strap color` (fill in all required fields) | A required field has no answer. The message ends with its name. |
+| 400 | `احد الحقول المطلوبة فارغ` (a required field is empty) | The chosen `select` option does not exist |
+| 400 | `يجب اختيار الخيارات المطلوبة للمنتج` (choose the product's options) | `variant_id` is missing, does not exist or is turned off |
+| 400 | `المنتج لا يحتوي على خيارات` (the product has no options) | `variant_id` was sent for a product without choices |
+| 400 | `الكمية المطلوبة غير متوفرة` (this quantity is not available) | Not enough stock |
+| 400 | `المنتج المطلوب غير متوفر` (this product is not available) | The merchant paused the product |
+| 400 | `الحد الأدنى للكمية هو 2` (the smallest quantity is 2) | The quantity in the cart would be below the product's minimum |
+| 400 | `Selected subscription plan not found for this product` | The plan belongs to another product |
+| 400 | Other messages | No plan was sent, a one-per-order product is in the cart already, or the line has other answers |
+| 422 | A message in `errors` | `product_id` or `qty` is missing or wrong, or `notice` is too long |
+
+## Change a quantity
+
+<div className="flex items-center gap-2 mb-4">
+  <span className="px-2 py-1 bg-yellow-100 text-yellow-800 rounded text-sm font-mono font-bold">PATCH</span>
+  <code>/cart/items/{"{id}"}</code>
+</div>
+
+### Headers
+
+| Header | Value | Required |
+|--------|-------|----------|
+| X-Public-Key | Your public key | Yes |
+| X-Timestamp | Current Unix time in seconds | Yes |
+| X-Secret-Key | Your secret key | Server calls |
+| Origin | A domain allowed for your key. Browsers add it. | Browser calls |
+| Authorization | Bearer `YOUR_CUSTOMER_TOKEN` | Signed-in customers |
+| X-Cart-Token | The cart token | Guest carts |
+| Content-Type | `application/json` | Yes |
+| Accept | `application/json` | Yes |
+
+### Path parameters
+
+| Parameter | Type | Description |
+|-----------|------|-------------|
+| `id` | string | The line's `key`, such as `106732` or `106737:2` |
+
+### Body parameters
+
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| `quantity` | integer | Yes | The new quantity. `0` removes the line. |
+
+### Example request
+
+<CodeGroup>
+```bash cURL
+curl -X PATCH "https://front.rmz.gg/api/cart/items/106732" \
+  -H "Accept: application/json" \
+  -H "Content-Type: application/json" \
+  -H "X-Cart-Token: YOUR_CART_TOKEN" \
+  -H "X-Public-Key: YOUR_PUBLIC_KEY" \
+  -H "X-Secret-Key: YOUR_SECRET_KEY" \
+  -H "X-Timestamp: $(date +%s)" \
+  -d '{
+    "quantity": 2
+  }'
+```
+
+```javascript JavaScript
+const response = await fetch("https://front.rmz.gg/api/cart/items/106732", {
+  method: "PATCH",
+  headers: {
+    "Accept": "application/json",
+    "Content-Type": "application/json",
+    "X-Cart-Token": "YOUR_CART_TOKEN",
+    "X-Public-Key": "YOUR_PUBLIC_KEY",
+    "X-Timestamp": Math.floor(Date.now() / 1000).toString()
+  },
+  body: JSON.stringify({
+    "quantity": 2
+  })
+});
+const data = await response.json();
+```
+
+```python Python
+import time
+import requests
+
+response = requests.patch(
+    "https://front.rmz.gg/api/cart/items/106732",
+    headers={
+        "Accept": "application/json",
+        "X-Cart-Token": "YOUR_CART_TOKEN",
+        "X-Public-Key": "YOUR_PUBLIC_KEY",
+        "X-Secret-Key": "YOUR_SECRET_KEY",
+        "X-Timestamp": str(int(time.time())),
+    },
+    json={
+        "quantity": 2
+    },
+)
+data = response.json()
+```
+
+```php PHP (Laravel)
+use Illuminate\Support\Facades\Http;
+
+$response = Http::withHeaders([
+    "Accept" => "application/json",
+    "X-Cart-Token" => "YOUR_CART_TOKEN",
+    "X-Public-Key" => "YOUR_PUBLIC_KEY",
+    "X-Secret-Key" => "YOUR_SECRET_KEY",
+    "X-Timestamp" => (string) time(),
+])->patch("https://front.rmz.gg/api/cart/items/106732", [
+    "quantity" => 2,
+]);
 $data = $response->json();
 ```
 </CodeGroup>
 
 ### Response
 
-#### Success (200)
+The full cart, with the same fields as [Get the cart](#get-the-cart).
 
-Returns the full cart contents (same format as `GET /cart`).
+### Errors
 
-```json
-{
-  "success": true,
-  "data": { ... },
-  "message": "تم إضافة المنتج بنجاح إلى السلة"
-}
-```
+| Status | Message | Cause |
+|--------|---------|-------|
+| 400 | `Minimum quantity is 2` | The quantity is below the product's minimum |
+| 400 | `Requested quantity not available` | Not enough stock |
+| 400 | `Maximum quantity for subscription products is 1` | Subscriptions, licenses and courses are sold one at a time |
+| 400 | `Failed to update cart` | The product is not in the cart or does not exist |
+| 422 | A message in `errors` | `quantity` is missing, negative or not a whole number |
 
-#### Error Responses
+## Remove a line
 
-| Status | Description |
-|--------|-------------|
-| 400 | Out of stock, product unavailable, required fields missing, subscription already in cart, below minimum quantity, or subscription plan not selected |
-| 422 | Validation error (invalid product_id, missing qty) |
-
-<Warning>
-Subscription and license products can only have a quantity of 1 in the cart. Adding a subscription product that is already in the cart will return an error.
-</Warning>
-
----
-
-## PATCH /cart/items/{id}
-
-Update the quantity of a cart item.
-
-### Authentication
-
-Optional. Use `X-Cart-Token` for guest carts.
-
-### Path Parameters
-
-| Parameter | Type | Description |
-|-----------|------|-------------|
-| id | integer | Product ID of the cart item |
+<div className="flex items-center gap-2 mb-4">
+  <span className="px-2 py-1 bg-red-100 text-red-800 rounded text-sm font-mono font-bold">DELETE</span>
+  <code>/cart/items/{"{id}"}</code>
+</div>
 
 ### Headers
 
 | Header | Value | Required |
 |--------|-------|----------|
-| X-Cart-Token | {cart_token} | Yes (guest) |
-| Content-Type | application/json | Yes |
+| X-Public-Key | Your public key | Yes |
+| X-Timestamp | Current Unix time in seconds | Yes |
+| X-Secret-Key | Your secret key | Server calls |
+| Origin | A domain allowed for your key. Browsers add it. | Browser calls |
+| Authorization | Bearer `YOUR_CUSTOMER_TOKEN` | Signed-in customers |
+| X-Cart-Token | The cart token | Guest carts |
+| Accept | `application/json` | Yes |
 
-### Body Parameters
-
-| Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| quantity | integer | Yes | New quantity (set to 0 to remove) |
-
-### Example Request
-
-<CodeGroup>
-```bash cURL
-curl -X PATCH "https://front.rmz.gg/api/cart/items/101" \
-  -H "Content-Type: application/json" \
-  -H "X-Cart-Token: cart_abc123" \
-  -d '{"quantity": 3}'
-```
-
-```javascript JavaScript
-const response = await fetch("https://front.rmz.gg/api/cart/items/101", {
-  method: "PATCH",
-  headers: {
-    "Content-Type": "application/json",
-    "X-Cart-Token": "cart_abc123"
-  },
-  body: JSON.stringify({ quantity: 3 })
-});
-```
-
-```python Python
-response = requests.patch("https://front.rmz.gg/api/cart/items/101",
-    headers={"X-Cart-Token": "cart_abc123"},
-    json={"quantity": 3}
-)
-```
-
-```php PHP
-$response = Http::withHeaders(["X-Cart-Token" => "cart_abc123"])
-    ->patch("https://front.rmz.gg/api/cart/items/101", ["quantity" => 3]);
-```
-</CodeGroup>
-
-### Response
-
-#### Success (200)
-
-Returns the full cart contents.
-
-```json
-{
-  "success": true,
-  "data": { ... },
-  "message": "Cart updated successfully"
-}
-```
-
-#### Error Responses
-
-| Status | Description |
-|--------|-------------|
-| 400 | Below minimum quantity, exceeds stock, or subscription max quantity exceeded |
-| 404 | Product not found |
-
----
-
-## DELETE /cart/items/{id}
-
-Remove a specific item from the cart.
-
-### Path Parameters
+### Path parameters
 
 | Parameter | Type | Description |
 |-----------|------|-------------|
-| id | integer | Product ID of the cart item to remove |
+| `id` | string | The line's `key`. A product id alone removes every choice of that product. |
 
-### Example Request
+### Example request
 
 <CodeGroup>
 ```bash cURL
-curl -X DELETE "https://front.rmz.gg/api/cart/items/101" \
-  -H "X-Cart-Token: cart_abc123"
+curl -X DELETE "https://front.rmz.gg/api/cart/items/106732" \
+  -H "Accept: application/json" \
+  -H "X-Cart-Token: YOUR_CART_TOKEN" \
+  -H "X-Public-Key: YOUR_PUBLIC_KEY" \
+  -H "X-Secret-Key: YOUR_SECRET_KEY" \
+  -H "X-Timestamp: $(date +%s)"
 ```
 
 ```javascript JavaScript
-const response = await fetch("https://front.rmz.gg/api/cart/items/101", {
+const response = await fetch("https://front.rmz.gg/api/cart/items/106732", {
   method: "DELETE",
-  headers: { "X-Cart-Token": "cart_abc123" }
-});
-```
-
-```python Python
-response = requests.delete("https://front.rmz.gg/api/cart/items/101", headers={
-    "X-Cart-Token": "cart_abc123"
-})
-```
-
-```php PHP
-$response = Http::withHeaders(["X-Cart-Token" => "cart_abc123"])
-    ->delete("https://front.rmz.gg/api/cart/items/101");
-```
-</CodeGroup>
-
-### Response
-
-#### Success (200)
-
-```json
-{
-  "success": true,
-  "data": { ... },
-  "message": "Product removed from cart successfully"
-}
-```
-
----
-
-## DELETE /cart/clear
-
-Remove all items from the cart.
-
-### Example Request
-
-<CodeGroup>
-```bash cURL
-curl -X DELETE "https://front.rmz.gg/api/cart/clear" \
-  -H "X-Cart-Token: cart_abc123"
-```
-
-```javascript JavaScript
-const response = await fetch("https://front.rmz.gg/api/cart/clear", {
-  method: "DELETE",
-  headers: { "X-Cart-Token": "cart_abc123" }
-});
-```
-
-```python Python
-response = requests.delete("https://front.rmz.gg/api/cart/clear", headers={
-    "X-Cart-Token": "cart_abc123"
-})
-```
-
-```php PHP
-$response = Http::withHeaders(["X-Cart-Token" => "cart_abc123"])
-    ->delete("https://front.rmz.gg/api/cart/clear");
-```
-</CodeGroup>
-
-### Response
-
-#### Success (200)
-
-```json
-{
-  "success": true,
-  "data": { ... },
-  "message": "Cart cleared successfully"
-}
-```
-
----
-
-## GET /cart/count
-
-Get the number of items in the cart.
-
-### Example Request
-
-<CodeGroup>
-```bash cURL
-curl "https://front.rmz.gg/api/cart/count" \
-  -H "X-Cart-Token: cart_abc123"
-```
-
-```javascript JavaScript
-const response = await fetch("https://front.rmz.gg/api/cart/count", {
-  headers: { "X-Cart-Token": "cart_abc123" }
-});
-```
-
-```python Python
-response = requests.get("https://front.rmz.gg/api/cart/count", headers={
-    "X-Cart-Token": "cart_abc123"
-})
-```
-
-```php PHP
-$response = Http::withHeaders(["X-Cart-Token" => "cart_abc123"])
-    ->get("https://front.rmz.gg/api/cart/count");
-```
-</CodeGroup>
-
-### Response
-
-#### Success (200)
-
-```json
-{
-  "success": true,
-  "data": {
-    "count": 3,
-    "cart_token": "cart_abc123"
+  headers: {
+    "Accept": "application/json",
+    "X-Cart-Token": "YOUR_CART_TOKEN",
+    "X-Public-Key": "YOUR_PUBLIC_KEY",
+    "X-Timestamp": Math.floor(Date.now() / 1000).toString()
   }
-}
-```
-
----
-
-## GET /cart/validate
-
-Validate the cart before proceeding to checkout. Checks stock availability, product status, and other constraints.
-
-### Example Request
-
-<CodeGroup>
-```bash cURL
-curl "https://front.rmz.gg/api/cart/validate" \
-  -H "X-Cart-Token: cart_abc123"
-```
-
-```javascript JavaScript
-const response = await fetch("https://front.rmz.gg/api/cart/validate", {
-  headers: { "X-Cart-Token": "cart_abc123" }
 });
+const data = await response.json();
 ```
 
 ```python Python
-response = requests.get("https://front.rmz.gg/api/cart/validate", headers={
-    "X-Cart-Token": "cart_abc123"
-})
+import time
+import requests
+
+response = requests.delete(
+    "https://front.rmz.gg/api/cart/items/106732",
+    headers={
+        "Accept": "application/json",
+        "X-Cart-Token": "YOUR_CART_TOKEN",
+        "X-Public-Key": "YOUR_PUBLIC_KEY",
+        "X-Secret-Key": "YOUR_SECRET_KEY",
+        "X-Timestamp": str(int(time.time())),
+    },
+)
+data = response.json()
 ```
 
-```php PHP
-$response = Http::withHeaders(["X-Cart-Token" => "cart_abc123"])
-    ->get("https://front.rmz.gg/api/cart/validate");
+```php PHP (Laravel)
+use Illuminate\Support\Facades\Http;
+
+$response = Http::withHeaders([
+    "Accept" => "application/json",
+    "X-Cart-Token" => "YOUR_CART_TOKEN",
+    "X-Public-Key" => "YOUR_PUBLIC_KEY",
+    "X-Secret-Key" => "YOUR_SECRET_KEY",
+    "X-Timestamp" => (string) time(),
+])->delete("https://front.rmz.gg/api/cart/items/106732");
+$data = $response->json();
 ```
 </CodeGroup>
 
 ### Response
 
-#### Valid Cart (200)
-
-```json
-{
-  "success": true,
-  "data": { ... },
-  "message": "Cart is valid"
-}
-```
-
-#### Invalid Cart (400)
-
-```json
-{
-  "success": false,
-  "message": "Cart validation failed",
-  "data": {
-    "errors": [
-      "Product 'Game Key' is out of stock",
-      "Product 'Software License' has been removed"
-    ]
-  }
-}
-```
-
----
-
-## GET /cart/summary
-
-Get a cart summary including available payment methods and shipping information. Use this before displaying the checkout page.
-
-### Example Request
-
-<CodeGroup>
-```bash cURL
-curl "https://front.rmz.gg/api/cart/summary" \
-  -H "X-Cart-Token: cart_abc123"
-```
-
-```javascript JavaScript
-const response = await fetch("https://front.rmz.gg/api/cart/summary", {
-  headers: { "X-Cart-Token": "cart_abc123" }
-});
-```
-
-```python Python
-response = requests.get("https://front.rmz.gg/api/cart/summary", headers={
-    "X-Cart-Token": "cart_abc123"
-})
-```
-
-```php PHP
-$response = Http::withHeaders(["X-Cart-Token" => "cart_abc123"])
-    ->get("https://front.rmz.gg/api/cart/summary");
-```
-</CodeGroup>
-
-### Response
-
-#### Success (200)
+The full cart. It is empty here:
 
 ```json
 {
   "success": true,
   "data": {
-    "cart_token": "cart_abc123",
-    "items": [...],
-    "count": 2,
-    "subtotal": 399.98,
+    "cart_token": "YOUR_CART_TOKEN",
+    "items": [],
+    "count": 0,
+    "subtotal": 0,
     "discount_amount": 0,
-    "total": 399.98,
-    "total_before_tax": 399.98,
+    "total": 0,
+    "total_before_tax": 0,
     "coupon": null,
     "currency": "SAR",
     "tax": {
@@ -576,11 +634,349 @@ $response = Http::withHeaders(["X-Cart-Token" => "cart_abc123"])
       "rate": 0,
       "rate_formatted": "0%",
       "amount": 0,
-      "amount_formatted": "0.00 ر.س",
+      "amount_formatted": 0,
       "country_code": null,
       "country_name": null
     },
-    "payment_methods": { ... },
+    "review_token": "772767efa1d24fb88414086a08154e6802b723ced3eff4876f41e2a495bc9468"
+  },
+  "message": "Product removed from cart successfully"
+}
+```
+
+A line that is not in the cart is not an error. You get the cart as it is.
+
+## Empty the cart
+
+<div className="flex items-center gap-2 mb-4">
+  <span className="px-2 py-1 bg-red-100 text-red-800 rounded text-sm font-mono font-bold">DELETE</span>
+  <code>/cart/clear</code>
+</div>
+
+Removes every line and the coupon. The cart token stays the same.
+
+### Headers
+
+| Header | Value | Required |
+|--------|-------|----------|
+| X-Public-Key | Your public key | Yes |
+| X-Timestamp | Current Unix time in seconds | Yes |
+| X-Secret-Key | Your secret key | Server calls |
+| Origin | A domain allowed for your key. Browsers add it. | Browser calls |
+| Authorization | Bearer `YOUR_CUSTOMER_TOKEN` | Signed-in customers |
+| X-Cart-Token | The cart token | Guest carts |
+| Accept | `application/json` | Yes |
+
+### Example request
+
+<CodeGroup>
+```bash cURL
+curl -X DELETE "https://front.rmz.gg/api/cart/clear" \
+  -H "Accept: application/json" \
+  -H "X-Cart-Token: YOUR_CART_TOKEN" \
+  -H "X-Public-Key: YOUR_PUBLIC_KEY" \
+  -H "X-Secret-Key: YOUR_SECRET_KEY" \
+  -H "X-Timestamp: $(date +%s)"
+```
+
+```javascript JavaScript
+const response = await fetch("https://front.rmz.gg/api/cart/clear", {
+  method: "DELETE",
+  headers: {
+    "Accept": "application/json",
+    "X-Cart-Token": "YOUR_CART_TOKEN",
+    "X-Public-Key": "YOUR_PUBLIC_KEY",
+    "X-Timestamp": Math.floor(Date.now() / 1000).toString()
+  }
+});
+const data = await response.json();
+```
+
+```python Python
+import time
+import requests
+
+response = requests.delete(
+    "https://front.rmz.gg/api/cart/clear",
+    headers={
+        "Accept": "application/json",
+        "X-Cart-Token": "YOUR_CART_TOKEN",
+        "X-Public-Key": "YOUR_PUBLIC_KEY",
+        "X-Secret-Key": "YOUR_SECRET_KEY",
+        "X-Timestamp": str(int(time.time())),
+    },
+)
+data = response.json()
+```
+
+```php PHP (Laravel)
+use Illuminate\Support\Facades\Http;
+
+$response = Http::withHeaders([
+    "Accept" => "application/json",
+    "X-Cart-Token" => "YOUR_CART_TOKEN",
+    "X-Public-Key" => "YOUR_PUBLIC_KEY",
+    "X-Secret-Key" => "YOUR_SECRET_KEY",
+    "X-Timestamp" => (string) time(),
+])->delete("https://front.rmz.gg/api/cart/clear");
+$data = $response->json();
+```
+</CodeGroup>
+
+### Response
+
+```json
+{
+  "success": true,
+  "data": {
+    "cart_token": "YOUR_CART_TOKEN",
+    "items": [],
+    "count": 0,
+    "subtotal": 0,
+    "discount_amount": 0,
+    "total": 0,
+    "total_before_tax": 0,
+    "coupon": null,
+    "currency": "SAR",
+    "tax": {
+      "enabled": false,
+      "rate": 0,
+      "rate_formatted": "0%",
+      "amount": 0,
+      "amount_formatted": 0,
+      "country_code": null,
+      "country_name": null
+    },
+    "review_token": "772767efa1d24fb88414086a08154e6802b723ced3eff4876f41e2a495bc9468"
+  },
+  "message": "Cart cleared successfully"
+}
+```
+
+## Get the number of products
+
+<div className="flex items-center gap-2 mb-4">
+  <span className="px-2 py-1 bg-green-100 text-green-800 rounded text-sm font-mono font-bold">GET</span>
+  <code>/cart/count</code>
+</div>
+
+A small response for the number on your cart icon. `count` is the total quantity of all lines, the same as in [Get the cart](#get-the-cart).
+
+### Headers
+
+| Header | Value | Required |
+|--------|-------|----------|
+| X-Public-Key | Your public key | Yes |
+| X-Timestamp | Current Unix time in seconds | Yes |
+| X-Secret-Key | Your secret key | Server calls |
+| Origin | A domain allowed for your key. Browsers add it. | Browser calls |
+| Authorization | Bearer `YOUR_CUSTOMER_TOKEN` | Signed-in customers |
+| X-Cart-Token | The cart token | Guest carts |
+| Accept | `application/json` | Yes |
+
+### Example request
+
+<CodeGroup>
+```bash cURL
+curl "https://front.rmz.gg/api/cart/count" \
+  -H "Accept: application/json" \
+  -H "X-Cart-Token: YOUR_CART_TOKEN" \
+  -H "X-Public-Key: YOUR_PUBLIC_KEY" \
+  -H "X-Secret-Key: YOUR_SECRET_KEY" \
+  -H "X-Timestamp: $(date +%s)"
+```
+
+```javascript JavaScript
+const response = await fetch("https://front.rmz.gg/api/cart/count", {
+  headers: {
+    "Accept": "application/json",
+    "X-Cart-Token": "YOUR_CART_TOKEN",
+    "X-Public-Key": "YOUR_PUBLIC_KEY",
+    "X-Timestamp": Math.floor(Date.now() / 1000).toString()
+  }
+});
+const data = await response.json();
+```
+
+```python Python
+import time
+import requests
+
+response = requests.get(
+    "https://front.rmz.gg/api/cart/count",
+    headers={
+        "Accept": "application/json",
+        "X-Cart-Token": "YOUR_CART_TOKEN",
+        "X-Public-Key": "YOUR_PUBLIC_KEY",
+        "X-Secret-Key": "YOUR_SECRET_KEY",
+        "X-Timestamp": str(int(time.time())),
+    },
+)
+data = response.json()
+```
+
+```php PHP (Laravel)
+use Illuminate\Support\Facades\Http;
+
+$response = Http::withHeaders([
+    "Accept" => "application/json",
+    "X-Cart-Token" => "YOUR_CART_TOKEN",
+    "X-Public-Key" => "YOUR_PUBLIC_KEY",
+    "X-Secret-Key" => "YOUR_SECRET_KEY",
+    "X-Timestamp" => (string) time(),
+])->get("https://front.rmz.gg/api/cart/count");
+$data = $response->json();
+```
+</CodeGroup>
+
+### Response
+
+```json
+{
+  "success": true,
+  "data": {
+    "count": 1,
+    "cart_token": "YOUR_CART_TOKEN"
+  }
+}
+```
+
+## Check the cart
+
+<div className="flex items-center gap-2 mb-4">
+  <span className="px-2 py-1 bg-green-100 text-green-800 rounded text-sm font-mono font-bold">GET</span>
+  <code>/cart/validate</code>
+</div>
+
+Checks that every product can still be bought. [Checkout](/storefront-api/checkout) runs the same check. Call this first to tell the customer about problems early.
+
+### Headers
+
+| Header | Value | Required |
+|--------|-------|----------|
+| X-Public-Key | Your public key | Yes |
+| X-Timestamp | Current Unix time in seconds | Yes |
+| X-Secret-Key | Your secret key | Server calls |
+| Origin | A domain allowed for your key. Browsers add it. | Browser calls |
+| Authorization | Bearer `YOUR_CUSTOMER_TOKEN` | Signed-in customers |
+| X-Cart-Token | The cart token | Guest carts |
+| Accept | `application/json` | Yes |
+
+### Example request
+
+<CodeGroup>
+```bash cURL
+curl "https://front.rmz.gg/api/cart/validate" \
+  -H "Accept: application/json" \
+  -H "X-Cart-Token: YOUR_CART_TOKEN" \
+  -H "X-Public-Key: YOUR_PUBLIC_KEY" \
+  -H "X-Secret-Key: YOUR_SECRET_KEY" \
+  -H "X-Timestamp: $(date +%s)"
+```
+
+```javascript JavaScript
+const response = await fetch("https://front.rmz.gg/api/cart/validate", {
+  headers: {
+    "Accept": "application/json",
+    "X-Cart-Token": "YOUR_CART_TOKEN",
+    "X-Public-Key": "YOUR_PUBLIC_KEY",
+    "X-Timestamp": Math.floor(Date.now() / 1000).toString()
+  }
+});
+const data = await response.json();
+```
+
+```python Python
+import time
+import requests
+
+response = requests.get(
+    "https://front.rmz.gg/api/cart/validate",
+    headers={
+        "Accept": "application/json",
+        "X-Cart-Token": "YOUR_CART_TOKEN",
+        "X-Public-Key": "YOUR_PUBLIC_KEY",
+        "X-Secret-Key": "YOUR_SECRET_KEY",
+        "X-Timestamp": str(int(time.time())),
+    },
+)
+data = response.json()
+```
+
+```php PHP (Laravel)
+use Illuminate\Support\Facades\Http;
+
+$response = Http::withHeaders([
+    "Accept" => "application/json",
+    "X-Cart-Token" => "YOUR_CART_TOKEN",
+    "X-Public-Key" => "YOUR_PUBLIC_KEY",
+    "X-Secret-Key" => "YOUR_SECRET_KEY",
+    "X-Timestamp" => (string) time(),
+])->get("https://front.rmz.gg/api/cart/validate");
+$data = $response->json();
+```
+</CodeGroup>
+
+### Response for a valid cart (200)
+
+The full cart, with the same fields as [Get the cart](#get-the-cart), and the message `Cart is valid`. An empty cart is valid too, so check `count`.
+
+### Response for a cart with problems (400)
+
+```json
+{
+  "success": false,
+  "message": "Cart validation failed",
+  "data": {
+    "errors": [
+      "Product 'Game key' is no longer available"
+    ]
+  }
+}
+```
+
+| Error text | What to do |
+|------------|------------|
+| `Product 'Game key' is no longer available` | Remove the line |
+| `Selected option of 'Cotton t-shirt' is no longer available` | Remove the line and offer another choice |
+| `Only 2 units of 'Cotton t-shirt' are available` | Lower the quantity |
+| `Minimum quantity for 'Logo design' is 2` | Raise the quantity |
+| `Select a subscription plan for 'Pro membership'` | Remove the line and add it with a plan |
+
+Two more texts are in Arabic: the product's options changed since it was added, and a one-per-order product has a quantity above one. Remove the line and add it again.
+
+## Get the cart with payment methods
+
+<div className="flex items-center gap-2 mb-4">
+  <span className="px-2 py-1 bg-green-100 text-green-800 rounded text-sm font-mono font-bold">GET</span>
+  <code>/cart/summary</code>
+</div>
+
+Returns the same cart as [Get the cart](#get-the-cart) with two more fields. This sample shows only those two:
+
+```json
+{
+  "success": true,
+  "data": {
+    "payment_methods": {
+      "bank": {
+        "id": 1,
+        "nickname": "Bank transfer",
+        "method": "bank",
+        "config": [
+          {
+            "bank": "Example Bank",
+            "iban": "SA0000000000000000000000",
+            "name": "Example Store"
+          }
+        ],
+        "is_auto_process": 0,
+        "is_enabled": 1,
+        "store_id": 9,
+        "created_at": "2026-12-30T04:01:08.000000Z",
+        "updated_at": "2026-12-30T04:01:08.000000Z"
+      }
+    },
     "shipping": {
       "required": false,
       "cost": 0
@@ -589,6 +985,75 @@ $response = Http::withHeaders(["X-Cart-Token" => "cart_abc123"])
 }
 ```
 
-<Note>
-RMZ is a digital products platform. Shipping is always `required: false` with `cost: 0`.
-</Note>
+### Headers
+
+| Header | Value | Required |
+|--------|-------|----------|
+| X-Public-Key | Your public key | Yes |
+| X-Timestamp | Current Unix time in seconds | Yes |
+| X-Secret-Key | Your secret key | Server calls |
+| Origin | A domain allowed for your key. Browsers add it. | Browser calls |
+| Authorization | Bearer `YOUR_CUSTOMER_TOKEN` | Signed-in customers |
+| X-Cart-Token | The cart token | Guest carts |
+| Accept | `application/json` | Yes |
+
+### Example request
+
+<CodeGroup>
+```bash cURL
+curl "https://front.rmz.gg/api/cart/summary" \
+  -H "Accept: application/json" \
+  -H "X-Cart-Token: YOUR_CART_TOKEN" \
+  -H "X-Public-Key: YOUR_PUBLIC_KEY" \
+  -H "X-Secret-Key: YOUR_SECRET_KEY" \
+  -H "X-Timestamp: $(date +%s)"
+```
+
+```javascript JavaScript
+const response = await fetch("https://front.rmz.gg/api/cart/summary", {
+  headers: {
+    "Accept": "application/json",
+    "X-Cart-Token": "YOUR_CART_TOKEN",
+    "X-Public-Key": "YOUR_PUBLIC_KEY",
+    "X-Timestamp": Math.floor(Date.now() / 1000).toString()
+  }
+});
+const data = await response.json();
+```
+
+```python Python
+import time
+import requests
+
+response = requests.get(
+    "https://front.rmz.gg/api/cart/summary",
+    headers={
+        "Accept": "application/json",
+        "X-Cart-Token": "YOUR_CART_TOKEN",
+        "X-Public-Key": "YOUR_PUBLIC_KEY",
+        "X-Secret-Key": "YOUR_SECRET_KEY",
+        "X-Timestamp": str(int(time.time())),
+    },
+)
+data = response.json()
+```
+
+```php PHP (Laravel)
+use Illuminate\Support\Facades\Http;
+
+$response = Http::withHeaders([
+    "Accept" => "application/json",
+    "X-Cart-Token" => "YOUR_CART_TOKEN",
+    "X-Public-Key" => "YOUR_PUBLIC_KEY",
+    "X-Secret-Key" => "YOUR_SECRET_KEY",
+    "X-Timestamp" => (string) time(),
+])->get("https://front.rmz.gg/api/cart/summary");
+$data = $response->json();
+```
+</CodeGroup>
+
+`payment_methods` lists the methods that fit the total of this cart. It is an empty array when there are none. The payment page can show fewer, because it also looks at the country of the customer and at the coupon. The customer chooses the method on the RMZ payment page, so use this list only to show your own logos by `method`, such as `card`, `bank` or `paypal`.
+
+<Warning>
+Do not use `shipping`. It is always `false` and `0`, also when the cart has a product that ships.
+</Warning>

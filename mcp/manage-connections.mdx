@@ -1,0 +1,50 @@
+---
+title: "Manage connections"
+description: "See which AI apps can reach your store, renew an approval and disconnect an app."
+---
+
+Open [**التطبيقات المتصلة**](https://app.rmz.gg/settings/connections) (connected apps) in the dashboard settings. You must be the store owner.
+
+Each connection shows:
+
+- The app's name, and whether RMZ verified it.
+- The stores it can reach.
+- How many permissions it has. Click **عرض الصلاحيات** (show permissions) to see them.
+- The date the approval ends.
+
+## Disconnect an app
+
+1. Find the app in the list.
+2. Click **إلغاء الاتصال** (disconnect) and confirm.
+
+Its access ends at once, and waiting operations are canceled. Changes it already made stay as they are. The app gets `401` on its next call and cannot renew its token.
+
+Remove the app on its own side too. For example, in Claude open the connector's menu and choose **Remove**.
+
+<Note>
+  Removing RMZ inside the AI app does not end the approval in RMZ. Disconnect it in the dashboard to be sure.
+</Note>
+
+## Change permissions or stores
+
+You cannot edit a connection. To change it:
+
+1. Connect again from the AI app.
+2. Choose the stores and permissions you want now.
+3. Disconnect the older connection in the dashboard.
+
+Each approval makes a separate connection, so the same app can appear more than once.
+
+## Renew an approval
+
+An approval lasts 180 days. The dashboard warns you 14 days before it ends. Connect again from the app to renew it.
+
+## When access stops on its own
+
+| Event | Result |
+|---|---|
+| The approval is older than 180 days | The app must connect again |
+| The app is not used for 30 days | Its token ends, so it must connect again |
+| The store moves from RMZ+ to RMZ | Changes stop. Reading continues |
+| The store moves to the free plan, or its plan ends or is paused | All access to that store stops |
+| The store gets a new owner | The old owner's connections cannot reach it |

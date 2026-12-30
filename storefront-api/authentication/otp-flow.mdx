@@ -1,84 +1,121 @@
 ---
-title: "OTP Authentication Flow"
-description: "Authenticate customers using OTP verification via phone number or email."
+title: "OTP authentication flow"
+description: "Sign customers in with a code sent to their phone, and register new customers."
 ---
 
-The Storefront API uses OTP-based authentication. Customers receive a 4-digit verification code via SMS or email, verify it, and receive a Bearer token for authenticated requests.
+Customers sign in with their phone number. RMZ sends a numeric code to the phone by WhatsApp or SMS. The customer types the code on your site, and you get a customer token.
 
-## Flow Overview
+Sign-in by email is not available.
 
-1. **Start** -- Send phone number or email to receive an OTP code
-2. **Verify** -- Submit the OTP code to verify identity
-3. **Complete** -- (New customers only) Provide name and email to finish registration
+## How it works
 
----
+1. **Start.** Send the phone number. The customer gets a code and you get a `session_token`.
+2. **Verify.** Send the code with the `session_token`.
+   - A known customer is signed in. You get a customer token.
+   - A new customer gets `requires_registration`. Go to step 3.
+3. **Complete.** Send the new customer's name and email. You get a customer token.
 
-## POST /auth/start
+A session lasts 5 minutes. The code reaches only the customer. No API response contains it.
 
-Start an authentication session. Auto-detects the type based on provided fields.
+<Note>
+The JavaScript samples run in the browser with the public key only. The cURL, Python and PHP samples run on your server with the secret key. Never put the secret key in a browser.
+</Note>
+
+## Start a session
+
+<div className="flex items-center gap-2 mb-4">
+  <span className="px-2 py-1 bg-blue-100 text-blue-800 rounded text-sm font-mono font-bold">POST</span>
+  <code>/auth/start</code>
+</div>
+
+Sends a code to the phone. `POST /auth/phone/start` does the same.
 
 ### Authentication
 
-None required (guest endpoint).
+Send your [public key and timestamp](/storefront-api/authentication/request-signing).
 
-### Request
-
-#### Headers
+### Headers
 
 | Header | Value | Required |
 |--------|-------|----------|
-| Content-Type | application/json | Yes |
+| X-Public-Key | Your public key | Yes |
+| X-Timestamp | Current Unix time in seconds | Yes |
+| X-Secret-Key | Your secret key | Server calls |
+| Origin | A domain allowed for your key. Browsers add it. | Browser calls |
+| Content-Type | `application/json` | Yes |
+| Accept | `application/json` | Yes |
 
-#### Body Parameters
+### Body parameters
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| country_code | numeric | Yes (phone auth) | Country dial code (1-999, e.g., `966`) |
-| phone | string | Yes (phone auth) | Phone number without country code (digits only) |
-| email | string | Yes (email auth) | Customer email address |
+| `country_code` | string | Yes | Dial code without `+`, such as `966`. See [supported countries](#supported-countries). |
+| `phone` | string | Yes | The number without the dial code and the first zero, digits only, such as `500000010`. Italian landline numbers keep their zero. |
 
-<Note>
-Provide either `country_code` + `phone` for phone authentication, or `email` for email authentication. The API auto-detects which flow to use.
-</Note>
-
-#### Example Request
+### Example request
 
 <CodeGroup>
 ```bash cURL
 curl -X POST "https://front.rmz.gg/api/auth/start" \
+  -H "Accept: application/json" \
   -H "Content-Type: application/json" \
+  -H "X-Public-Key: YOUR_PUBLIC_KEY" \
+  -H "X-Secret-Key: YOUR_SECRET_KEY" \
+  -H "X-Timestamp: $(date +%s)" \
   -d '{
     "country_code": "966",
-    "phone": "501234567"
+    "phone": "500000010"
   }'
 ```
 
 ```javascript JavaScript
 const response = await fetch("https://front.rmz.gg/api/auth/start", {
   method: "POST",
-  headers: { "Content-Type": "application/json" },
+  headers: {
+    "Accept": "application/json",
+    "Content-Type": "application/json",
+    "X-Public-Key": "YOUR_PUBLIC_KEY",
+    "X-Timestamp": Math.floor(Date.now() / 1000).toString()
+  },
   body: JSON.stringify({
-    country_code: "966",
-    phone: "501234567"
+    "country_code": "966",
+    "phone": "500000010"
   })
 });
 const data = await response.json();
 ```
 
 ```python Python
+import time
 import requests
 
-response = requests.post("https://front.rmz.gg/api/auth/start", json={
-    "country_code": "966",
-    "phone": "501234567"
-})
+response = requests.post(
+    "https://front.rmz.gg/api/auth/start",
+    headers={
+        "Accept": "application/json",
+        "X-Public-Key": "YOUR_PUBLIC_KEY",
+        "X-Secret-Key": "YOUR_SECRET_KEY",
+        "X-Timestamp": str(int(time.time())),
+    },
+    json={
+        "country_code": "966",
+        "phone": "500000010"
+    },
+)
 data = response.json()
 ```
 
-```php PHP
-$response = Http::post("https://front.rmz.gg/api/auth/start", [
+```php PHP (Laravel)
+use Illuminate\Support\Facades\Http;
+
+$response = Http::withHeaders([
+    "Accept" => "application/json",
+    "X-Public-Key" => "YOUR_PUBLIC_KEY",
+    "X-Secret-Key" => "YOUR_SECRET_KEY",
+    "X-Timestamp" => (string) time(),
+])->post("https://front.rmz.gg/api/auth/start", [
     "country_code" => "966",
-    "phone" => "501234567"
+    "phone" => "500000010",
 ]);
 $data = $response->json();
 ```
@@ -86,191 +123,152 @@ $data = $response->json();
 
 ### Response
 
-#### Success (200)
-
 ```json
 {
   "success": true,
   "data": {
-    "session_token": "auth_abc123xyz"
+    "session_token": "YOUR_SESSION_TOKEN"
   },
   "message": "Verification code sent successfully"
 }
 ```
 
-#### Error Responses
+Keep `session_token` for the next steps. The code has 4 digits today. Let your input accept up to 8 digits, because the length can change.
 
-| Status | Message | Description |
-|--------|---------|-------------|
-| 422 | *(validation errors)* | Missing or invalid phone/email fields |
-| 429 | Too many authentication attempts today. Please try again tomorrow | 50 sessions/day per IP exceeded |
-| 429 | Too many authentication attempts for this phone number today | 10 sessions/day per phone number exceeded |
-| 500 | Store not found in context | Store could not be resolved |
+### Errors
 
----
+| Status | Message | Cause |
+|--------|---------|-------|
+| 401 | See [key errors](/storefront-api/authentication/request-signing#errors) | Wrong key, time or domain |
+| 422 | A message in `errors` | The country is not supported, or the phone is not valid |
+| 422 | `تسجيل الدخول متاح برقم الجوال فقط` (sign-in works by phone number only) | You sent an email instead of a phone number |
+| 429 | `Too many authentication attempts today. Please try again tomorrow` | Too many sessions from this IP address or key today |
+| 429 | `Too many authentication attempts for this phone number today` | 10 codes went to this number today in this store |
 
-## POST /auth/phone/start
+## Verify the code
 
-Dedicated phone authentication endpoint. Behaves identically to `POST /auth/start` with phone parameters but enforces phone-specific validation.
+<div className="flex items-center gap-2 mb-4">
+  <span className="px-2 py-1 bg-blue-100 text-blue-800 rounded text-sm font-mono font-bold">POST</span>
+  <code>/auth/verify</code>
+</div>
 
-### Body Parameters
+Checks the code. `POST /auth/phone/verify` does the same.
 
-| Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| country_code | numeric | Yes | Country dial code (1-999) |
-| phone | string | Yes | Phone number (digits only) |
-
----
-
-## POST /auth/initiate
-
-Legacy authentication endpoint. Accepts a `type` field and nested `data` object instead of top-level fields.
-
-### Authentication
-
-None required (guest endpoint).
-
-### Body Parameters
-
-| Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| type | string | Yes | Authentication type. Currently only `phone` is supported |
-| data.country | string | Yes (phone) | Country dial code (must be a supported Arab country code) |
-| data.phone | string | Yes (phone) | Phone number (6-12 digits) |
-| data.email | string | Yes (email) | Customer email address |
-
-### Response
-
-Same as `POST /auth/start`.
-
-<Warning>
-This is a legacy endpoint maintained for backward compatibility. New integrations should use `POST /auth/start` instead.
-</Warning>
-
----
-
-## POST /auth/verify
-
-Verify the OTP code sent to the customer's phone or email.
-
-### Authentication
-
-None required (guest endpoint).
-
-### Request
-
-#### Headers
+### Headers
 
 | Header | Value | Required |
 |--------|-------|----------|
-| Content-Type | application/json | Yes |
+| X-Public-Key | Your public key | Yes |
+| X-Timestamp | Current Unix time in seconds | Yes |
+| X-Secret-Key | Your secret key | Server calls |
+| Origin | A domain allowed for your key. Browsers add it. | Browser calls |
+| X-Cart-Token | The cart token | Guest carts |
+| Content-Type | `application/json` | Yes |
+| Accept | `application/json` | Yes |
 
-#### Body Parameters
+Send the visitor's `X-Cart-Token` to get the same `cart_token` back. Without it, the answer holds the token of a new empty cart. Then send `Authorization` and `X-Cart-Token` together on the first cart request. This moves the guest cart to a customer who has no cart in this store yet. For other customers, see [Move the cart at sign-in](/storefront-api/authentication/guest-cart#move-the-cart-at-sign-in).
+
+### Body parameters
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| session_token | string | No | Session token from the start step |
-| code | integer | Yes | The 4-digit OTP code |
-| otp | integer | No | Alias for `code` (backward compatibility) |
+| `session_token` | string | Yes | The token from the start step |
+| `code` | string | Yes | The code that the customer typed, digits only |
 
-#### Example Request
+### Example request
 
 <CodeGroup>
 ```bash cURL
 curl -X POST "https://front.rmz.gg/api/auth/verify" \
+  -H "Accept: application/json" \
   -H "Content-Type: application/json" \
+  -H "X-Public-Key: YOUR_PUBLIC_KEY" \
+  -H "X-Secret-Key: YOUR_SECRET_KEY" \
+  -H "X-Timestamp: $(date +%s)" \
   -d '{
-    "session_token": "auth_abc123xyz",
-    "code": 1234
+    "session_token": "YOUR_SESSION_TOKEN",
+    "code": "1234"
   }'
 ```
 
 ```javascript JavaScript
 const response = await fetch("https://front.rmz.gg/api/auth/verify", {
   method: "POST",
-  headers: { "Content-Type": "application/json" },
+  headers: {
+    "Accept": "application/json",
+    "Content-Type": "application/json",
+    "X-Public-Key": "YOUR_PUBLIC_KEY",
+    "X-Timestamp": Math.floor(Date.now() / 1000).toString()
+  },
   body: JSON.stringify({
-    session_token: "auth_abc123xyz",
-    code: 1234
+    "session_token": "YOUR_SESSION_TOKEN",
+    "code": "1234"
   })
 });
 const data = await response.json();
 ```
 
 ```python Python
-response = requests.post("https://front.rmz.gg/api/auth/verify", json={
-    "session_token": "auth_abc123xyz",
-    "code": 1234
-})
+import time
+import requests
+
+response = requests.post(
+    "https://front.rmz.gg/api/auth/verify",
+    headers={
+        "Accept": "application/json",
+        "X-Public-Key": "YOUR_PUBLIC_KEY",
+        "X-Secret-Key": "YOUR_SECRET_KEY",
+        "X-Timestamp": str(int(time.time())),
+    },
+    json={
+        "session_token": "YOUR_SESSION_TOKEN",
+        "code": "1234"
+    },
+)
 data = response.json()
 ```
 
-```php PHP
-$response = Http::post("https://front.rmz.gg/api/auth/verify", [
-    "session_token" => "auth_abc123xyz",
-    "code" => 1234
+```php PHP (Laravel)
+use Illuminate\Support\Facades\Http;
+
+$response = Http::withHeaders([
+    "Accept" => "application/json",
+    "X-Public-Key" => "YOUR_PUBLIC_KEY",
+    "X-Secret-Key" => "YOUR_SECRET_KEY",
+    "X-Timestamp" => (string) time(),
+])->post("https://front.rmz.gg/api/auth/verify", [
+    "session_token" => "YOUR_SESSION_TOKEN",
+    "code" => "1234",
 ]);
 $data = $response->json();
 ```
 </CodeGroup>
 
-### Response
-
-#### Existing Customer (200)
-
-When the customer already exists in this store:
+### Response for a known customer
 
 ```json
 {
   "success": true,
   "data": {
     "type": "authenticated",
-    "token": "1|abc123xyz...",
-    "cart_token": "cart_xyz789",
+    "token": "YOUR_CUSTOMER_TOKEN",
+    "cart_token": "YOUR_CART_TOKEN",
     "customer": {
-      "id": 123,
-      "first_name": "Ahmed",
-      "last_name": "Ali",
-      "email": "ahmed@example.com",
-      "phone": "501234567",
-      "country_code": "966"
+      "id": 32,
+      "first_name": "Lina",
+      "last_name": "Saleh",
+      "email": "lina@example.com",
+      "phone": "500000010",
+      "country_code": 966
     }
   },
   "message": "Authentication successful"
 }
 ```
 
-#### Customer From Another Store (200)
+`type` is `authenticated` for a customer of this store. It is `new_customer` when the customer already has an account in another RMZ store: the account is ready here too and no registration is needed. Both answers have the same fields.
 
-When the customer exists in another store but not in this one, a new customer record is automatically created for this store:
-
-```json
-{
-  "success": true,
-  "data": {
-    "type": "new_customer",
-    "token": "1|abc123xyz...",
-    "cart_token": "cart_xyz789",
-    "customer": {
-      "id": 456,
-      "first_name": "Ahmed",
-      "last_name": "Ali",
-      "email": "ahmed@example.com",
-      "phone": "501234567",
-      "country_code": "966"
-    }
-  },
-  "message": "Authentication successful"
-}
-```
-
-<Note>
-The `type` field can be either `"authenticated"` (existing customer in this store) or `"new_customer"` (auto-created from another store). Both cases return a token and the customer can proceed immediately.
-</Note>
-
-#### New Customer (200)
-
-When the phone/email is not registered in any store, the response indicates registration is required:
+### Response for a new customer
 
 ```json
 {
@@ -278,177 +276,112 @@ When the phone/email is not registered in any store, the response indicates regi
   "data": {
     "type": "new",
     "requires_registration": true,
-    "session_token": "auth_abc123xyz"
+    "session_token": "YOUR_SESSION_TOKEN"
   },
   "message": "Please complete your registration"
 }
 ```
 
-<Warning>
-When `requires_registration` is `true`, you must call `POST /auth/complete` to finish creating the customer account.
-</Warning>
+There is no customer token yet. Ask for the name and email, then [complete the registration](#complete-the-registration) with the same `session_token`.
 
-#### Error Responses
+### Errors
 
-| Status | Message | Description |
-|--------|---------|-------------|
-| 400 | Please restart the authentication process | Invalid or missing session |
-| 400 | Verification code expired. Please restart the process | Session has expired |
-| 400 | Too many failed attempts. Please restart the process | Max verification attempts reached |
-| 400 | Invalid verification code | Wrong OTP code |
-| 429 | Too many verification attempts. Please wait before trying again | Rate limit exceeded (5 attempts/min per IP) |
-| 429 | Please wait {N} seconds before trying again | Progressive cooldown active |
+| Status | Message | Cause |
+|--------|---------|-------|
+| 400 | `Invalid verification code` | The code is wrong |
+| 400 | `Too many failed attempts. Please restart the process` | You already sent 3 wrong codes in this session. Start again. |
+| 400 | `Verification code expired. Please restart the process` | The session is older than 5 minutes |
+| 400 | `Please restart the authentication process` | The session does not exist or was used already |
+| 422 | A message in `errors` | `code` is missing or not a number |
+| 429 | `Please wait N seconds before trying again` | Wait after a wrong code: 5 seconds, then 10 seconds |
+| 429 | `Too many verification attempts. Please wait before trying again` | Too many attempts in a minute. See [rate limits](/storefront-api/overview#rate-limits). |
 
----
+## Resend the code
 
-## POST /auth/phone/verify
+<div className="flex items-center gap-2 mb-4">
+  <span className="px-2 py-1 bg-blue-100 text-blue-800 rounded text-sm font-mono font-bold">POST</span>
+  <code>/auth/resend</code>
+</div>
 
-Dedicated phone verification endpoint. Behaves identically to `POST /auth/verify`.
+Sends the same code again. `POST /auth/phone/resend` does the same. The session keeps its first expiry time.
 
----
+### Headers
 
-## POST /auth/resend
+| Header | Value | Required |
+|--------|-------|----------|
+| X-Public-Key | Your public key | Yes |
+| X-Timestamp | Current Unix time in seconds | Yes |
+| X-Secret-Key | Your secret key | Server calls |
+| Origin | A domain allowed for your key. Browsers add it. | Browser calls |
+| Content-Type | `application/json` | Yes |
+| Accept | `application/json` | Yes |
 
-Resend the OTP code for an active session.
-
-### Authentication
-
-None required (guest endpoint).
-
-### Request
-
-#### Body Parameters
+### Body parameters
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| session_token | string | Yes | Session token from the start step |
+| `session_token` | string | Yes | The token from the start step |
 
-#### Example Request
+### Example request
 
 <CodeGroup>
 ```bash cURL
 curl -X POST "https://front.rmz.gg/api/auth/resend" \
+  -H "Accept: application/json" \
   -H "Content-Type: application/json" \
+  -H "X-Public-Key: YOUR_PUBLIC_KEY" \
+  -H "X-Secret-Key: YOUR_SECRET_KEY" \
+  -H "X-Timestamp: $(date +%s)" \
   -d '{
-    "session_token": "auth_abc123xyz"
+    "session_token": "YOUR_SESSION_TOKEN"
   }'
 ```
 
 ```javascript JavaScript
 const response = await fetch("https://front.rmz.gg/api/auth/resend", {
   method: "POST",
-  headers: { "Content-Type": "application/json" },
-  body: JSON.stringify({ session_token: "auth_abc123xyz" })
-});
-```
-
-```python Python
-response = requests.post("https://front.rmz.gg/api/auth/resend", json={
-    "session_token": "auth_abc123xyz"
-})
-```
-
-```php PHP
-$response = Http::post("https://front.rmz.gg/api/auth/resend", [
-    "session_token" => "auth_abc123xyz"
-]);
-```
-</CodeGroup>
-
-### Response
-
-#### Success (200)
-
-```json
-{
-  "success": true,
-  "data": {
-    "session_token": "auth_abc123xyz"
+  headers: {
+    "Accept": "application/json",
+    "Content-Type": "application/json",
+    "X-Public-Key": "YOUR_PUBLIC_KEY",
+    "X-Timestamp": Math.floor(Date.now() / 1000).toString()
   },
-  "message": "Verification code sent successfully"
-}
-```
-
-#### Error Responses
-
-| Status | Message | Description |
-|--------|---------|-------------|
-| 400 | Invalid session. Please restart the authentication process | Session token not found |
-| 400 | Session expired. Please restart the authentication process | Session has expired |
-| 429 | Please wait 30 seconds before requesting a new code | Must wait 30 seconds between resends |
-| 429 | Too many resend attempts. Please wait before trying again | 3 resends per 10 minutes exceeded |
-
----
-
-## POST /auth/phone/resend
-
-Dedicated phone resend endpoint. Behaves identically to `POST /auth/resend`.
-
----
-
-## POST /auth/complete
-
-Complete registration for new customers after OTP verification.
-
-### Authentication
-
-None required (guest endpoint). Requires a verified session token.
-
-### Request
-
-#### Body Parameters
-
-| Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| session_token | string | Yes | Verified session token |
-| email | string | Yes | Customer email (must be unique per store) |
-| firstName | string | Yes | Customer first name |
-| lastName | string | Yes | Customer last name |
-
-#### Example Request
-
-<CodeGroup>
-```bash cURL
-curl -X POST "https://front.rmz.gg/api/auth/complete" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "session_token": "auth_abc123xyz",
-    "email": "ahmed@example.com",
-    "firstName": "Ahmed",
-    "lastName": "Ali"
-  }'
-```
-
-```javascript JavaScript
-const response = await fetch("https://front.rmz.gg/api/auth/complete", {
-  method: "POST",
-  headers: { "Content-Type": "application/json" },
   body: JSON.stringify({
-    session_token: "auth_abc123xyz",
-    email: "ahmed@example.com",
-    firstName: "Ahmed",
-    lastName: "Ali"
+    "session_token": "YOUR_SESSION_TOKEN"
   })
 });
 const data = await response.json();
 ```
 
 ```python Python
-response = requests.post("https://front.rmz.gg/api/auth/complete", json={
-    "session_token": "auth_abc123xyz",
-    "email": "ahmed@example.com",
-    "firstName": "Ahmed",
-    "lastName": "Ali"
-})
+import time
+import requests
+
+response = requests.post(
+    "https://front.rmz.gg/api/auth/resend",
+    headers={
+        "Accept": "application/json",
+        "X-Public-Key": "YOUR_PUBLIC_KEY",
+        "X-Secret-Key": "YOUR_SECRET_KEY",
+        "X-Timestamp": str(int(time.time())),
+    },
+    json={
+        "session_token": "YOUR_SESSION_TOKEN"
+    },
+)
 data = response.json()
 ```
 
-```php PHP
-$response = Http::post("https://front.rmz.gg/api/auth/complete", [
-    "session_token" => "auth_abc123xyz",
-    "email" => "ahmed@example.com",
-    "firstName" => "Ahmed",
-    "lastName" => "Ali"
+```php PHP (Laravel)
+use Illuminate\Support\Facades\Http;
+
+$response = Http::withHeaders([
+    "Accept" => "application/json",
+    "X-Public-Key" => "YOUR_PUBLIC_KEY",
+    "X-Secret-Key" => "YOUR_SECRET_KEY",
+    "X-Timestamp" => (string) time(),
+])->post("https://front.rmz.gg/api/auth/resend", [
+    "session_token" => "YOUR_SESSION_TOKEN",
 ]);
 $data = $response->json();
 ```
@@ -456,20 +389,145 @@ $data = $response->json();
 
 ### Response
 
-#### Success (200)
+```json
+{
+  "success": true,
+  "data": {
+    "session_token": "YOUR_SESSION_TOKEN"
+  },
+  "message": "Verification code sent successfully"
+}
+```
+
+### Errors
+
+| Status | Message | Cause |
+|--------|---------|-------|
+| 400 | `Invalid session. Please restart the authentication process` | The session does not exist |
+| 400 | `Session expired. Please restart the authentication process` | The session is older than 5 minutes |
+| 429 | `Please wait 30 seconds before requesting a new code` | The last code went out less than 30 seconds ago |
+| 429 | `Too many resend attempts. Please wait before trying again` | More than 3 resends in 10 minutes for this number |
+
+## Complete the registration
+
+<div className="flex items-center gap-2 mb-4">
+  <span className="px-2 py-1 bg-blue-100 text-blue-800 rounded text-sm font-mono font-bold">POST</span>
+  <code>/auth/complete</code>
+</div>
+
+Creates the customer after a correct code. Use it only when the verify step answered `requires_registration`.
+
+### Headers
+
+| Header | Value | Required |
+|--------|-------|----------|
+| X-Public-Key | Your public key | Yes |
+| X-Timestamp | Current Unix time in seconds | Yes |
+| X-Secret-Key | Your secret key | Server calls |
+| Origin | A domain allowed for your key. Browsers add it. | Browser calls |
+| Content-Type | `application/json` | Yes |
+| Accept | `application/json` | Yes |
+
+### Body parameters
+
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| `session_token` | string | Yes | The token from the verify step |
+| `firstName` | string | Yes | First name |
+| `lastName` | string | Yes | Last name |
+| `email` | string | Yes | A real email address that no other customer of this store uses. Disposable addresses are refused. |
+
+### Example request
+
+<CodeGroup>
+```bash cURL
+curl -X POST "https://front.rmz.gg/api/auth/complete" \
+  -H "Accept: application/json" \
+  -H "Content-Type: application/json" \
+  -H "X-Public-Key: YOUR_PUBLIC_KEY" \
+  -H "X-Secret-Key: YOUR_SECRET_KEY" \
+  -H "X-Timestamp: $(date +%s)" \
+  -d '{
+    "session_token": "YOUR_SESSION_TOKEN",
+    "firstName": "Lina",
+    "lastName": "Saleh",
+    "email": "lina@example.com"
+  }'
+```
+
+```javascript JavaScript
+const response = await fetch("https://front.rmz.gg/api/auth/complete", {
+  method: "POST",
+  headers: {
+    "Accept": "application/json",
+    "Content-Type": "application/json",
+    "X-Public-Key": "YOUR_PUBLIC_KEY",
+    "X-Timestamp": Math.floor(Date.now() / 1000).toString()
+  },
+  body: JSON.stringify({
+    "session_token": "YOUR_SESSION_TOKEN",
+    "firstName": "Lina",
+    "lastName": "Saleh",
+    "email": "lina@example.com"
+  })
+});
+const data = await response.json();
+```
+
+```python Python
+import time
+import requests
+
+response = requests.post(
+    "https://front.rmz.gg/api/auth/complete",
+    headers={
+        "Accept": "application/json",
+        "X-Public-Key": "YOUR_PUBLIC_KEY",
+        "X-Secret-Key": "YOUR_SECRET_KEY",
+        "X-Timestamp": str(int(time.time())),
+    },
+    json={
+        "session_token": "YOUR_SESSION_TOKEN",
+        "firstName": "Lina",
+        "lastName": "Saleh",
+        "email": "lina@example.com"
+    },
+)
+data = response.json()
+```
+
+```php PHP (Laravel)
+use Illuminate\Support\Facades\Http;
+
+$response = Http::withHeaders([
+    "Accept" => "application/json",
+    "X-Public-Key" => "YOUR_PUBLIC_KEY",
+    "X-Secret-Key" => "YOUR_SECRET_KEY",
+    "X-Timestamp" => (string) time(),
+])->post("https://front.rmz.gg/api/auth/complete", [
+    "session_token" => "YOUR_SESSION_TOKEN",
+    "firstName" => "Lina",
+    "lastName" => "Saleh",
+    "email" => "lina@example.com",
+]);
+$data = $response->json();
+```
+</CodeGroup>
+
+### Response
 
 ```json
 {
   "success": true,
   "data": {
     "type": "registered",
-    "token": "1|abc123xyz...",
+    "token": "YOUR_CUSTOMER_TOKEN",
     "customer": {
-      "id": 456,
-      "first_name": "Ahmed",
-      "last_name": "Ali",
-      "email": "ahmed@example.com",
-      "phone": "501234567",
+      "id": 32,
+      "first_name": "Lina",
+      "last_name": "Saleh",
+      "email": "lina@example.com",
+      "phone": "500000010",
       "country_code": "966"
     }
   },
@@ -477,27 +535,128 @@ $data = $response->json();
 }
 ```
 
-#### Error Responses
+Here `country_code` is text. In the other responses it is a number.
 
-| Status | Message | Description |
-|--------|---------|-------------|
-| 400 | Please restart the authentication process | Session not found, not verified, or not eligible for registration |
-| 400 | Session expired. Please restart the process | Session has expired |
-| 400 | Customer already exists. Please login with existing credentials | Customer record already exists for this store |
-| 422 | *(validation errors)* | Email already in use in this store, or missing required fields |
+This response has no `cart_token`. Call [`GET /cart`](/storefront-api/cart/manage-cart) with the customer token and the visitor's `X-Cart-Token` to move the guest cart.
 
----
+### Errors
 
-## Rate Limits Summary
+| Status | Message | Cause |
+|--------|---------|-------|
+| 400 | `Please restart the authentication process` | The session does not exist, was used, or the code is not verified yet |
+| 400 | `Session expired. Please restart the process` | The session is older than 5 minutes |
+| 400 | `Customer already exists. Please login with existing credentials` | The phone has an account in this store |
+| 422 | A message in `errors` | A field is missing, or the email is wrong or used |
 
-| Action | Limit | Window |
-|--------|-------|--------|
-| Start authentication | 50 per IP | 24 hours |
-| Phone-specific start | 10 per phone number | 24 hours |
-| Verify OTP | 5 per IP | 1 minute |
-| Resend OTP | 3 per identifier | 10 minutes |
-| Resend cooldown | 1 per session | 30 seconds |
+## Use the customer token
 
-## Session Expiry
+Send the token with every request for that customer:
 
-OTP sessions expire after **5 minutes**. Expired sessions are automatically cleaned up. If a session expires, the customer must restart the authentication flow from `POST /auth/start`.
+```text
+Authorization: Bearer YOUR_CUSTOMER_TOKEN
+```
+
+The token has no fixed end date. It stops working after [logout](/storefront-api/authentication/customer-profile). When a request answers `401`, start the sign-in again.
+
+| Status | Body | Cause |
+|--------|------|-------|
+| 401 | `{"message": "Authentication is required"}` | The token is missing or no longer valid |
+| 401 | `غير مصرح بالدخول.` (not authorized) | The token belongs to another store |
+| 403 | `حسابك مقيد` and the reason (your account is restricted) | The store blocked this customer |
+
+## The older start endpoint
+
+`POST /auth/initiate` still works for older integrations. It takes the phone inside `data`. Use `/auth/start` in new code.
+
+<CodeGroup>
+```bash cURL
+curl -X POST "https://front.rmz.gg/api/auth/initiate" \
+  -H "Accept: application/json" \
+  -H "Content-Type: application/json" \
+  -H "X-Public-Key: YOUR_PUBLIC_KEY" \
+  -H "X-Secret-Key: YOUR_SECRET_KEY" \
+  -H "X-Timestamp: $(date +%s)" \
+  -d '{
+    "type": "phone",
+    "data": {
+      "country": "966",
+      "phone": "500000010"
+    }
+  }'
+```
+
+```javascript JavaScript
+const response = await fetch("https://front.rmz.gg/api/auth/initiate", {
+  method: "POST",
+  headers: {
+    "Accept": "application/json",
+    "Content-Type": "application/json",
+    "X-Public-Key": "YOUR_PUBLIC_KEY",
+    "X-Timestamp": Math.floor(Date.now() / 1000).toString()
+  },
+  body: JSON.stringify({
+    "type": "phone",
+    "data": {
+      "country": "966",
+      "phone": "500000010"
+    }
+  })
+});
+const data = await response.json();
+```
+
+```python Python
+import time
+import requests
+
+response = requests.post(
+    "https://front.rmz.gg/api/auth/initiate",
+    headers={
+        "Accept": "application/json",
+        "X-Public-Key": "YOUR_PUBLIC_KEY",
+        "X-Secret-Key": "YOUR_SECRET_KEY",
+        "X-Timestamp": str(int(time.time())),
+    },
+    json={
+        "type": "phone",
+        "data": {
+            "country": "966",
+            "phone": "500000010"
+        }
+    },
+)
+data = response.json()
+```
+
+```php PHP (Laravel)
+use Illuminate\Support\Facades\Http;
+
+$response = Http::withHeaders([
+    "Accept" => "application/json",
+    "X-Public-Key" => "YOUR_PUBLIC_KEY",
+    "X-Secret-Key" => "YOUR_SECRET_KEY",
+    "X-Timestamp" => (string) time(),
+])->post("https://front.rmz.gg/api/auth/initiate", [
+    "type" => "phone",
+    "data" => [
+        "country" => "966",
+        "phone" => "500000010",
+    ],
+]);
+$data = $response->json();
+```
+</CodeGroup>
+
+The response is the same as for `/auth/start`.
+
+## Supported countries
+
+| Region | Dial codes |
+|--------|-----------|
+| Gulf | Saudi Arabia 966, United Arab Emirates 971, Kuwait 965, Qatar 974, Bahrain 973, Oman 968 |
+| Middle East | Jordan 962, Lebanon 961, Syria 963, Palestine 970, Israel 972, Iraq 964, Yemen 967, Turkey 90 |
+| North and East Africa | Egypt 20, Libya 218, Tunisia 216, Algeria 213, Morocco 212, Sudan 249, Somalia 252, Djibouti 253, Comoros 269, Mauritania 222 |
+| Other Africa | South Africa 27, Nigeria 234, Kenya 254, Uganda 256, Tanzania 255, Ethiopia 251 |
+| Europe | United Kingdom 44, France 33, Germany 49, Italy 39, Spain 34, Portugal 351, Netherlands 31, Belgium 32, Sweden 46, Norway 47, Denmark 45, Finland 358, Poland 48, Greece 30, Switzerland 41, Austria 43, Ireland 353, Russia 7 |
+| Americas | United States 1, Brazil 55, Mexico 52 |
+| Asia and Pacific | India 91, Pakistan 92, Indonesia 62, Malaysia 60, Singapore 65, Philippines 63, Thailand 66, Vietnam 84, China 86, Japan 81, South Korea 82, Australia 61, New Zealand 64 |

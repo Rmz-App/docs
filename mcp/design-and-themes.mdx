@@ -1,0 +1,209 @@
+---
+title: "Design a store and build a theme"
+description: "Change colors, the home page, the payment page and emails through MCP, and learn how themes are built."
+---
+
+There are four ways to change how a store looks. Changes need the **RMZ+** plan.
+
+| Way | What it changes | Draft first? | Open to every RMZ+ store? |
+|---|---|---|---|
+| Basic design | Color, font, theme, home page elements | No, live at once | Yes, unless the store uses the design editor or a custom theme |
+| Payment page | The page customers pay on | No, live at once | Yes |
+| Customer emails | Subjects, texts, colors and blocks | Yes | Yes |
+| Design editor and custom themes | Everything on the storefront | Yes | **Not yet** |
+
+<Warning>
+  The design editor and custom themes are not open to every store yet. In other stores their tools return `design_editor_unavailable` or `theme_platform_unavailable`. If you get one of these, use the basic design tools.
+</Warning>
+
+## Basic design and home page
+
+1. `get_store_design` and `get_store_homepage` read what the store has now.
+2. `update_store_design` changes the color, font, theme or theme settings. Permission: `mcp:design:write`.
+3. `create_homepage_component`, `update_homepage_component` and `reorder_homepage_components` change the home page. Permission: `mcp:layout:write`.
+
+Visitors see these changes at once, so ask the app to tell you its plan first. A store that uses the design editor or a custom theme refuses these tools and names the ones to use.
+
+## Payment page
+
+Read it first. Reading and previewing work on **RMZ** and **RMZ+**:
+
+```json
+{
+  "name": "get_checkout_design",
+  "arguments": {
+    "store_id": 9
+  }
+}
+```
+
+The answer has the current design, the ready-made looks, every allowed choice and a `revision`. Ask for `preview_checkout_design` to see pictures of a change before you make it.
+
+Then change it with `mcp:design:publish`:
+
+```json
+{
+  "name": "update_checkout_design",
+  "arguments": {
+    "store_id": 9,
+    "idempotency_key": "payment-page-dark-0001",
+    "revision": "4f187972d99515197dc9a83f5ee2cda6",
+    "design": {
+      "theme": "dark",
+      "corners": "medium"
+    },
+    "confirm": true
+  }
+}
+```
+
+```json
+{
+  "live": true,
+  "design": {
+    "layout": "sides",
+    "side": "start",
+    "summary": "calm",
+    "color": "#4820D6",
+    "button": null,
+    "theme": "dark",
+    "corners": "medium",
+    "methods": "list"
+  },
+  "revision": "85c0438830b990233e71e3073105a96b"
+}
+```
+
+| Field | Choices |
+|---|---|
+| `look` | `rmz`, `calm`, `bold`, `soft`, `night`, `sharp` |
+| `design.layout` | `sides`, `cards`, `column` |
+| `design.side` | `start`, `end`: where the order summary sits |
+| `design.summary` | `calm`, `white`, `store` |
+| `design.theme` | `light`, `dark`, `auto` |
+| `design.corners` | `sharp`, `medium`, `round` |
+| `design.methods` | `list`, `tiles` |
+| `design.color` | The store color, such as `#0F766E` |
+| `design.button` | The pay button color, or `null` for the same color |
+
+Only the look can change. Products, prices, payment methods and wording stay as they are.
+
+## Customer emails
+
+1. `get_email_design` reads the draft and its `version`.
+2. `edit_email_design` changes the draft. Permission: `mcp:emails:draft`.
+3. `preview_email_message` shows one email, and `send_email_design_test` sends it to your own address.
+4. `publish_email_design` makes it live. Permission: `mcp:emails:publish`.
+
+## Design editor
+
+Not open to every store yet. All edits go to a draft:
+
+1. `get_design_draft` returns `version`. Send it as `expected_version` with each edit.
+2. `edit_design_sections` changes sections and the overall look. `edit_design_element` changes one text, link, image or style. `edit_theme_file` changes code. Permission: `mcp:design:draft`.
+3. `preview_design` returns a link that opens once, within 10 minutes.
+4. `publish_design` makes the draft live. Permission: `mcp:design:publish`.
+5. `rollback_design` returns to the design before.
+
+```json
+{
+  "name": "edit_design_sections",
+  "arguments": {
+    "store_id": 9,
+    "idempotency_key": "store-color-blue-0001",
+    "expected_version": 2,
+    "operations": [
+      {
+        "op": "appearance",
+        "color": "#1D4ED8"
+      }
+    ]
+  }
+}
+```
+
+```json
+{
+  "version": 3,
+  "changed": true,
+  "operations": [
+    {
+      "op": "appearance"
+    }
+  ]
+}
+```
+
+People can work in the editor at the same time. Edits to different parts merge. Edits to the same part return `draft_conflict` with the paths that clash.
+
+## Custom themes
+
+Not open to every store yet. A custom theme is a full storefront design that belongs to one store. Through MCP, the steps are:
+
+1. `get_theme_authoring_guide` returns an overview and a list of sections. The app reads the sections it needs one by one with `section`.
+2. `create_theme_package` starts from nothing, from an RMZ theme or from one of your themes.
+3. `write_theme_files` saves files. `prepare_theme_asset_upload` adds images and fonts.
+4. `validate_theme_package` checks everything. `preview_theme_package` and `screenshot_theme_page` show it.
+5. `install_theme_package` puts it in the store's theme draft. Nothing is live yet. If the store already has a theme draft, send its `workspace_version`.
+6. `edit_theme_draft` changes its texts, colors and sections.
+7. `publish_theme_package` makes it live. Permission: `mcp:themes:publish`.
+8. `rollback_theme` returns to the theme before.
+
+This creates a theme from the RMZ default theme:
+
+```json
+{
+  "name": "create_theme_package",
+  "arguments": {
+    "store_id": 9,
+    "idempotency_key": "coastal-theme-create-1",
+    "name": "Coastal",
+    "from_starter": "default"
+  }
+}
+```
+
+The next request writes one file. `expected_version` is the `draft_version` you read last:
+
+```json
+{
+  "name": "write_theme_files",
+  "arguments": {
+    "store_id": 9,
+    "idempotency_key": "coastal-theme-files-01",
+    "package_id": 22,
+    "expected_version": 1,
+    "changes": [
+      {
+        "path": "assets/custom.css",
+        "content": ".site-header { background: #0f766e; }\n"
+      }
+    ]
+  }
+}
+```
+
+```json
+{
+  "saved": true,
+  "package_id": 22,
+  "draft_version": 2,
+  "validation": {
+    "ok": true,
+    "warnings": []
+  }
+}
+```
+
+## Ready prompts
+
+Apps that support MCP prompts show four of them. Each takes an optional `brief` and `store`. The first three need the design editor or custom themes.
+
+| Prompt | What it does |
+|---|---|
+| `build_custom_theme` | Designs and builds a complete theme, and leaves it ready to review |
+| `restyle_store` | Gives the current RMZ theme a new look in the draft |
+| `improve_custom_theme` | Refines the custom theme in the draft |
+| `design_payment_page` | Matches the payment page to the store, and shows pictures first |
+
+In Claude Code, type `/mcp__rmz__design_payment_page`.

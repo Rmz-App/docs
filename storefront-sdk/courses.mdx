@@ -1,149 +1,157 @@
 ---
 title: "Courses"
-description: "Access purchased courses, track progress, view modules, and mark completion using sdk.courses."
+description: "Show a customer's courses, open lessons and save progress."
 ---
 
-The `sdk.courses` namespace provides access to digital courses purchased by the customer. All methods require authentication (Bearer token set via `sdk.setAuthToken()`).
+These methods need a [signed-in customer](/storefront-sdk/authentication#sign-a-customer-in) who bought a course.
 
-## Methods
+<Warning>
+The `id` these methods take is the id of the customer's **enrollment**, not of the course or the product. Get it from `courses.getAll()`.
+</Warning>
 
-### `courses.getAll(params?)`
+## `courses.getAll(params?)`
 
-Get a paginated list of courses available to the customer.
-
-```typescript
-const { data: courses, pagination } = await sdk.courses.getAll({
-  page: 1,
-  per_page: 10
-});
+```javascript
+const { data: enrollments } = await sdk.courses.getAll({ per_page: 10 });
+const enrollment = enrollments[0];
+console.log(enrollment.id, enrollment.course.name, enrollment.progress);
 ```
 
-**Parameters:**
+One enrollment, with the list of sections and lessons cut to one of each:
 
-| Field | Type | Default | Description |
-|-------|------|---------|-------------|
-| `page` | `number` | `1` | Page number |
-| `per_page` | `number` | `10` | Courses per page |
-
-**Returns:** `{ data: Course[]; pagination?: Pagination }`
-
----
-
-### `courses.getById(id)`
-
-Get details for a specific course, including its modules.
-
-```typescript
-const course = await sdk.courses.getById(15);
-console.log(course.title);
-console.log(course.modules); // CourseModule[]
-```
-
-**Returns:** `Course`
-
----
-
-### `courses.getProgress(courseId)`
-
-Get the customer's progress for a specific course.
-
-```typescript
-const progress = await sdk.courses.getProgress(15);
-console.log(`${progress.progress_percentage}% complete`);
-console.log(`${progress.completed_modules} of ${progress.total_modules} modules`);
-```
-
-**Returns:** `CourseProgress`
-
----
-
-### `courses.getModule(courseId, moduleId)`
-
-Get the content of a specific module within a course.
-
-```typescript
-const module = await sdk.courses.getModule(15, 3);
-console.log(module.title);
-console.log(module.content);
-```
-
-**Returns:** `CourseModule`
-
----
-
-### `courses.completeModule(courseId, moduleId)`
-
-Mark a module as completed.
-
-```typescript
-const result = await sdk.courses.completeModule(15, 3);
-if (result.success) {
-  console.log('Module completed!');
+```json
+{
+  "id": 7,
+  "progress": "25.00",
+  "status": "active",
+  "enrolled_at": "2026-12-30 07:01:45",
+  "completed_at": null,
+  "expires_at": null,
+  "last_accessed_at": null,
+  "certificate_url": null,
+  "is_expired": false,
+  "course": {
+    "id": 3,
+    "name": "Photography course",
+    "description": "<p>Learn photography from the start.</p>",
+    "short_description": "Learn photography from the start....",
+    "slug": "photography-course",
+    "instructor": "Example Instructor",
+    "level": "intermediate",
+    "total_modules": 4,
+    "estimated_duration": 0,
+    "difficulty_level": "beginner",
+    "sequential_modules": false,
+    "sections": [
+      {
+        "id": 5,
+        "title": "The basics",
+        "description": "Section 1",
+        "sort_index": 0,
+        "modules": [
+          {
+            "id": 9,
+            "title": "Lesson 1",
+            "description": "Lesson 1",
+            "content": "<p>Lesson 1 text</p>",
+            "video_url": null,
+            "duration_minutes": 15,
+            "sort_index": 1,
+            "type": "text"
+          }
+        ]
+      }
+    ]
+  },
+  "completed_modules": [
+    9
+  ],
+  "completed_modules_count": 1,
+  "is_completed": false,
+  "is_active": 1,
+  "can_access": 1,
+  "created_at": "2026-12-30 07:01:45",
+  "updated_at": "2026-12-30 07:01:45"
 }
 ```
 
-**Returns:** `{ success: boolean }`
+`per_page` is 10 by default. `courses.getById(enrollment.id)` returns one enrollment with the same fields.
 
-## Legacy Customer Endpoints
+## `courses.getProgress(id)`
 
-For backward compatibility, the SDK also provides these legacy methods that use the `/customer/courses` endpoints:
-
-```typescript
-// Get all customer courses
-const courses = await sdk.courses.getCustomerCourses();
-
-// Get a specific customer course
-const course = await sdk.courses.getCustomerCourse(15);
-
-// Get a module via the customer endpoint
-const module = await sdk.courses.getCustomerCourseModule(15, 3);
+```javascript
+const progress = await sdk.courses.getProgress(enrollment.id);
 ```
 
-## Types
+The result after one finished lesson:
 
-```typescript
-interface Course {
-  id: number;
-  title: string;
-  description: string;
-  modules: CourseModule[];
-  progress?: CourseProgress;
-}
-
-interface CourseModule {
-  id: number;
-  title: string;
-  content: string;
-  order: number;
-  is_completed?: boolean;
-}
-
-interface CourseProgress {
-  course_id: number;
-  completed_modules: number;
-  total_modules: number;
-  progress_percentage: number;
+```json
+{
+  "overall_progress": 25,
+  "total_modules": 4,
+  "completed_modules": 1,
+  "modules": [
+    { "id": 9, "section_id": 5, "title": "Lesson 1", "sort_index": 1, "is_completed": true },
+    { "id": 10, "section_id": 5, "title": "Lesson 2", "sort_index": 2, "is_completed": false },
+    { "id": 11, "section_id": 6, "title": "Lesson 3", "sort_index": 1, "is_completed": false },
+    { "id": 12, "section_id": 6, "title": "Lesson 4", "sort_index": 2, "is_completed": false }
+  ]
 }
 ```
 
-## Example: Course Player
+`overall_progress` is a percentage.
 
-```typescript
-async function loadCoursePlayer(courseId: number) {
-  const [course, progress] = await Promise.all([
-    sdk.courses.getById(courseId),
-    sdk.courses.getProgress(courseId),
-  ]);
+## `courses.getModule(id, moduleId)`
 
-  // Find the next uncompleted module
-  const nextModule = course.modules.find(m => !m.is_completed);
+A module is one lesson.
 
-  return { course, progress, nextModule };
-}
+```javascript
+const lesson = await sdk.courses.getModule(enrollment.id, 9);
+```
 
-async function completeAndAdvance(courseId: number, moduleId: number) {
-  await sdk.courses.completeModule(courseId, moduleId);
-  const progress = await sdk.courses.getProgress(courseId);
-  return progress;
+```json
+{
+  "id": 9,
+  "section_id": 5,
+  "title": "Lesson 1",
+  "description": "Lesson 1",
+  "type": "text",
+  "content": "<p>Lesson 1 text</p>",
+  "video_url": null,
+  "sort_index": 1,
+  "is_completed": false,
+  "navigation": {
+    "previous": null,
+    "next": 10
+  }
 }
 ```
+
+`navigation` has the ids of the lessons before and after this one.
+
+## `courses.completeModule(id, moduleId)`
+
+```javascript
+const result = await sdk.courses.completeModule(enrollment.id, 9);
+console.log(result.progress);
+```
+
+```json
+{
+  "progress": 25,
+  "is_completed": false
+}
+```
+
+`is_completed` becomes `true` when the whole course is finished.
+
+## Older methods
+
+`getCustomerCourses()` and `getCustomerCourse(id)` return the same enrollments without pages. Use the methods above in new code. `getCustomerCourseModule()` returns the lesson in another shape. Use `getModule()`.
+
+## Errors
+
+| Status | Cause |
+|--------|-------|
+| 401 | The customer isn't signed in |
+| 404 | The enrollment or lesson doesn't exist, or belongs to another customer |

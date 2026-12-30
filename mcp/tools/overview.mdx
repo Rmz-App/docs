@@ -1,0 +1,81 @@
+---
+title: "MCP tools"
+description: "How the tools of the RMZ MCP server work, and where to find each one."
+---
+
+The server has **244 tools**: 66 that read and 178 that change something. Your AI app sees only the tools your permissions open.
+
+| Page | Tools |
+|---|---|
+| [Read tools](/mcp/tools/read) | 43 |
+| [Product tools](/mcp/tools/products) | 43 |
+| [Order, customer and marketing tools](/mcp/tools/orders-and-customers) | 48 |
+| [Settings, staff and integration tools](/mcp/tools/settings) | 48 |
+| [Design, email and theme tools](/mcp/tools/design) | 62 |
+
+## Tools by plan
+
+| Connection | Tools listed | Notes |
+|---|---|---|
+| Read permission only, on either plan | 43 | The [read tools](/mcp/tools/read). On RMZ, the ones for webhooks and custom domains are refused |
+| RMZ with every permission it can hold | 52 | The read tools above, and `get_email_design`. The rest need RMZ+ |
+| RMZ+ with every permission | 244 | 44 of them need the design editor or custom themes, which are not open to every store yet |
+
+## Arguments every tool shares
+
+| Argument | Used by | Description |
+|---|---|---|
+| `store_id` | Every tool except `list_stores` | The `id` of a store from `list_stores` |
+| `idempotency_key` | Every tool that changes something | 16 to 100 letters, digits, `-` or `_`. See [Safe writes](/mcp/safe-writes) |
+| `data` | Most tools that change something | An object with the values to set |
+
+Tools refuse arguments they do not know. `tools/list` returns the exact input schema of each tool, with types, limits and allowed values. The tables here name the arguments and leave the rest to the schema. "Sometimes required" means that the schema shows an argument as optional, but some cases need it.
+
+## One entry from tools/list
+
+Request:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "tools/list"
+}
+```
+
+The response has every tool in one page. This is one entry of `result.tools`:
+
+```json
+{
+  "name": "get_mcp_operation",
+  "title": "Get Mcp Operation",
+  "description": "Inspect queued operation state for this connection. Does not return stored payloads, secrets or customer messages.",
+  "inputSchema": {
+    "properties": {
+      "store_id": {
+        "description": "Validated store field. required; integer; min:1",
+        "minimum": 1,
+        "type": "integer"
+      },
+      "operation_id": {
+        "description": "Validated store field. required; uuid",
+        "type": "string"
+      }
+    },
+    "type": "object",
+    "required": [
+      "store_id",
+      "operation_id"
+    ]
+  },
+  "annotations": {
+    "title": "Get Mcp Operation",
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false
+  }
+}
+```
+
+`annotations` tell your app how careful to be. `readOnlyHint` is `true` for tools that only read. AI apps use it to decide when to ask you first.

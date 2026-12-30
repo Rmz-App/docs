@@ -1,0 +1,79 @@
+---
+title: "MCP overview"
+description: "Connect Claude, ChatGPT, Cursor and other AI apps to an RMZ store, so they can read it and work on it."
+---
+
+The RMZ MCP server connects an AI app to your store. You ask in your own words. The app reads your data and, if you allow it, does the work.
+
+```text
+https://mcp.rmz.gg/mcp
+```
+
+You need no API key and no code. Paste this address in your AI app, sign in to RMZ and choose what to allow.
+
+<CardGroup cols={2}>
+  <Card title="Connect an app" icon="plug" href="/mcp/connect">
+    Steps for Claude, ChatGPT, Codex, Cursor, VS Code, Gemini CLI and Antigravity.
+  </Card>
+  <Card title="Example prompts" icon="message" href="/mcp/example-prompts">
+    Requests you can copy and try.
+  </Card>
+  <Card title="Permissions" icon="lock" href="/mcp/permissions">
+    What each permission opens.
+  </Card>
+  <Card title="Tools" icon="wrench" href="/mcp/tools/overview">
+    All 244 tools.
+  </Card>
+</CardGroup>
+
+## What it can do
+
+- Answer questions about sales, orders, customers, products and reports.
+- Create and change products, categories, coupons, pages and announcements.
+- Move orders forward, ship them and send review reminders.
+- Prepare campaigns, and send them within a cost limit you set.
+- Change the home page, the payment page, customer emails and store languages.
+- Manage staff, taxes, domains, webhooks and integrations.
+
+## Plans
+
+| Plan | Read the store | Make changes |
+|---|---|---|
+| Free | No | No |
+| RMZ | Yes | No |
+| RMZ+ | Yes | Yes, with the permissions you allow |
+
+Only the store owner can connect an app. Staff accounts cannot.
+
+RMZ checks the plan on every call. If a store moves from RMZ+ to RMZ, changes stop at once and reading continues. If it returns to RMZ+, the permissions you allowed work again.
+
+## How it stays safe
+
+- **You approve.** An app sees nothing until you sign in, choose stores and press allow.
+- **Reading is the default.** Every other permission starts off. You turn on the ones you want.
+- **Sensitive permissions are separate.** Deleting products, publishing a design, sending paid messages and completing orders each have their own permission.
+- **Other changes are live at once.** With **Edit products**, an app can change prices and publish or hide a product without an extra confirmation. The same is true for reviews, coupons, the home page and store settings. Allow only what you need.
+- **Drafts come first where they can.** Campaigns and customer emails are drafts until you ask to send or publish them. Bulk product edits are previewed first.
+- **Risky actions need a clear yes.** Deleting records, publishing a design, theme or emails, and sending paid messages require a confirmation in the call itself. RMZ tells the AI model to send it only when you asked for exactly that.
+- **Retries do not repeat work.** Every change carries a key, so the same request twice does the work once. See [Safe writes](/mcp/safe-writes).
+- **You can stop it.** Disconnect the app in the dashboard and its access ends at once.
+
+<Warning>
+  An AI model can misread a request. Read what it plans to do before you agree, most of all for prices, deletions and messages to customers.
+</Warning>
+
+## What it never does
+
+No permission opens these:
+
+- Withdraw your balance, or change where it is paid.
+- Refund a payment or cancel an order.
+- Change a customer's balance or charge a card.
+- Create API keys or connect a new payment provider.
+- Show passwords, integration keys, webhook signing secrets, license keys or delivery codes.
+
+Paid campaigns and cart reminders do take their cost from your store balance. They need their own permission and a maximum cost in every request.
+
+## MCP or the Merchant API
+
+Use MCP when a person works through an AI app. Use the [Merchant API](/merchant-api/overview) when your own server works without a person.

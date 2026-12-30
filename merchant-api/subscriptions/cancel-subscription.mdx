@@ -1,22 +1,31 @@
 ---
-title: Cancel Subscription
-description: Cancel a customer subscription immediately or at the end of the current period.
+title: "Cancel subscription"
+description: "Cancel a subscription now or at the end of the paid period."
 ---
 
-# Cancel Subscription
+import AuthBearerHeader from "/snippets/auth-bearer-header.mdx";
+import RmzPlusRequired from "/snippets/rmz-plus-required.mdx";
 
 <div className="flex items-center gap-2 mb-4">
   <span className="px-2 py-1 bg-blue-100 text-blue-800 rounded text-sm font-mono font-bold">POST</span>
   <code>/subscriptions/{"{id}"}/cancel</code>
 </div>
 
-Cancels a customer subscription. You can cancel immediately (access revoked right away) or at the end of the current billing period (customer retains access until the period ends).
+Stops a subscription from renewing. By default the customer keeps access until the end of the period they paid for. You can also end access now.
 
-<Snippet file="rmz-plus-required.mdx" />
+<RmzPlusRequired />
+
+## Permission
+
+The API key needs the **Subscriptions: Read & write** permission (`subscriptions:write`) or **All permissions**. See [API key permissions](/merchant-api/overview#api-key-permissions).
 
 ## Authentication
 
-<Snippet file="auth-bearer-header.mdx" />
+<AuthBearerHeader />
+
+<Note>
+  This endpoint allows 10 requests a minute per store. Lookup, checkout sessions, portal sessions, cancel, pause, unpause, extend and the two customer balance endpoints share one counter: ten lookups in a minute are enough for a cancel request to be refused. Cache your lookup results.
+</Note>
 
 ## Headers
 
@@ -26,110 +35,158 @@ Cancels a customer subscription. You can cancel immediately (access revoked righ
 | `Content-Type` | `application/json` | Yes |
 | `Accept` | `application/json` | Recommended |
 
-## Path Parameters
+## Path parameters
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `id` | integer | Yes | The subscription ID |
 
-## Request Body
+## Request body
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| `effective` | string | No | `immediate` or `end_of_period` (default: `end_of_period`) |
+| `effective` | string | No | `end_of_period` (default) or `immediate` |
 
-## Example Request
+| Value | Result |
+|-------|--------|
+| `end_of_period` | The status stays the same, `cancel_at_period_end` becomes `true` and `auto_renew` becomes `false`. When the period ends, access stops and the status becomes `canceled` or `expired`. Handle both. A paused subscription stays paused, without access |
+| `immediate` | The status becomes `canceled` and `is_active` becomes `false` at once |
+
+Canceling does not return any money. No endpoint undoes a cancellation. After an immediate one, the customer can resume from the [billing portal](/merchant-api/portal-sessions/create-portal-session) until the paid period ends.
+
+## Example request
 
 <CodeGroup>
 ```bash cURL
-curl -X POST "https://merchant-api.rmz.gg/shawarma/subscriptions/501/cancel" \
+curl -X POST "https://merchant-api.rmz.gg/shawarma/subscriptions/5201/cancel" \
   -H "Authorization: Bearer YOUR_API_TOKEN" \
   -H "Content-Type: application/json" \
-  -d '{"effective": "end_of_period"}'
+  -H "Accept: application/json" \
+  -d '{ "effective": "end_of_period" }'
 ```
 
 ```javascript JavaScript
 const response = await fetch(
-  "https://merchant-api.rmz.gg/shawarma/subscriptions/501/cancel",
+  "https://merchant-api.rmz.gg/shawarma/subscriptions/5201/cancel",
   {
     method: "POST",
     headers: {
-      "Authorization": "Bearer YOUR_API_TOKEN",
-      "Content-Type": "application/json"
+      Authorization: "Bearer YOUR_API_TOKEN",
+      "Content-Type": "application/json",
+      Accept: "application/json"
     },
     body: JSON.stringify({ effective: "end_of_period" })
   }
 );
 const result = await response.json();
+
+console.log(response.status, result);
 ```
 
 ```python Python
 import requests
 
 response = requests.post(
-    "https://merchant-api.rmz.gg/shawarma/subscriptions/501/cancel",
+    "https://merchant-api.rmz.gg/shawarma/subscriptions/5201/cancel",
     headers={
         "Authorization": "Bearer YOUR_API_TOKEN",
-        "Content-Type": "application/json"
+        "Content-Type": "application/json",
+        "Accept": "application/json"
     },
     json={"effective": "end_of_period"}
 )
 result = response.json()
+
+print(response.status_code, result)
 ```
 
 ```php PHP
-$ch = curl_init("https://merchant-api.rmz.gg/shawarma/subscriptions/501/cancel");
+<?php
+
+$ch = curl_init("https://merchant-api.rmz.gg/shawarma/subscriptions/5201/cancel");
+curl_setopt($ch, CURLOPT_POST, true);
 curl_setopt($ch, CURLOPT_HTTPHEADER, [
     "Authorization: Bearer YOUR_API_TOKEN",
-    "Content-Type: application/json"
+    "Content-Type: application/json",
+    "Accept: application/json"
 ]);
-curl_setopt($ch, CURLOPT_POST, true);
 curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode(["effective" => "end_of_period"]));
 curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-$response = json_decode(curl_exec($ch), true);
+$result = json_decode(curl_exec($ch), true);
+$status = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+
+print_r([$status, $result]);
 ```
 </CodeGroup>
 
-## Success Response
+## Success response
 
-Returns the full subscription object in the standard `SubscriptionResource` shape — identical to [Get Subscription](./get-subscription), [List Subscriptions](./list-subscriptions), and [Lookup Subscriptions](./lookup-subscriptions). The fields most relevant to cancellation are shown below — see [Get Subscription](./get-subscription) for the complete field list.
+Returns the whole subscription after the change. See [Get subscription](./get-subscription#response-fields) for what each field means.
 
 ```json
 {
   "message": "Subscription canceled successfully",
   "data": {
-    "id": 501,
+    "id": 5201,
     "status": "active",
-    "external_customer_id": "usr_abc123",
+    "external_customer_id": "user_1024",
+    "starts_at": "2026-12-30 07:07:58",
+    "ends_at": "2027-01-30 07:07:58",
+    "start_date": "2026-12-30 07:07:58",
+    "end_date": "2027-01-30 07:07:58",
+    "current_period_start": "2026-12-30T04:07:58.000000Z",
+    "current_period_end": "2027-01-30T04:07:58.000000Z",
+    "trial_ends_at": null,
     "cancel_at_period_end": true,
-    "canceled_at": "2025-06-15T12:00:00.000000Z",
-    "current_period_end": "2025-07-01T00:00:00.000000Z"
+    "canceled_at": "2026-12-30T04:08:06.000000Z",
+    "duration": "monthly",
+    "order_id": 78901,
+    "auto_renew": false,
+    "price": {
+      "amount": "59.00",
+      "formatted": "59.00",
+      "currency": "SAR"
+    },
+    "product": {
+      "id": 106804,
+      "name": "Pro plan",
+      "slug": "pro-plan",
+      "type": "subscription"
+    },
+    "variant": {
+      "id": 1501,
+      "duration": "monthly",
+      "duration_text": "شهر",
+      "price": "59.00"
+    },
+    "payment_method": {
+      "last_four": "4242",
+      "scheme": "visa"
+    },
+    "metadata": { "plan": "pro" },
+    "features": null,
+    "is_active": true,
+    "is_expired": false,
+    "days_remaining": 30,
+    "created_at": "2026-12-30T04:07:58.000000Z",
+    "updated_at": "2026-12-30T04:08:06.000000Z"
   },
   "api": "rmz.shawarma",
-  "timestamp": 1699999999
+  "timestamp": 1798603686
 }
 ```
 
-## Behavior Options
+The `subscription.canceled` webhook is sent when you make the request, with `behavior` and `effective_date`.
 
-| Behavior | Description |
-|----------|-------------|
-| `end_of_period` | The subscription remains active until `current_period_end`. No renewal will be attempted. This is the default and recommended option. |
-| `immediate` | The subscription is canceled and access is revoked immediately. The status changes to `canceled`. |
+## Error responses
 
-<Note>
-  When using `end_of_period`, the subscription status stays `active` and `cancel_at_period_end` is set to `true`. The subscription will transition to `expired` when the period ends.
-</Note>
-
-<Warning>
-  Immediate cancellation cannot be undone. The customer would need to create a new subscription. Consider using `end_of_period` to give the customer the full value of their current billing period.
-</Warning>
-
-## Error Responses
-
-| Code | Description |
-|------|-------------|
-| `401` | Unauthorized — invalid or missing token |
-| `404` | Subscription not found |
-| `409` | Subscription is already canceled or expired |
-| `422` | Validation error — invalid effective value, or subscription already canceled/expired |
+| Code | Message | Cause |
+|------|---------|-------|
+| `400` | Your plan does not have the API Feature, please upgrade through https://app.rmz.gg/platform/pricing | The store is not on a plan with API access |
+| `401` | Unauthenticated. | The key is missing, wrong or revoked |
+| `403` | مفتاح الـ API لا يملك صلاحية write لهذا المورد | "The API key does not have the write permission for this resource". `data.required_scope` is `subscriptions:write` |
+| `404` | Names the missing record | No subscription with this ID in your store |
+| `409` | يتم الآن تجديد هذا الاشتراك، يرجى المحاولة بعد دقيقة | "This subscription is being renewed now, try again in a minute" |
+| `422` | Cannot cancel an already canceled or expired subscription | The subscription has already ended |
+| `422` | effective المحدد غير صالح. | "The selected effective is invalid": send `end_of_period` or `immediate` |
+| `429` | Too Many Attempts. | Your store's counter reached 10 requests in a minute. See the note above, wait a minute, then retry |

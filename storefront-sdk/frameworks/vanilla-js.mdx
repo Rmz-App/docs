@@ -1,166 +1,242 @@
 ---
-title: "Vanilla JavaScript"
-description: "Use the Storefront SDK via CDN or UMD bundle without any framework."
+title: "Plain JavaScript"
+description: "Use the RMZ Storefront SDK in a web page from a CDN, without a build step."
 ---
 
-The SDK can be used without a framework by loading it via a CDN `<script>` tag or importing the UMD bundle.
-
-## CDN / Script Tag
-
-```html
-<!DOCTYPE html>
-<html>
-<head>
-  <script src="https://unpkg.com/rmz-storefront-sdk@latest/dist/index.umd.js"></script>
-</head>
-<body>
-  <div id="products"></div>
-
-  <script>
-    const { createStorefrontSDK } = RMZStorefront;
-
-    const sdk = createStorefrontSDK({
-      apiUrl: 'https://front.rmz.gg/api',
-      publicKey: 'pk_your_public_key_here'
-    });
-
-    async function loadProducts() {
-      const featured = await sdk.products.getFeatured(8);
-      const container = document.getElementById('products');
-
-      featured.forEach(product => {
-        const div = document.createElement('div');
-        div.innerHTML = `<h3>${product.name}</h3><p>${product.price}</p>`;
-        container.appendChild(div);
-      });
-    }
-
-    loadProducts();
-  </script>
-</body>
-</html>
-```
-
-When loaded via a script tag, the SDK is available as `window.RMZStorefront`. The `createStorefrontSDK` factory function is the main entry point.
-
-## ES Module Import
-
-If you are using ES modules without a bundler:
-
-```html
-<script type="module">
-  import { createStorefrontSDK } from 'https://unpkg.com/rmz-storefront-sdk@latest/dist/index.mjs';
-
-  const sdk = createStorefrontSDK({
-    apiUrl: 'https://front.rmz.gg/api',
-    publicKey: 'pk_your_public_key_here',
-  });
-
-  const store = await sdk.store.get();
-  document.title = store.name;
-</script>
-```
-
-## Complete Example: Product Page
-
-```html
-<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8">
-  <title>Store</title>
-  <script src="https://unpkg.com/rmz-storefront-sdk@latest/dist/index.umd.js"></script>
-  <style>
-    .product-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; }
-    .product-card { border: 1px solid #ddd; padding: 1rem; border-radius: 8px; }
-    .add-btn { background: #4F46E5; color: white; border: none; padding: 8px 16px; cursor: pointer; border-radius: 4px; }
-    #cart-count { font-weight: bold; }
-  </style>
-</head>
-<body>
-  <header>
-    <h1 id="store-name">Loading...</h1>
-    <span>Cart: <span id="cart-count">0</span> items</span>
-  </header>
-
-  <div id="products" class="product-grid"></div>
-
-  <script>
-    const { createStorefrontSDK } = RMZStorefront;
-
-    const sdk = createStorefrontSDK({
-      apiUrl: 'https://front.rmz.gg/api',
-      publicKey: 'pk_your_public_key_here',
-    });
-
-    // Restore cart token from localStorage
-    const savedCart = localStorage.getItem('rmz_cart_token');
-    if (savedCart) sdk.setCartToken(savedCart);
-
-    async function init() {
-      // Load store info and products in parallel
-      const [store, featured] = await Promise.all([
-        sdk.store.get(),
-        sdk.products.getFeatured(6),
-      ]);
-
-      document.getElementById('store-name').textContent = store.name;
-
-      const container = document.getElementById('products');
-      featured.forEach(product => {
-        const card = document.createElement('div');
-        card.className = 'product-card';
-        card.innerHTML = `
-          <h3>${product.name}</h3>
-          <p>${product.price} ${store.currency}</p>
-          <button class="add-btn" onclick="addToCart(${product.id})">Add to Cart</button>
-        `;
-        container.appendChild(card);
-      });
-
-      // Update cart count
-      const count = await sdk.cart.getCount();
-      document.getElementById('cart-count').textContent = count;
-    }
-
-    async function addToCart(productId) {
-      try {
-        const cart = await sdk.cart.addItem(productId, 1);
-        document.getElementById('cart-count').textContent = cart.count;
-
-        // Persist cart token
-        const token = sdk.getCartToken();
-        if (token) localStorage.setItem('rmz_cart_token', token);
-      } catch (err) {
-        alert('Failed to add item: ' + err.message);
-      }
-    }
-
-    init();
-  </script>
-</body>
-</html>
-```
-
-## Node.js (CommonJS)
-
-For server-side scripts without ESM:
+The package has an ES module that browsers can load from a CDN. There is no script that adds a global variable, so use `<script type="module">`.
 
 ```javascript
-const { createStorefrontSDK } = require('rmz-storefront-sdk');
+import { createStorefrontSDK } from 'https://cdn.jsdelivr.net/npm/rmz-storefront-sdk@2.1.2/dist/index.mjs';
+```
 
-const sdk = createStorefrontSDK({
-  publicKey: process.env.RMZ_PUBLIC_KEY,
-  secretKey: process.env.RMZ_SECRET_KEY,
+These addresses work too:
+
+- `https://unpkg.com/rmz-storefront-sdk@2.1.2/dist/index.mjs`
+- `https://esm.sh/rmz-storefront-sdk@2.1.2`
+
+Keep the version in the address, so an update can't change your store.
+
+<Note>
+Open your files through a web server, not as `file://`. The API checks the page's domain. For local work, add `localhost` to the key's [site domains](/storefront-sdk/authentication#create-a-key).
+</Note>
+
+## A complete storefront
+
+This storefront has five files. It was run in a browser from product list to payment page.
+
+### The page
+
+```html index.html
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Example Store</title>
+  </head>
+  <body>
+    <ul id="products"></ul>
+    <section>
+      <h2 id="cart-title">Cart</h2>
+      <div id="cart"></div>
+      <form id="sign-in" hidden></form>
+      <button id="checkout">Check out</button>
+      <p id="message" role="alert"></p>
+    </section>
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>
+```
+
+### The SDK
+
+It saves both tokens, because the SDK forgets them when the page reloads.
+
+```javascript rmz.js
+import { createStorefrontSDK } from 'https://cdn.jsdelivr.net/npm/rmz-storefront-sdk@2.1.2/dist/index.mjs';
+
+export const sdk = createStorefrontSDK({
   apiUrl: 'https://front.rmz.gg/api',
-  environment: 'production',
+  publicKey: 'YOUR_PUBLIC_KEY',
 });
 
-async function main() {
-  const store = await sdk.store.get();
-  const { data: products } = await sdk.products.getAll({ per_page: 100 });
-  console.log(`${store.name}: ${products.length} products`);
+sdk.setCartToken(localStorage.getItem('rmz_cart_token'));
+sdk.setAuthToken(localStorage.getItem('rmz_auth_token'));
+
+export function setAuthToken(token) {
+  sdk.setAuthToken(token);
+  if (token) localStorage.setItem('rmz_auth_token', token);
+  else localStorage.removeItem('rmz_auth_token');
+}
+```
+
+### Products, cart and checkout
+
+```javascript app.js
+import { sdk } from './rmz.js';
+import { signIn } from './sign-in.js';
+
+const $ = (id) => document.getElementById(id);
+
+const element = (tag, text) => Object.assign(document.createElement(tag), { textContent: text });
+
+async function run(action) {
+  $('message').textContent = '';
+  try {
+    return await action();
+  } catch (error) {
+    $('message').textContent = error.message;
+  }
 }
 
-main();
+function showCart(cart) {
+  if (!cart) return;
+  localStorage.setItem('rmz_cart_token', cart.cart_token);
+  $('cart-title').textContent = `Cart (${cart.count})`;
+  $('cart').replaceChildren(
+    ...cart.items.map((item) => {
+      const row = element('p', `${item.name} x ${item.quantity}: ${item.total_price} ${cart.currency} `);
+      const remove = element('button', 'Remove');
+      remove.onclick = async () => showCart(await run(() => sdk.cart.removeItem(String(item.product_id))));
+      row.append(remove);
+      return row;
+    }),
+    element('p', `Total: ${cart.total} ${cart.currency}`)
+  );
+}
+
+function showProducts(products) {
+  $('products').replaceChildren(
+    ...products.map((product) => {
+      const row = document.createElement('li');
+      const add = element('button', product.stock.is_in_stock ? 'Add to cart' : 'Out of stock');
+      add.disabled = !product.stock.is_in_stock;
+      add.onclick = async () => showCart(await run(() => sdk.cart.addItem(product.id, 1)));
+      row.append(element('h3', product.name), element('p', `${product.price.formatted} ${product.price.currency}`), add);
+      return row;
+    })
+  );
+}
+
+$('checkout').onclick = () =>
+  run(async () => {
+    if (!sdk.getAuthToken()) {
+      $('checkout').hidden = true;
+      await signIn($('sign-in'), (error) => ($('message').textContent = error.message));
+      $('checkout').hidden = false;
+      showCart(await sdk.cart.get());
+      return;
+    }
+    const checkout = await sdk.checkout.create();
+    if (checkout.type === 'payment_required') window.location.href = checkout.redirect_url;
+    else $('message').textContent = `Order ${checkout.order_id} is complete`;
+  });
+
+const [page, cart] = await Promise.all([
+  run(() => sdk.products.getAll({ per_page: 12 })),
+  run(() => sdk.cart.get()),
+]);
+if (page) showProducts(page.data);
+showCart(cart);
+```
+
+The code sets text with `textContent`, not `innerHTML`. This keeps text from a product or a customer from running as code.
+
+### Sign-in
+
+One form with three steps: phone, code, and details for a new customer.
+
+```javascript sign-in.js
+import { sdk, setAuthToken } from './rmz.js';
+
+const steps = {
+  phone: '<input name="phone" type="tel" placeholder="5XXXXXXXX" required>',
+  code: '<input name="code" maxlength="8" placeholder="Code" required>',
+  details:
+    '<input name="firstName" placeholder="First name" required>' +
+    '<input name="lastName" placeholder="Last name" required>' +
+    '<input name="email" type="email" placeholder="Email" required>',
+};
+
+// Resolves when the customer is signed in.
+export function signIn(form, onError) {
+  return new Promise((resolve) => {
+    let step;
+    let sessionToken;
+
+    const show = (name) => {
+      step = name;
+      form.innerHTML = `${steps[name]}<button>Continue</button>`;
+      form.hidden = false;
+    };
+
+    const finish = (token) => {
+      setAuthToken(token);
+      form.hidden = true;
+      resolve();
+    };
+
+    form.onsubmit = async (event) => {
+      event.preventDefault();
+      const data = Object.fromEntries(new FormData(form));
+      try {
+        if (step === 'phone') {
+          sessionToken = (await sdk.auth.startPhoneAuth(data.phone, '966')).session_token;
+          show('code');
+        } else if (step === 'code') {
+          const result = await sdk.auth.verifyOTP(data.code, sessionToken);
+          if (result.token) finish(result.token);
+          else show('details');
+        } else {
+          finish((await sdk.auth.completeRegistration({ ...data, sessionToken })).token);
+        }
+      } catch (error) {
+        onError(error);
+      }
+    };
+
+    show('phone');
+  });
+}
+```
+
+### The return page
+
+After payment, RMZ sends the customer to `/checkout` on your domain, with the checkout code in the address. Set your web server to serve this file there.
+
+```html checkout.html
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Your order</title>
+  </head>
+  <body>
+    <p id="result">Checking your payment</p>
+    <script type="module">
+      import { sdk } from '/rmz.js';
+
+      const code = new URLSearchParams(window.location.search).get('checkout');
+      const text = document.getElementById('result');
+
+      try {
+        if (!code) throw new Error('No checkout found');
+        const { order } = await sdk.checkout.getResult(code);
+        text.textContent = `Thank you. Order ${order.id} is ${order.status}.`;
+      } catch (error) {
+        text.textContent = error.message;
+      }
+    </script>
+  </body>
+</html>
+```
+
+While the payment is being confirmed, the result answers `404`. To ask again for a minute, use [`waitForResult()`](/storefront-sdk/checkout#the-return-page).
+
+## With a bundler
+
+With Vite, esbuild or another bundler, install the package and change the import:
+
+```javascript
+import { createStorefrontSDK } from 'rmz-storefront-sdk';
 ```

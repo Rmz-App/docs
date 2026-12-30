@@ -1,55 +1,74 @@
 ---
-title: "Plans & Duration"
-description: "Duration-based pricing plans for license products, from monthly to decennial, plus lifetime licenses."
+title: "Plans and duration"
+description: "How long a license key lasts, what happens when it renews, and how the end date appears in the answer."
 ---
 
-License products support subscription-style plans with different durations and prices. When a customer purchases a plan, the license key is issued with an expiry date based on the selected duration.
+A key's end date depends on how the customer got it.
 
-## Duration Keys
+| How the key was issued | When it ends |
+|------------------------|--------------|
+| Bought in your store on a plan | When the paid subscription period ends. It moves forward with each renewal. |
+| Manual order you record as paid | When the days of the chosen plan are over |
+| Manual order with a payment link | The same as a purchase in your store, once the customer pays |
+| **Issue keys** in your dashboard | The date you choose, or never |
 
-| Duration Key | Display Label | Days |
-|-------------|---------------|------|
-| `monthly` | شهر | 30 |
-| `quarterly` | ٣ اشهر | 90 |
-| `semiAnnual` | ٦ أشهر | 180 |
-| `annually` | سنه | 365 |
-| `biennial` | سنتين | 730 |
-| `quinquennial` | ٥ سنوات | 1,825 |
-| `decennial` | ١٠ سنوات | 3,650 |
+## Plans
 
-You can set a different price for each duration when creating or editing your product. Customers choose their preferred plan at checkout.
+A license product needs at least one plan before you can sell it, in your store or in a manual order. Add plans under **Subscription plans** in the product, each with its own price.
 
-## Plan Data in Responses
+| Plan | `duration` | `duration_label` | Days on a manual order recorded as paid |
+|------|------------|------------------|------------------------|
+| Monthly | `monthly` | شهر | 30 |
+| 3 months | `quarterly` | ٣ اشهر | 90 |
+| 6 months | `semiAnnual` | ٦ أشهر | 180 |
+| Yearly | `annually` | سنه | 365 |
+| 2 years | `biennial` | سنتين | 730 |
+| 5 years | `quinquennial` | ٥ سنوات | 1,825 |
+| 10 years | `decennial` | ١٠ سنوات | 3,650 |
 
-When a license has a plan, the API response includes full plan details:
+Subscriptions follow the calendar, not a number of days. A monthly key bought on December 30 ends on January 30, and a yearly one ends on December 30 of the next year.
+
+In your store, a customer buys one license per order line, and each key has its own subscription. A manual order you record as paid gives one key for each unit, without a subscription.
+
+## When a subscription renews
+
+The customer keeps the same key. Its end date moves to the end of the new period, and its devices stay active. Your software doesn't need to do anything.
+
+If the subscription ends, is paused, is cancelled or is refunded, the key stops and checks return `LICENSE_EXPIRED`. If the subscription starts running again, the same key works again.
+
+## Plan details in the answer
+
+A valid key that has a subscription returns its plan. This is a monthly one:
 
 ```json
 {
   "plan": {
-    "duration": "annually",
-    "duration_label": "سنه",
-    "start_date": "23-03-2026",
-    "end_date": "23-03-2027",
+    "duration": "monthly",
+    "duration_label": "شهر",
+    "start_date": "2026-12-30 06:59:08",
+    "end_date": "2027-01-30 06:59:08",
     "is_active": true
   },
-  "expires_at": "2027-03-23T12:00:00.000000Z",
-  "expires_in_days": 365
+  "expires_at": "2027-01-30T06:59:08+03:00",
+  "expires_in_days": 30
 }
 ```
 
 | Field | Description |
 |-------|-------------|
-| `plan.duration` | The raw duration key (e.g. `annually`) |
-| `plan.duration_label` | Arabic display label (e.g. `سنه`) |
-| `plan.start_date` | When the plan started (DD-MM-YYYY) |
-| `plan.end_date` | When the plan ends (DD-MM-YYYY) |
-| `plan.is_active` | Whether the plan period is currently active |
-| `expires_at` | ISO 8601 expiry timestamp |
-| `expires_in_days` | Days remaining until expiry |
+| `plan.duration` | One of the values in the table above. |
+| `plan.duration_label` | The name of the duration in Arabic. |
+| `plan.start_date` | When the subscription started. It stays the same after a renewal. Written as `YYYY-MM-DD HH:MM:SS` in Saudi time. |
+| `plan.end_date` | When the current paid period ends, in the same format. |
+| `plan.is_active` | Whether the subscription is running now. |
+| `expires_at` | When the key ends, in ISO 8601. |
+| `expires_in_days` | Full days left, rounded down. |
 
-## Lifetime Licenses
+`plan` is `null` for keys you issued yourself and for keys from manual orders you recorded as paid. Use `expires_at` to know when a key ends.
 
-For products sold as one-time purchases without an expiry, the response shows:
+## Keys that never end
+
+A lifetime key has no end date:
 
 ```json
 {
@@ -59,16 +78,12 @@ For products sold as one-time purchases without an expiry, the response shows:
 }
 ```
 
+## When a key expires
+
+- Checks return `LICENSE_EXPIRED` with HTTP 403 from the moment the end date passes.
+- The key's devices are freed.
+- The status in your dashboard updates within an hour, or at the next check.
+
 <Tip>
-  Check for `expires_at == null` in your code to determine if a license is lifetime. A lifetime license never expires and will always return `"status": "active"` (unless manually revoked or suspended).
+  Use `expires_in_days` to remind customers before the end date, for example when it is 7 or less.
 </Tip>
-
-## Expiry Behavior
-
-- An hourly background job checks all licenses and marks expired ones automatically.
-- Once expired, the API returns `LICENSE_EXPIRED` (HTTP 403) for that key.
-- The `expires_in_days` field lets you show a countdown or warning to your users before their license expires.
-
-<Note>
-  Licenses are tied to the order. If an order is cancelled or refunded, all associated license keys are revoked regardless of their remaining duration.
-</Note>

@@ -1,0 +1,312 @@
+---
+title: "FiveM API reference"
+description: "The API that the rmz-fivem resource uses. Use it to build your own resource."
+---
+
+Most stores only need the [ready-made resource](/fivem/installation). Use this API if you want to build your own.
+
+The base URL is `https://fivem.rmz.gg/api/fivem`.
+
+## Authentication
+
+Send your server's key in the `X-Fivem-Secret` header with every request. You get it when you [connect the server](/fivem/installation) in your dashboard. It starts with `rmz_fivem_`.
+
+| Header | Value | Required |
+|--------|-------|----------|
+| `X-Fivem-Secret` | Your server's key | Yes |
+| `Accept` | `application/json` | Yes |
+| `Content-Type` | `application/json` | When you send a body |
+
+Keep the key on the server. Never put it in a client script.
+
+## How to use it
+
+1. Get the waiting commands every 10 seconds.
+2. Run each one.
+3. Confirm the ones that ran.
+
+<Warning>
+  Each command is sent once. When you receive a command, save it or run it right away. RMZ doesn't send it again, even if you never confirm it.
+</Warning>
+
+## Get waiting commands
+
+`GET /queue`
+
+Returns up to 100 commands, oldest first, and marks them as sent. Commands that need the player to be online are not included. This request also shows your server as **Online** in the dashboard.
+
+<CodeGroup>
+
+```bash cURL
+curl https://fivem.rmz.gg/api/fivem/queue \
+  -H "X-Fivem-Secret: YOUR_SERVER_KEY" \
+  -H "Accept: application/json"
+```
+
+```javascript Node.js
+const response = await fetch("https://fivem.rmz.gg/api/fivem/queue", {
+  headers: { "X-Fivem-Secret": "YOUR_SERVER_KEY", Accept: "application/json" },
+});
+
+console.log(response.status, await response.json());
+```
+
+```python Python
+import requests
+
+response = requests.get(
+    "https://fivem.rmz.gg/api/fivem/queue",
+    headers={"X-Fivem-Secret": "YOUR_SERVER_KEY", "Accept": "application/json"},
+    timeout=10,
+)
+
+print(response.status_code, response.json())
+```
+
+```php PHP
+<?php
+
+$curl = curl_init('https://fivem.rmz.gg/api/fivem/queue');
+curl_setopt_array($curl, [
+    CURLOPT_HTTPHEADER => [
+        'X-Fivem-Secret: YOUR_SERVER_KEY',
+        'Accept: application/json',
+    ],
+    CURLOPT_RETURNTRANSFER => true,
+    CURLOPT_TIMEOUT => 10,
+]);
+
+print_r(json_decode(curl_exec($curl), true));
+```
+
+</CodeGroup>
+
+### Response
+
+```json
+{
+  "success": true,
+  "data": [
+    {
+      "id": 5012,
+      "command": "givevip license:8a1f4c2e9b7d6053 30",
+      "command_type": "purchase",
+      "player_identifier": "license:8a1f4c2e9b7d6053",
+      "conditions": {
+        "delay_seconds": 0,
+        "require_online": false,
+        "execute_offline": true
+      }
+    },
+    {
+      "id": 5013,
+      "command": "removevip license:8a1f4c2e9b7d6053",
+      "command_type": "revoke",
+      "player_identifier": "license:8a1f4c2e9b7d6053",
+      "conditions": null
+    }
+  ]
+}
+```
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `id` | integer | Use it to confirm the command. |
+| `command` | string | The command to run, with its variables already replaced. |
+| `command_type` | string | `purchase` for a new order, or `revoke` to take something back. |
+| `player_identifier` | string or null | The ID the customer entered. `null` if there is none, or if it isn't allowed. |
+| `conditions` | object or null | The benefit's settings for when to run. `null` for revoke commands. |
+| `conditions.require_online` | boolean | `true` if the command needs the player to be online. |
+| `conditions.execute_offline` | boolean | The opposite of `require_online`. |
+| `conditions.delay_seconds` | integer | Always `0` for benefits you create in the dashboard. |
+
+If nothing is waiting, `data` is an empty list.
+
+## Get commands for an online player
+
+`GET /queue/online/{playerId}`
+
+Call it when a player joins. It returns every waiting command for that player, including the ones that need the player to be online, and marks them as sent. It returns up to 100, oldest first.
+
+| Path parameter | Type | Description |
+|----------------|------|-------------|
+| `playerId` | string | The full identifier, such as `license:8a1f4c2e9b7d6053`. It must match what the customer entered. |
+
+<CodeGroup>
+
+```bash cURL
+curl https://fivem.rmz.gg/api/fivem/queue/online/license:8a1f4c2e9b7d6053 \
+  -H "X-Fivem-Secret: YOUR_SERVER_KEY" \
+  -H "Accept: application/json"
+```
+
+```javascript Node.js
+const response = await fetch("https://fivem.rmz.gg/api/fivem/queue/online/license:8a1f4c2e9b7d6053", {
+  headers: { "X-Fivem-Secret": "YOUR_SERVER_KEY", Accept: "application/json" },
+});
+
+console.log(response.status, await response.json());
+```
+
+```python Python
+import requests
+
+response = requests.get(
+    "https://fivem.rmz.gg/api/fivem/queue/online/license:8a1f4c2e9b7d6053",
+    headers={"X-Fivem-Secret": "YOUR_SERVER_KEY", "Accept": "application/json"},
+    timeout=10,
+)
+
+print(response.status_code, response.json())
+```
+
+```php PHP
+<?php
+
+$curl = curl_init('https://fivem.rmz.gg/api/fivem/queue/online/license:8a1f4c2e9b7d6053');
+curl_setopt_array($curl, [
+    CURLOPT_HTTPHEADER => [
+        'X-Fivem-Secret: YOUR_SERVER_KEY',
+        'Accept: application/json',
+    ],
+    CURLOPT_RETURNTRANSFER => true,
+    CURLOPT_TIMEOUT => 10,
+]);
+
+print_r(json_decode(curl_exec($curl), true));
+```
+
+</CodeGroup>
+
+### Response
+
+```json
+{
+  "success": true,
+  "data": [
+    {
+      "id": 5014,
+      "command": "givecar license:8a1f4c2e9b7d6053 adder",
+      "command_type": "purchase",
+      "player_identifier": "license:8a1f4c2e9b7d6053",
+      "conditions": {
+        "delay_seconds": 0,
+        "require_online": true,
+        "execute_offline": false
+      }
+    }
+  ]
+}
+```
+
+## Confirm commands
+
+`DELETE /queue`
+
+Tells RMZ that commands ran. They then show as executed in your dashboard. Revoke commands can only be sent for purchases you confirmed.
+
+| Body parameter | Type | Required | Description |
+|----------------|------|----------|-------------|
+| `command_ids` | array of integers | Yes | The IDs of the commands that ran. At least one. |
+
+<CodeGroup>
+
+```bash cURL
+curl -X DELETE https://fivem.rmz.gg/api/fivem/queue \
+  -H "X-Fivem-Secret: YOUR_SERVER_KEY" \
+  -H "Accept: application/json" \
+  -H "Content-Type: application/json" \
+  -d '{"command_ids": [5012, 5013]}'
+```
+
+```javascript Node.js
+const response = await fetch("https://fivem.rmz.gg/api/fivem/queue", {
+  method: "DELETE",
+  headers: {
+    "X-Fivem-Secret": "YOUR_SERVER_KEY",
+    "Content-Type": "application/json",
+    Accept: "application/json",
+  },
+  body: JSON.stringify({ command_ids: [5012, 5013] }),
+});
+
+console.log(response.status, await response.json());
+```
+
+```python Python
+import requests
+
+response = requests.delete(
+    "https://fivem.rmz.gg/api/fivem/queue",
+    headers={"X-Fivem-Secret": "YOUR_SERVER_KEY", "Accept": "application/json"},
+    json={"command_ids": [5012, 5013]},
+    timeout=10,
+)
+
+print(response.status_code, response.json())
+```
+
+```php PHP
+<?php
+
+$curl = curl_init('https://fivem.rmz.gg/api/fivem/queue');
+curl_setopt_array($curl, [
+    CURLOPT_CUSTOMREQUEST => 'DELETE',
+    CURLOPT_POSTFIELDS => json_encode(['command_ids' => [5012, 5013]]),
+    CURLOPT_HTTPHEADER => [
+        'X-Fivem-Secret: YOUR_SERVER_KEY',
+        'Accept: application/json',
+        'Content-Type: application/json',
+    ],
+    CURLOPT_RETURNTRANSFER => true,
+    CURLOPT_TIMEOUT => 10,
+]);
+
+print_r(json_decode(curl_exec($curl), true));
+```
+
+</CodeGroup>
+
+### Response
+
+```json
+{
+  "success": true,
+  "executed_count": 2
+}
+```
+
+`executed_count` is the number of commands that changed to executed. It doesn't count commands that you already confirmed or that belong to another server.
+
+## Errors
+
+| HTTP status | Error code | Message | Cause |
+|-------------|------------|---------|-------|
+| 401 | `UNAUTHORIZED` | Missing X-Fivem-Secret header | The header is missing. |
+| 401 | None | Invalid or inactive server key | The key is wrong or was replaced, or the server is paused. |
+| 403 | None | IP address not authorized | The request came from an address other than the one saved for the server. |
+| 400 | `INVALID_JSON` | Request body must be valid JSON | The request body isn't valid JSON. |
+| 400 | `INVALID_PLAYER_ID` | Player ID contains invalid characters | The player ID has a space or another character that isn't allowed. |
+| 502 | `UPSTREAM_ERROR` | Invalid response from FiveM service | `command_ids` is missing, empty or not a list of integers, or RMZ couldn't answer right now. |
+| 502 | `UPSTREAM_ERROR` | Failed to reach FiveM service | RMZ couldn't answer right now. |
+
+Every error in the table has `success: false` and a message. Some also have an error code:
+
+```json
+{
+  "success": false,
+  "message": "Invalid or inactive server key"
+}
+```
+
+```json
+{
+  "success": false,
+  "error": "UPSTREAM_ERROR",
+  "message": "Invalid response from FiveM service"
+}
+```
+
+If you get `UPSTREAM_ERROR` and your `command_ids` are correct, wait and try again.
+
+Stay below 30 requests per minute. A check every 10 seconds uses 6.

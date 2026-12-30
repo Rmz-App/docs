@@ -1,41 +1,65 @@
 ---
-title: Error Handling
-description: Understand error formats and HTTP status codes across RMZ APIs.
+title: Error handling
+description: What errors look like in each RMZ API, and what to do about them.
 ---
 
-# Error Handling
+Check the HTTP status first, then read the body. Don't compare message texts in your code: many are in Arabic, and they can change.
 
-All RMZ APIs use standard HTTP status codes and return structured JSON error responses.
+## Status codes
 
-## Merchant API Error Format
+| Code | Meaning | What to do |
+|------|---------|------------|
+| `400` | The request can't be done, such as a product that is out of stock | Read the message |
+| `401` | The key or token is missing, wrong or expired | Check your key, or sign in again |
+| `403` | You are signed in but not allowed | Check permissions and plan |
+| `404` | The record or path doesn't exist in this store | Check the ID and the path |
+| `409` | It conflicts with something that is running or already done | Read the message before you retry |
+| `422` | A value is missing or invalid | Fix the fields the answer names |
+| `429` | Too many requests | Wait. See [Rate limiting](/getting-started/rate-limiting) |
+| `500` | A problem at RMZ | Retry later, then contact support |
 
-Error responses from the Merchant API include an `error: true` field:
+## What the body looks like
+
+### Merchant API
+
+`error` is `true`. For invalid values, `data` usually lists the problems by field. It can also be `null`: then read `message`. This message means "The created from field is not a valid date (and 1 more error)":
 
 ```json
 {
-  "message": "Product not found: 999",
-  "data": null,
+  "message": "created from ليس تاريخاً صالحاً. (و 1 خطأ آخر)",
+  "data": {
+    "created_from": [
+      "created from ليس تاريخاً صالحاً."
+    ],
+    "orderBy": [
+      "order by المحدد غير صالح."
+    ]
+  },
   "api": "rmz.shawarma",
-  "timestamp": 1699999999,
+  "timestamp": 1798603744,
   "error": true
 }
 ```
 
-## Storefront API Error Format
+More in [Merchant API errors](/merchant-api/overview#errors).
 
-The Storefront API uses `success: false`:
+### Storefront API
+
+`success` is `false`. Problems with your key, signature or domain also have an `error_code`:
 
 ```json
 {
   "success": false,
-  "message": "Error message",
-  "data": null
+  "message": "Missing required headers: X-Public-Key, X-Timestamp",
+  "error_code": "UNAUTHORIZED"
 }
 ```
 
-## License API Error Format
+Invalid values come back as `message` and `errors`, without `success`. Always send `Accept: application/json`, or some errors answer with a redirect instead of JSON.
 
-The License API returns an error code string:
+### License API
+
+`error` holds a code you can use in your program. See [every code](/licensing/error-codes). With encrypted responses on, the same fields are inside the encrypted `payload`.
 
 ```json
 {
@@ -45,42 +69,13 @@ The License API returns an error code string:
 }
 ```
 
-## HTTP Status Codes
+### MCP
 
-| Code | Meaning | When It Happens |
-|------|---------|-----------------|
-| `200` | Success | Request completed successfully |
-| `201` | Created | Resource created (e.g., new order) |
-| `400` | Bad Request | Validation error or malformed request |
-| `401` | Unauthorized | Missing or invalid authentication |
-| `403` | Forbidden | Authenticated but not authorized |
-| `404` | Not Found | Resource does not exist |
-| `422` | Unprocessable Entity | Validation failed |
-| `429` | Too Many Requests | Rate limit exceeded |
-| `500` | Internal Server Error | Unexpected server error |
+Errors follow JSON-RPC and the MCP standard. See [Errors and limits](/mcp/errors-and-limits).
 
-## Validation Errors
+## Before you retry
 
-When request validation fails (400 or 422), the response includes field-level errors:
-
-```json
-{
-  "message": "The given data was invalid.",
-  "errors": {
-    "products": ["The products field is required."],
-    "products.0.identifier": ["The products.0.identifier field is required."]
-  }
-}
-```
-
-## Best Practices
-
-<Tip>
-  Always check the HTTP status code first, then parse the response body for details.
-</Tip>
-
-1. **Check status codes** — do not assume every response is successful
-2. **Parse error messages** — they contain actionable information
-3. **Handle validation errors** — iterate the `errors` object to display field-specific messages
-4. **Log errors** — include the timestamp and request details for debugging
-5. **Handle network errors** — timeouts and connection failures are not JSON responses
+- Retry `429` and `500`, and network failures. Don't retry other errors without a change.
+- One exception: in the License API, `429` with `ACTIVATION_LIMIT` means that the key has reached its device limit. Don't retry it.
+- A timeout doesn't mean that nothing happened. Before you repeat a request that creates or pays something, check whether it worked.
+- Use the safe ways to repeat a request where an API has one, such as [Idempotency-Key for balances](/merchant-api/customers/adjust-balance#safe-retries).

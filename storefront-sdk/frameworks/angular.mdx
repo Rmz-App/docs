@@ -1,147 +1,346 @@
 ---
 title: "Angular"
-description: "Use the Storefront SDK with Angular as an injectable service."
+description: "Build a storefront with the RMZ Storefront SDK in Angular 22, with signals and standalone components."
 ---
 
-In Angular, wrap the SDK in an injectable service to share a single instance across your application.
+This guide builds a small storefront: products, cart, sign-in, checkout and the return page. The code was compiled with Angular 22 in strict mode and run in a browser with `rmz-storefront-sdk` 2.1.2.
 
-## Service Setup
+## Set up
 
-```typescript
-// services/storefront.service.ts
-import { Injectable } from '@angular/core';
-import { createStorefrontSDK, type SecureStorefrontSDK } from 'rmz-storefront-sdk';
-import { environment } from '../environments/environment';
+```bash
+npm install rmz-storefront-sdk@2.1.2
+```
 
-@Injectable({
-  providedIn: 'root'
-})
+Add `localhost` and your live domain to the key's [site domains](/storefront-sdk/authentication#create-a-key). `localhost` works on every port.
+
+Copy the [`rmz-types.ts` file](/storefront-sdk/configuration#typescript-types) to `src/app/rmz-types.ts`.
+
+## The storefront service
+
+The service creates the SDK, holds the cart in a signal and saves both tokens, because the SDK forgets them when the page reloads.
+
+```typescript src/app/storefront.service.ts
+import { Injectable, computed, signal } from '@angular/core';
+import { createStorefrontSDK } from 'rmz-storefront-sdk';
+import type { ApiError, SignInResult, StoreCart, StoreProduct } from './rmz-types';
+
+@Injectable({ providedIn: 'root' })
 export class StorefrontService {
-  private sdk: SecureStorefrontSDK;
+  private readonly sdk = createStorefrontSDK({
+    apiUrl: 'https://front.rmz.gg/api',
+    publicKey: 'YOUR_PUBLIC_KEY',
+  });
+
+  readonly cart = signal<StoreCart | null>(null);
+  readonly error = signal<string | null>(null);
+  readonly signedIn = signal(false);
+  readonly count = computed(() => this.cart()?.count ?? 0);
 
   constructor() {
-    this.sdk = createStorefrontSDK({
-      apiUrl: environment.rmzApiUrl || 'https://front.rmz.gg/api',
-      publicKey: environment.rmzPublicKey,
-    });
+    this.sdk.setCartToken(localStorage.getItem('rmz_cart_token'));
+    this.setAuthToken(localStorage.getItem('rmz_auth_token'));
   }
 
-  get store() { return this.sdk.store; }
-  get products() { return this.sdk.products; }
-  get cart() { return this.sdk.cart; }
-  get auth() { return this.sdk.auth; }
-  get orders() { return this.sdk.orders; }
-  get wishlist() { return this.sdk.wishlist; }
-  get checkout() { return this.sdk.checkout; }
-  get reviews() { return this.sdk.reviews; }
-  get courses() { return this.sdk.courses; }
+  async listProducts(page = 1): Promise<StoreProduct[]> {
+    const { data } = await this.sdk.products.getAll({ page, per_page: 12 });
+    return data as unknown as StoreProduct[];
+  }
 
-  setAuthToken(token: string | null) {
+  loadCart() {
+    return this.updateCart(() => this.sdk.cart.get());
+  }
+
+  add(productId: number) {
+    return this.updateCart(() => this.sdk.cart.addItem(productId, 1));
+  }
+
+  remove(productId: number) {
+    return this.updateCart(() => this.sdk.cart.removeItem(String(productId)));
+  }
+
+  startSignIn(phone: string) {
+    return this.sdk.auth.startPhoneAuth(phone, '966');
+  }
+
+  async verify(code: string, sessionToken: string): Promise<boolean> {
+    const result = (await this.sdk.auth.verifyOTP(code, sessionToken)) as unknown as SignInResult;
+    if (!('token' in result)) return false;
+    this.setAuthToken(result.token);
+    return true;
+  }
+
+  async register(details: { firstName: string; lastName: string; email: string; sessionToken: string }) {
+    const { token } = await this.sdk.auth.completeRegistration(details);
+    this.setAuthToken(token);
+  }
+
+  async checkout() {
+    const checkout = await this.sdk.checkout.create();
+    if (checkout.type === 'payment_required') window.location.href = checkout.redirect_url!;
+    return checkout;
+  }
+
+  async checkoutResult(code: string) {
+    const result = await this.sdk.checkout.getResult(code);
+    return (result as unknown as { order: { id: number; status: string } }).order;
+  }
+
+  message(error: unknown): string {
+    return (error as ApiError)?.message ?? 'Something went wrong';
+  }
+
+  private setAuthToken(token: string | null) {
     this.sdk.setAuthToken(token);
+    this.signedIn.set(Boolean(token));
+    if (token) localStorage.setItem('rmz_auth_token', token);
+    else localStorage.removeItem('rmz_auth_token');
   }
 
-  setCartToken(token: string | null) {
-    this.sdk.setCartToken(token);
+  private async updateCart(action: () => Promise<unknown>) {
+    try {
+      const cart = (await action()) as StoreCart;
+      localStorage.setItem('rmz_cart_token', cart.cart_token);
+      this.cart.set(cart);
+      this.error.set(null);
+    } catch (e) {
+      this.error.set(this.message(e));
+    }
   }
 }
 ```
 
-## Using in Components
+The public key is safe here. Never put the secret key in an Angular app or its environment files.
 
-```typescript
-// components/product-list.component.ts
-import { Component, OnInit } from '@angular/core';
-import { StorefrontService } from '../services/storefront.service';
+<Note>
+The SDK throws on the server. If you use server-side rendering, set the routes that inject this service to `RenderMode.Client`.
+</Note>
+
+## Products
+
+```typescript src/app/product-list.ts
+import { Component, inject, signal } from '@angular/core';
+import type { StoreProduct } from './rmz-types';
+import { StorefrontService } from './storefront.service';
 
 @Component({
   selector: 'app-product-list',
   template: `
-    <div *ngIf="loading">Loading...</div>
-    <div *ngFor="let product of products" class="product-card">
-      <h3>{{ product.name }}</h3>
-      <p>{{ product.price }}</p>
-      <button (click)="addToCart(product.id)">Add to Cart</button>
-    </div>
-  `
+    @if (error()) {
+      <p role="alert">{{ error() }}</p>
+    } @else if (!products()) {
+      <p>Loading products</p>
+    }
+    <ul>
+      @for (product of products(); track product.id) {
+        <li>
+          @if (product.image; as image) {
+            <img [src]="image.url" [alt]="image.alt_text ?? product.name" width="200" />
+          }
+          <h2>{{ product.name }}</h2>
+          <p>{{ product.price.formatted }} {{ product.price.currency }}</p>
+          <button [disabled]="!product.stock.is_in_stock" (click)="store.add(product.id)">
+            {{ product.stock.is_in_stock ? 'Add to cart' : 'Out of stock' }}
+          </button>
+        </li>
+      }
+    </ul>
+  `,
 })
-export class ProductListComponent implements OnInit {
-  products: any[] = [];
-  loading = true;
+export class ProductList {
+  protected readonly store = inject(StorefrontService);
+  protected readonly products = signal<StoreProduct[] | null>(null);
+  protected readonly error = signal<string | null>(null);
 
-  constructor(private storefront: StorefrontService) {}
+  constructor() {
+    this.store
+      .listProducts()
+      .then((products) => this.products.set(products))
+      .catch((e) => this.error.set(this.store.message(e)));
+  }
+}
+```
 
-  async ngOnInit() {
+Products with required custom fields, variants or plans need more input before they can be added. See [Cart](/storefront-sdk/cart#custom-fields).
+
+## Sign-in
+
+One form with three steps: phone, code, and details for a new customer.
+
+```typescript src/app/sign-in.ts
+import { Component, inject, output, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { StorefrontService } from './storefront.service';
+
+@Component({
+  selector: 'app-sign-in',
+  imports: [FormsModule],
+  template: `
+    <form ngNativeValidate (ngSubmit)="submit()">
+      @switch (step()) {
+        @case ('phone') {
+          <input name="phone" type="tel" placeholder="5XXXXXXXX" [(ngModel)]="form.phone" required />
+        }
+        @case ('code') {
+          <input name="code" maxlength="8" placeholder="Code" [(ngModel)]="form.code" required />
+        }
+        @case ('details') {
+          <input name="firstName" placeholder="First name" [(ngModel)]="form.firstName" required />
+          <input name="lastName" placeholder="Last name" [(ngModel)]="form.lastName" required />
+          <input name="email" type="email" placeholder="Email" [(ngModel)]="form.email" required />
+        }
+      }
+      <button type="submit">Continue</button>
+      @if (error()) {
+        <p role="alert">{{ error() }}</p>
+      }
+    </form>
+  `,
+})
+export class SignIn {
+  readonly done = output<void>();
+  protected readonly step = signal<'phone' | 'code' | 'details'>('phone');
+  protected readonly error = signal<string | null>(null);
+  protected readonly form = { phone: '', code: '', firstName: '', lastName: '', email: '', sessionToken: '' };
+  private readonly store = inject(StorefrontService);
+
+  protected async submit() {
+    this.error.set(null);
+    const { phone, code, ...details } = this.form;
     try {
-      const { data } = await this.storefront.products.getAll({ per_page: 12 });
-      this.products = data;
-    } finally {
-      this.loading = false;
+      if (this.step() === 'phone') {
+        this.form.sessionToken = (await this.store.startSignIn(phone)).session_token;
+        this.step.set('code');
+      } else if (this.step() === 'code') {
+        if (await this.store.verify(code, details.sessionToken)) this.done.emit();
+        else this.step.set('details');
+      } else {
+        await this.store.register(details);
+        this.done.emit();
+      }
+    } catch (e) {
+      this.error.set(this.store.message(e));
+    }
+  }
+}
+```
+
+## Cart and checkout
+
+```typescript src/app/cart.ts
+import { Component, inject, signal } from '@angular/core';
+import { SignIn } from './sign-in';
+import { StorefrontService } from './storefront.service';
+
+@Component({
+  selector: 'app-cart',
+  imports: [SignIn],
+  template: `
+    <h2>Cart ({{ store.count() }})</h2>
+    @if (store.cart(); as cart) {
+      @for (item of cart.items; track item.id) {
+        <p>
+          {{ item.name }} x {{ item.quantity }}: {{ item.total_price }} {{ cart.currency }}
+          <button (click)="store.remove(item.product_id)">Remove</button>
+        </p>
+      }
+      <p>Total: {{ cart.total }} {{ cart.currency }}</p>
+    }
+    @if (signingIn()) {
+      <app-sign-in (done)="signedIn()" />
+    } @else {
+      <button [disabled]="store.count() === 0" (click)="checkout()">Check out</button>
+    }
+    @if (message() ?? store.error(); as text) {
+      <p role="alert">{{ text }}</p>
+    }
+  `,
+})
+export class Cart {
+  protected readonly store = inject(StorefrontService);
+  protected readonly signingIn = signal(false);
+  protected readonly message = signal<string | null>(null);
+
+  constructor() {
+    void this.store.loadCart();
+  }
+
+  protected async checkout() {
+    if (!this.store.signedIn()) {
+      this.signingIn.set(true);
+      return;
+    }
+    try {
+      const result = await this.store.checkout();
+      if (result.type === 'free_order') this.message.set(`Order ${result.order_id} is complete`);
+    } catch (e) {
+      this.message.set(this.store.message(e));
     }
   }
 
-  async addToCart(productId: number) {
-    await this.storefront.cart.addItem(productId, 1);
+  protected async signedIn() {
+    this.signingIn.set(false);
+    await this.store.loadCart();
   }
 }
 ```
 
-## Cart Service Example
+## The return page
 
-```typescript
-// services/cart.service.ts
-import { Injectable } from '@angular/core';
-import { BehaviorSubject } from 'rxjs';
+After payment, RMZ sends the customer to `/checkout` on your domain, with the checkout code in the address.
+
+```typescript src/app/checkout-return.ts
+import { Component, inject, signal } from '@angular/core';
+import { ActivatedRoute } from '@angular/router';
 import { StorefrontService } from './storefront.service';
 
-@Injectable({
-  providedIn: 'root'
+@Component({
+  selector: 'app-checkout-return',
+  template: `<p>{{ text() }}</p>`,
 })
-export class CartService {
-  private cartSubject = new BehaviorSubject<any>(null);
-  private countSubject = new BehaviorSubject<number>(0);
+export class CheckoutReturn {
+  protected readonly text = signal('Checking your payment');
+  private readonly store = inject(StorefrontService);
 
-  cart$ = this.cartSubject.asObservable();
-  count$ = this.countSubject.asObservable();
-
-  constructor(private storefront: StorefrontService) {}
-
-  async addItem(productId: number, quantity = 1) {
-    const cart = await this.storefront.cart.addItem(productId, quantity);
-    this.cartSubject.next(cart);
-    this.countSubject.next(cart.count);
-    return cart;
-  }
-
-  async refresh() {
-    const cart = await this.storefront.cart.get();
-    this.cartSubject.next(cart);
-    this.countSubject.next(cart.count);
-  }
-
-  async applyCoupon(code: string) {
-    const cart = await this.storefront.cart.applyCoupon(code);
-    this.cartSubject.next(cart);
-    return cart;
+  constructor() {
+    const code = inject(ActivatedRoute).snapshot.queryParamMap.get('checkout');
+    if (!code) {
+      this.text.set('No checkout found');
+      return;
+    }
+    this.store
+      .checkoutResult(code)
+      .then((order) => this.text.set(`Thank you. Order ${order.id} is ${order.status}.`))
+      .catch((e) => this.text.set(this.store.message(e)));
   }
 }
 ```
 
-## Environment Configuration
+While the payment is being confirmed, the result answers `404`. To ask again for a minute, use [`waitForResult()`](/storefront-sdk/checkout#the-return-page).
 
-```typescript
-// environments/environment.ts
-export const environment = {
-  production: false,
-  rmzApiUrl: 'https://front.rmz.gg/api',
-  rmzPublicKey: 'pk_your_public_key',
-};
+## Routes
+
+```typescript src/app/shop.ts
+import { Component } from '@angular/core';
+import { Cart } from './cart';
+import { ProductList } from './product-list';
+
+@Component({
+  selector: 'app-shop',
+  imports: [ProductList, Cart],
+  template: `<app-product-list /><app-cart />`,
+})
+export class Shop {}
 ```
 
-```typescript
-// environments/environment.prod.ts
-export const environment = {
-  production: true,
-  rmzApiUrl: 'https://front.rmz.gg/api',
-  rmzPublicKey: 'pk_your_public_key',
-};
+```typescript src/app/app.routes.ts
+import type { Routes } from '@angular/router';
+import { CheckoutReturn } from './checkout-return';
+import { Shop } from './shop';
+
+export const routes: Routes = [
+  { path: '', component: Shop },
+  { path: 'checkout', component: CheckoutReturn },
+];
 ```
+
+The page needs a `<router-outlet />` in your root component, and `provideRouter(routes)` in the app config. `ng new` creates both.

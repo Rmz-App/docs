@@ -1,22 +1,27 @@
 ---
-title: List Subscriptions
-description: Retrieve a paginated list of customer subscriptions with optional filters.
+title: "List subscriptions"
+description: "List the subscriptions of your store, 15 per page."
 ---
 
-# List Subscriptions
+import AuthBearerHeader from "/snippets/auth-bearer-header.mdx";
+import RmzPlusRequired from "/snippets/rmz-plus-required.mdx";
 
 <div className="flex items-center gap-2 mb-4">
   <span className="px-2 py-1 bg-green-100 text-green-800 rounded text-sm font-mono font-bold">GET</span>
   <code>/subscriptions</code>
 </div>
 
-Returns a paginated list of customer subscriptions for the authenticated store. You can filter by customer email, phone, or country code.
+Returns the subscriptions of your store in every status, newest first.
 
-<Snippet file="rmz-plus-required.mdx" />
+<RmzPlusRequired />
+
+## Permission
+
+The API key needs the **Subscriptions: Read** permission (`subscriptions:read`) or **All permissions**. See [API key permissions](/merchant-api/overview#api-key-permissions).
 
 ## Authentication
 
-<Snippet file="auth-bearer-header.mdx" />
+<AuthBearerHeader />
 
 ## Headers
 
@@ -25,33 +30,39 @@ Returns a paginated list of customer subscriptions for the authenticated store. 
 | `Authorization` | `Bearer YOUR_API_TOKEN` | Yes |
 | `Accept` | `application/json` | Recommended |
 
-## Query Parameters
+## Query parameters
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| `page` | integer | No | Page number (default: 1) |
-| `customerEmail` | string | No | Filter by customer email |
-| `customerPhone` | string | No | Filter by customer phone number |
-| `customerCountryCode` | string | No | Filter by customer country code (e.g., `966`) |
+| `page` | integer | No | Page number. Default: `1` |
+| `customerEmail` | string | No | Exact email of the customer |
+| `customerCountryCode` | string | No | Dial code without `+`, such as `966` |
+| `customerPhone` | string | No | Exact phone number without the dial code |
 
-## Example Request
+When you send more than one filter, all must match. There is no status filter. To search by your own user ID, use [Look up subscriptions](./lookup-subscriptions).
+
+## Example request
 
 <CodeGroup>
 ```bash cURL
-curl -X GET "https://merchant-api.rmz.gg/shawarma/subscriptions?customerEmail=ahmed@example.com" \
-  -H "Authorization: Bearer YOUR_API_TOKEN"
+curl -X GET "https://merchant-api.rmz.gg/shawarma/subscriptions?customerEmail=sara%40example.com" \
+  -H "Authorization: Bearer YOUR_API_TOKEN" \
+  -H "Accept: application/json"
 ```
 
 ```javascript JavaScript
-const params = new URLSearchParams({
-  customerEmail: "ahmed@example.com"
-});
-
 const response = await fetch(
-  `https://merchant-api.rmz.gg/shawarma/subscriptions?${params}`,
-  { headers: { "Authorization": "Bearer YOUR_API_TOKEN" } }
+  "https://merchant-api.rmz.gg/shawarma/subscriptions?customerEmail=sara%40example.com",
+  {
+    headers: {
+      Authorization: "Bearer YOUR_API_TOKEN",
+      Accept: "application/json"
+    }
+  }
 );
-const subscriptions = await response.json();
+const result = await response.json();
+
+console.log(response.status, result);
 ```
 
 ```python Python
@@ -59,41 +70,50 @@ import requests
 
 response = requests.get(
     "https://merchant-api.rmz.gg/shawarma/subscriptions",
-    headers={"Authorization": "Bearer YOUR_API_TOKEN"},
-    params={"customerEmail": "ahmed@example.com"}
+    params={"customerEmail": "sara@example.com"},
+    headers={
+        "Authorization": "Bearer YOUR_API_TOKEN",
+        "Accept": "application/json"
+    }
 )
-subscriptions = response.json()
+result = response.json()
+
+print(response.status_code, result)
 ```
 
 ```php PHP
-$params = http_build_query(["customerEmail" => "ahmed@example.com"]);
-$ch = curl_init("https://merchant-api.rmz.gg/shawarma/subscriptions?{$params}");
+<?php
+
+$ch = curl_init("https://merchant-api.rmz.gg/shawarma/subscriptions?customerEmail=sara%40example.com");
 curl_setopt($ch, CURLOPT_HTTPHEADER, [
-    "Authorization: Bearer YOUR_API_TOKEN"
+    "Authorization: Bearer YOUR_API_TOKEN",
+    "Accept: application/json"
 ]);
 curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-$response = json_decode(curl_exec($ch), true);
+$result = json_decode(curl_exec($ch), true);
+$status = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+
+print_r([$status, $result]);
 ```
 </CodeGroup>
 
-## Success Response
+## Success response
 
 ```json
 {
   "message": null,
   "data": {
-    "current_page": 1,
     "data": [
       {
-        "id": 501,
+        "id": 5201,
         "status": "active",
-        "external_customer_id": "usr_abc123",
-        "starts_at": "2026-01-01 00:00:00",
-        "ends_at": "2027-01-01 00:00:00",
-        "start_date": "2026-01-01 00:00:00",
-        "end_date": "2027-01-01 00:00:00",
-        "current_period_start": "2026-04-01 00:00:00",
-        "current_period_end": "2026-05-01 00:00:00",
+        "external_customer_id": "user_1024",
+        "starts_at": "2026-12-30 07:07:58",
+        "ends_at": "2027-01-30 07:07:58",
+        "start_date": "2026-12-30 07:07:58",
+        "end_date": "2027-01-30 07:07:58",
+        "current_period_start": "2026-12-30T04:07:58.000000Z",
+        "current_period_end": "2027-01-30T04:07:58.000000Z",
         "trial_ends_at": null,
         "cancel_at_period_end": false,
         "canceled_at": null,
@@ -101,93 +121,73 @@ $response = json_decode(curl_exec($ch), true);
         "order_id": 78901,
         "auto_renew": true,
         "price": {
-          "amount": 99.00,
-          "formatted": "99.00 ر.س",
+          "amount": "59.00",
+          "formatted": "59.00",
           "currency": "SAR"
         },
         "product": {
-          "id": 102,
-          "name": "Pro Plan",
+          "id": 106804,
+          "name": "Pro plan",
           "slug": "pro-plan",
           "type": "subscription"
         },
         "variant": {
-          "id": 305,
+          "id": 1501,
           "duration": "monthly",
           "duration_text": "شهر",
-          "price": 99.00
+          "price": "59.00"
         },
         "payment_method": {
           "last_four": "4242",
           "scheme": "visa"
         },
-        "metadata": null,
+        "metadata": { "plan": "pro" },
         "features": null,
         "is_active": true,
         "is_expired": false,
-        "days_remaining": 255,
-        "created_at": "2026-01-01T00:00:00.000000Z",
-        "updated_at": "2026-04-01T00:00:00.000000Z"
+        "days_remaining": 30,
+        "created_at": "2026-12-30T04:07:58.000000Z",
+        "updated_at": "2026-12-30T04:07:58.000000Z"
       }
     ],
-    "first_page_url": "https://merchant-api.rmz.gg/shawarma/subscriptions?page=1",
-    "from": 1,
-    "next_page_url": null,
-    "path": "https://merchant-api.rmz.gg/shawarma/subscriptions",
-    "per_page": 15,
-    "prev_page_url": null,
-    "to": 1
+    "links": {
+      "first": "https://merchant-api.rmz.gg/shawarma/subscriptions?page=1",
+      "last": null,
+      "prev": null,
+      "next": null
+    },
+    "meta": {
+      "current_page": 1,
+      "current_page_url": "https://merchant-api.rmz.gg/shawarma/subscriptions?page=1",
+      "from": 1,
+      "path": "https://merchant-api.rmz.gg/shawarma/subscriptions",
+      "per_page": 15,
+      "to": 1
+    }
   },
   "api": "rmz.shawarma",
-  "timestamp": 1699999999
+  "timestamp": 1798603683
 }
 ```
 
-## Duration Values
+## Response fields
 
-The `duration` field on each subscription is an enum representing the billing period of the subscription variant. Valid values:
+The list is in `data.data`. See [Get subscription](./get-subscription#response-fields) for the fields of a subscription.
 
-| Value | Meaning |
-|-------|---------|
-| `monthly` | 1 month |
-| `quarterly` | 3 months |
-| `semiAnnual` | 6 months |
-| `annually` | 1 year |
-| `biennial` | 2 years |
-| `quinquennial` | 5 years |
-| `decennial` | 10 years |
+| Field | Type | Description |
+|-------|------|-------------|
+| `data.links.next` | string/null | URL of the next page, or `null` on the last one |
+| `data.links.prev` | string/null | URL of the previous page |
+| `data.links.last` | null | Always `null`. The endpoint gives no total |
+| `data.meta.current_page` | integer | The current page |
+| `data.meta.per_page` | integer | Always `15` |
+| `data.meta.from`, `data.meta.to` | integer/null | Position of the first and last record on the page |
 
-## Status Values
+## Error responses
 
-The `status` field reflects the current lifecycle state of the subscription. Possible values:
-
-| Value | Meaning |
-|-------|---------|
-| `trialing` | In a trial period; access is granted |
-| `active` | Fully paid and active; access is granted |
-| `past_due` | Renewal payment failed; may still be in grace period |
-| `paused` | Temporarily paused by the merchant or customer |
-| `canceled` | Canceled; may still have access until period end |
-| `expired` | Terminal state; access is no longer granted |
-
-## Filter Examples
-
-### By Customer Phone
-
-```bash
-curl -X GET "https://merchant-api.rmz.gg/shawarma/subscriptions?customerCountryCode=966&customerPhone=501234567" \
-  -H "Authorization: Bearer YOUR_API_TOKEN"
-```
-
-### All Subscriptions (No Filter)
-
-```bash
-curl -X GET "https://merchant-api.rmz.gg/shawarma/subscriptions?page=1" \
-  -H "Authorization: Bearer YOUR_API_TOKEN"
-```
-
-## Error Responses
-
-| Code | Description |
-|------|-------------|
-| `401` | Unauthorized — invalid or missing token |
+| Code | Message | Cause |
+|------|---------|-------|
+| `400` | Your plan does not have the API Feature, please upgrade through https://app.rmz.gg/platform/pricing | The store is not on a plan with API access |
+| `401` | Unauthenticated. | The key is missing, wrong or revoked |
+| `403` | مفتاح الـ API لا يملك صلاحية read لهذا المورد | "The API key does not have the read permission for this resource". `data.required_scope` is `subscriptions:read` |
+| `429` | Too Many Attempts. | You passed a [rate limit](/merchant-api/overview#rate-limits). Wait a minute, then retry |

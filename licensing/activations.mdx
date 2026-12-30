@@ -1,73 +1,69 @@
 ---
 title: "Activations"
-description: "How device activations work, max activation limits, and how to reset activations from the dashboard."
+description: "How devices take a place on a license key, what happens at the limit, and how to free devices."
 ---
 
-The `max_activations` setting on your license product controls how many devices (or IPs) can use a single license key.
+An activation is one device, or one IP address, that uses a key. **Max activations** in the product's license settings decides how many a key can have.
 
-## Activation Limits
+| Max activations | What it means |
+|-----------------|---------------|
+| `1` | One device. A second one is refused. |
+| `3` | Up to three devices. The fourth is refused. |
+| `0` or empty | Unlimited. |
 
-| Setting | Behavior |
-|---------|----------|
-| `1` | One device only. A second device is rejected. |
-| `3` | Up to three devices. The fourth is rejected. |
-| `0` or empty | Unlimited activations. |
+The highest limit you can set is 100.
 
-## Auto-Activation Flow
+<Note>
+  Activations only count when the key is tied to something. With the **No lock** type, nothing is counted and the limit has no effect.
+</Note>
 
-There is no separate "activate" API call. The `/verify` endpoint handles activation automatically:
+## Devices activate on their own
 
-<Steps>
-  <Step title="First verification">
-    A call with `hwid: "machine-A"` activates the device and returns a valid response. Slot 1 is used.
-  </Step>
-  <Step title="Same device again">
-    Another call with `hwid: "machine-A"` returns valid. The device is already activated -- the call is **idempotent** and does not consume an additional slot.
-  </Step>
-  <Step title="New device">
-    A call with `hwid: "machine-B"` activates the second device. Slot 2 is used.
-  </Step>
-  <Step title="Limit reached">
-    If `max_activations` is reached and a new HWID or IP calls verify, the API returns the `ACTIVATION_LIMIT` error (HTTP 429).
-  </Step>
-</Steps>
+There is no activation call. [Verifying a key](/licensing/verification) also activates the device. This is a key with a limit of 3:
 
-## ACTIVATION_LIMIT Error
+| Call | Result | `current` | `remaining` |
+|------|--------|-----------|-------------|
+| `hwid: "machine-A"` | Valid. The device takes a place. | 1 | 2 |
+| `hwid: "machine-A"` again | Valid. It already has a place. | 1 | 2 |
+| `hwid: "machine-B"` | Valid. The device takes a place. | 2 | 1 |
+| `hwid: "machine-C"` | Valid. The device takes the last place. | 3 | 0 |
+| `hwid: "machine-D"` | Refused with `ACTIVATION_LIMIT`. | | |
+| `hwid: "machine-A"` again | Still valid. | 3 | 0 |
 
-When all slots are used, the API responds with:
+## When the limit is reached
+
+A new device gets HTTP 429:
 
 ```json
 {
   "success": false,
   "error": "ACTIVATION_LIMIT",
-  "message": "Activation limit reached"
+  "message": "Maximum activations reached"
 }
 ```
 
-The customer needs to either:
-- Use a device that is already activated
-- Ask the store owner to reset their activations
-- Purchase an additional license
+The customer can use a device that already has a place, buy another key, or ask you to free the devices.
 
-## Resetting Activations
+## Free the devices
 
-Store owners can reset all device activations for a license key from the dashboard:
+Do this when a customer gets a new computer or moves to another server.
 
-1. Go to your store dashboard
-2. Navigate to **Licenses**
-3. Find the license key (use search or filters)
-4. Click the row actions menu
-5. Select **Reset Activations**
+<Steps>
+  <Step title="Open the key">
+    In your dashboard, go to **Licenses** and open the key. You can search by key, customer or order number.
+  </Step>
+  <Step title="Reset it">
+    Select **Reset devices**.
+  </Step>
+</Steps>
 
-This frees all activation slots immediately. The next verification call from any device will re-activate it.
+All places are free right away. The next devices that verify the key take them. The key's status and end date don't change.
 
-<Note>
-  Resetting activations is useful when a customer gets a new computer, reinstalls their OS, or changes their server IP. It does not affect the license validity or expiry date.
-</Note>
+Devices are also freed when a key expires or when you revoke it.
 
-## Activation Data in Responses
+## Counts in the answer
 
-Every successful verification response includes activation counts:
+Every valid answer includes the counts, so you can show them to the customer:
 
 ```json
 {
@@ -81,8 +77,6 @@ Every successful verification response includes activation counts:
 
 | Field | Description |
 |-------|-------------|
-| `current` | Number of devices currently activated |
-| `max` | Maximum allowed (`null` if unlimited) |
-| `remaining` | Slots left (`null` if unlimited) |
-
-Use this data to show your users how many devices they have left, or to warn them when they are approaching the limit.
+| `current` | Devices or IP addresses that use the key now. |
+| `max` | The limit. `0` or `null` means unlimited. |
+| `remaining` | Places left. `null` means unlimited. |

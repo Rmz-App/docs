@@ -15,8 +15,8 @@
 - Use "merchant" or "store owner" not "seller"
 - Use "customer" not "buyer" or "user" when referring to end-users of a store
 - Use "Merchant API" not "Shawarma API" in user-facing docs (Shawarma is the internal codename)
-- Use "digital products" — RMZ does not handle physical goods
-- Product types: `product`, `code`, `service`, `subscription`, `course`
+- Stores sell digital and physical products. Product types: `product`, `physical`, `code`, `service`, `subscription`, `license`, `course`
+- Theme templates are Jinja. Never call them Twig or Liquid
 
 ## Style Preferences
 
@@ -25,9 +25,16 @@
 - Use sentence case for headings
 - Bold for UI elements: Click **Settings**
 - Code formatting for file names, commands, paths, endpoints, and code references
-- All content in English
-- Use Mintlify components: `CodeGroup`, `Note`, `Warning`, `Tip`, `Card`, `CardGroup`, `Snippet`
+- All content in English. The `ar/` folder holds Arabic copies that are not in the menu; keep `ar/merchant-api/subscriptions/` in step with the English pages
+- Use Mintlify components: `CodeGroup`, `Note`, `Warning`, `Tip`, `Card`, `CardGroup`. Reuse a snippet with an import: `import RmzPlusRequired from "/snippets/rmz-plus-required.mdx";`, then `<RmzPlusRequired />`. `<Snippet file>` shows nothing
+- Do not repeat the page title as a `#` heading: Mintlify already shows it
 - Every API endpoint page must include: method badge, auth snippet, headers table, parameters table, CodeGroup examples (cURL, JavaScript, Python, PHP), success response JSON, and error responses table
+
+## Accuracy
+
+- The app's code is the truth. Check every field, limit, permission and error against it before you change a page
+- Run every sample before you publish it, and show the real response with invented names
+- Say so in the page when a feature is in beta or needs a plan
 
 ## Content Boundaries
 

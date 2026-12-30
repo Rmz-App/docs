@@ -1,183 +1,258 @@
 ---
 title: "Authentication"
-description: "How the Storefront SDK authenticates requests using public keys, HMAC-SHA256 signatures, and Bearer tokens."
+description: "Create a storefront key, sign customers in by phone, keep their session, and call the API from your server."
 ---
 
-The SDK uses a layered authentication model. Public endpoints only need a `publicKey`. Authenticated customer endpoints need a Bearer token. Server-side operations use HMAC-SHA256 signatures generated from a `secretKey`.
+A storefront request carries these headers:
 
-## Authentication Layers
+| What | Header | Who sets it |
+|------|--------|-------------|
+| Public key | `X-Public-Key` | The SDK, from `publicKey` |
+| Current time, in seconds | `X-Timestamp` | The SDK. Send it yourself when you call the API with `fetch` |
+| Cart token | `X-Cart-Token` | The SDK, after the first cart call |
+| Customer token | `Authorization: Bearer` | You, with `sdk.setAuthToken()` after sign-in |
 
-### 1. Public Key (client-side)
+Calls from your own server also send the [secret key](#server-code).
 
-Every request includes an `X-Public-Key` header that identifies the store. This is all you need for public endpoints like product listing, store info, and cart management.
+## Create a key
 
-```typescript
-const sdk = createStorefrontSDK({
-  publicKey: 'pk_your_public_key_here',
-  // No secretKey — safe for browser usage
-});
-```
+1. In the dashboard, open **Settings** > **Custom storefront**.
+2. Click **Create key**.
+3. Choose the environment. A **Production** key made in the dashboard lasts a year. A **Development** key lasts 30 days.
+4. Under **Site domains**, add each domain that will use the key.
+5. Choose at least one permission, then click **Create key**.
+6. Copy the secret key. It is shown only once.
 
-Headers sent automatically:
-
-```
-X-Public-Key: pk_your_public_key_here
-X-Timestamp: 1711814400
-X-Signature-Version: v1
-X-Client-Auth: true
-```
-
-### 2. HMAC-SHA256 Signatures (server-side)
-
-When a `secretKey` is provided, the SDK generates an HMAC-SHA256 signature for every request. This is required for server-side operations and the Management API.
-
-```typescript
-const sdk = createStorefrontSDK({
-  publicKey: 'pk_your_public_key_here',
-  secretKey: 'sk_your_secret_key_here', // enables HMAC
-});
-```
-
-The signature is computed over a payload that includes:
-
-```
-{signatureVersion}\n{timestamp}\n{METHOD}\n{path}\n{bodyHash}
-```
-
-Headers sent automatically:
-
-```
-X-Public-Key: pk_your_public_key_here
-X-Timestamp: 1711814400
-X-Signature-Version: v1
-X-Signature: a1b2c3d4e5f6...
-```
-
-<Note>
-The SDK uses constant-time string comparison when verifying signatures to prevent timing attacks. Timestamps are validated within a 5-minute tolerance window to prevent replay attacks.
-</Note>
-
-### 3. Bearer Token (customer authentication)
-
-After a customer logs in via the OTP flow, you receive a Bearer token. Set it on the SDK instance to unlock authenticated endpoints (orders, wishlist, profile, courses):
-
-```typescript
-// After successful OTP verification
-const { token, customer } = await sdk.auth.verifyOTP(otp, sessionToken);
-
-// Set the token for subsequent requests
-sdk.setAuthToken(token);
-
-// Now authenticated endpoints work
-const orders = await sdk.orders.getAll();
-const profile = await sdk.auth.getProfile();
-```
-
-To log out and clear the token:
-
-```typescript
-await sdk.auth.logout();
-sdk.setAuthToken(null);
-```
-
-### 4. Cart Token (guest sessions)
-
-Unauthenticated visitors get a cart token when they first interact with the cart. The SDK manages this automatically — cart tokens are extracted from API responses and included in subsequent requests via the `X-Cart-Token` header.
-
-```typescript
-// Cart token is handled automatically
-const cart = await sdk.cart.addItem(productId, 1);
-// sdk internally stores the cart_token from the response
-
-// You can also manage it manually
-sdk.setCartToken('cart_abc123');
-const currentToken = sdk.getCartToken();
-```
-
-## Security Best Practices
-
-### Separate client and server configs
-
-```typescript
-// Client-side config (browser-safe)
-const clientSDK = createStorefrontSDK({
-  publicKey: process.env.NEXT_PUBLIC_RMZ_PUBLIC_KEY!,
-  apiUrl: 'https://front.rmz.gg/api',
-});
-
-// Server-side config (Node.js only)
-const serverSDK = createStorefrontSDK({
-  publicKey: process.env.RMZ_PUBLIC_KEY!,
-  secretKey: process.env.RMZ_SECRET_KEY!, // NEVER expose in browser
-  apiUrl: 'https://front.rmz.gg/api',
-});
-```
+Renewing a key makes a new pair but doesn't move the end date. Create a new key before the old one ends.
 
 <Warning>
-The SDK warns in the console if it detects a `secretKey` in a browser environment. This is a security risk — secret keys must only exist on the server.
+Write each domain without `https://` or a path, for example `example.com` or `localhost:3000`. A domain saved with `http://` or `https://` never matches, and every request fails with `401 Unauthorized domain`. For a **Development** key the form already holds `http://localhost:3000`: replace it with `localhost:3000`.
 </Warning>
 
-### Environment variables
+How domains match:
 
-<CodeGroup>
+| Allowed domain | Accepts |
+|----------------|---------|
+| `example.com` | `example.com` and `www.example.com`, on any port |
+| `localhost:3000` | `localhost` on port 3000 only |
+| `localhost` | `localhost` on any port |
+| `*.example.com` | `example.com` and all its subdomains |
 
-```bash Next.js
-# .env.local
-NEXT_PUBLIC_RMZ_PUBLIC_KEY=pk_your_public_key
-RMZ_PUBLIC_KEY=pk_your_public_key
-RMZ_SECRET_KEY=sk_your_secret_key
-```
+A key looks like `pk_rmz_production_…` and its secret like `sk_rmz_production_…`. The permissions apply to the [management endpoints](/storefront-sdk/management).
 
-```bash Vite
-# .env
-VITE_RMZ_PUBLIC_KEY=pk_your_public_key
-```
+## Public key
 
-```bash Node.js
-# .env
-RMZ_PUBLIC_KEY=pk_your_public_key
-RMZ_SECRET_KEY=sk_your_secret_key
-```
+```javascript
+import { createStorefrontSDK } from 'rmz-storefront-sdk';
 
-</CodeGroup>
-
-### HTTPS only
-
-Always use HTTPS URLs in production. The SDK does not enforce this, but transmitting keys over HTTP is insecure.
-
-```typescript
-// Correct
 const sdk = createStorefrontSDK({
   apiUrl: 'https://front.rmz.gg/api',
-  publicKey: 'pk_your_key',
+  publicKey: 'YOUR_PUBLIC_KEY',
 });
 ```
 
-## Data Sanitization
+The public key is safe in browser code. It only works from the allowed domains.
 
-The SDK automatically removes sensitive fields from API responses on the client side. Fields like `password`, `secret`, `api_key`, `private_key`, and `webhook_secret` are stripped. Legitimate tokens such as `session_token`, `access_token`, `cart_token`, and `token` are preserved.
+| Status | Message | Cause |
+|--------|---------|-------|
+| 401 | `Invalid public key` | The key is wrong, deleted, inactive or expired |
+| 401 | `Unauthorized domain` | The page's domain isn't in the key's allowed domains |
+| 401 | `Missing Origin header` | The request didn't come from a browser |
+| 401 | `Request timestamp expired` | The clock of the device is wrong |
 
-```typescript
-const profile = await sdk.auth.getProfile();
-// Sensitive server fields are never exposed to the client
+## Sign a customer in
+
+Customers sign in with a code sent to their phone. There are no passwords.
+
+<Warning>
+In version 2.1.2, `startPhoneAuth`, `verifyOTP` and `resendOTP` print the session token, the code and the customer token to the browser console. `enableLogging: false` doesn't stop it. To avoid this, call the [sign-in endpoints](/storefront-api/authentication/otp-flow) with `fetch`, then pass the token to `sdk.setAuthToken()`.
+</Warning>
+
+### 1. Send a code
+
+```javascript
+const { session_token: sessionToken } = await sdk.auth.startPhoneAuth('5XXXXXXXX', '966');
 ```
 
-## Advanced: Direct Security Manager
+| Argument | Type | Description |
+|----------|------|-------------|
+| `phone` | `string` | Digits only, without the country code |
+| `countryCode` | `string` | Dial code without `+`, such as `966` |
 
-For custom integrations, you can use the `SecurityManager` and `UniversalHttpClient` directly:
+### 2. Check the code
 
-```typescript
-import { SecurityManager } from 'rmz-storefront-sdk';
+The code has 4 digits today and is valid for 5 minutes. Let your input accept up to 8, because the length can change. After 3 wrong codes the customer must start again.
 
-const security = new SecurityManager({
-  publicKey: 'pk_your_key',
-  secretKey: 'sk_your_key', // server-side only
-  signatureVersion: 'v1',
-  timestampTolerance: 300
+```javascript
+const code = '1234'; // What the customer typed
+const result = await sdk.auth.verifyOTP(code, sessionToken);
+
+if (result.token) {
+  sdk.setAuthToken(result.token);
+} else {
+  // A new customer: ask for a name and an email, then complete the registration.
+}
+```
+
+Pass the code as a string, so that a zero at the start is kept.
+
+For a known customer:
+
+```json
+{
+  "type": "authenticated",
+  "token": "YOUR_CUSTOMER_TOKEN",
+  "cart_token": "YOUR_CART_TOKEN",
+  "customer": {
+    "id": 30,
+    "first_name": "Sara",
+    "last_name": "Ali",
+    "email": "sara@example.com",
+    "phone": "5XXXXXXXX",
+    "country_code": 966
+  }
+}
+```
+
+`type` is `new_customer` when the customer already has an account in another RMZ store. The token is there too.
+
+For a new customer there is no token yet:
+
+```json
+{
+  "type": "new",
+  "requires_registration": true,
+  "session_token": "YOUR_SESSION_TOKEN"
+}
+```
+
+### 3. Register a new customer
+
+Use the same session token:
+
+```javascript
+const { token } = await sdk.auth.completeRegistration({
+  firstName: 'Sara',
+  lastName: 'Ali',
+  email: 'sara@example.com',
+  sessionToken,
 });
 
-// Generate a signature manually
-const signature = await security.generateSignature(
-  timestamp, 'POST', '/checkout', JSON.stringify(body)
-);
+sdk.setAuthToken(token);
 ```
+
+```json
+{
+  "type": "registered",
+  "token": "YOUR_CUSTOMER_TOKEN",
+  "customer": {
+    "id": 29,
+    "first_name": "Sara",
+    "last_name": "Ali",
+    "email": "sara@example.com",
+    "phone": "5XXXXXXXX",
+    "country_code": "966"
+  }
+}
+```
+
+### Send the code again
+
+Wait at least 30 seconds. A customer can ask for 3 new codes in 10 minutes.
+
+```javascript
+await sdk.auth.resendOTP(sessionToken);
+```
+
+### Sign-in errors
+
+| Status | Message | What to do |
+|--------|---------|------------|
+| 400 | `Invalid verification code` | Let the customer try again after a few seconds |
+| 400 | `Verification code expired. Please restart the process` | Start again |
+| 400 | `Too many failed attempts. Please restart the process` | Start again |
+| 400 | `Please restart the authentication process` | Start again. The session is unknown, or its code wasn't checked yet. |
+| 422 | A validation message | The phone, dial code, name or email isn't valid |
+| 429 | `Please wait 30 seconds before requesting a new code` | Wait, then resend |
+| 429 | `Please wait 5 seconds before trying again` | Wait after a wrong code. The number of seconds changes. |
+| 429 | `Too many verification attempts. Please wait before trying again` | Wait a minute |
+| 429 | `Too many authentication attempts today. Please try again tomorrow` | Daily limit reached |
+
+## Keep the session
+
+The SDK keeps both tokens in memory only. A page reload loses them, so save them yourself:
+
+```javascript
+// When the page loads
+sdk.setAuthToken(localStorage.getItem('rmz_auth_token'));
+sdk.setCartToken(localStorage.getItem('rmz_cart_token'));
+
+// After sign-in, and after each cart change
+function save(name, token) {
+  if (token) localStorage.setItem(name, token);
+  else localStorage.removeItem(name);
+}
+
+save('rmz_auth_token', sdk.getAuthToken());
+save('rmz_cart_token', sdk.getCartToken());
+```
+
+| Method | What it does |
+|--------|--------------|
+| `setAuthToken(token)` | Sets the customer token. Pass `null` to remove it. |
+| `getAuthToken()` | Returns the token, or `undefined` |
+| `setCartToken(token)` | Sets the cart token. Pass `null` to remove it. |
+| `getCartToken()` | Returns the token, or `undefined` |
+
+### What happens to the guest cart
+
+- If the customer has no cart, the guest cart becomes theirs on the next cart call.
+- If the customer already has a cart, that cart is used, even when an earlier purchase left it empty. The guest cart isn't merged into it.
+
+Call `sdk.cart.get()` after sign-in to show the right cart. The [storefront guide](/guides/building-a-custom-storefront#6-sign-the-customer-in) shows how to add the guest items again.
+
+## Sign out
+
+`logout()` ends the session on the server. It doesn't clear the tokens in the SDK, so do that too:
+
+```javascript
+await sdk.auth.logout();
+sdk.setAuthToken(null);
+sdk.setCartToken(null);
+localStorage.removeItem('rmz_auth_token');
+localStorage.removeItem('rmz_cart_token');
+```
+
+After this, calls that need a customer fail with `401 Authentication is required`.
+
+## Server code
+
+The SDK doesn't work on a server. Send the secret key yourself with `fetch`. These requests need no `Origin` header.
+
+```javascript
+export async function storefrontApi(path, options = {}) {
+  const response = await fetch(`https://front.rmz.gg/api${path}`, {
+    ...options,
+    headers: {
+      Accept: 'application/json',
+      'Content-Type': 'application/json',
+      'X-Public-Key': process.env.RMZ_PUBLIC_KEY,
+      'X-Secret-Key': process.env.RMZ_SECRET_KEY,
+      'X-Timestamp': String(Math.floor(Date.now() / 1000)),
+      ...options.headers,
+    },
+  });
+  const body = await response.json();
+  if (!response.ok) throw new Error(body.message ?? `HTTP ${response.status}`);
+  return body.data;
+}
+
+const product = await storefrontApi('/products/wireless-headphones');
+console.log(product.name);
+```
+
+`X-Timestamp` is the current time in seconds. To act for a customer, add their token as `Authorization: Bearer YOUR_CUSTOMER_TOKEN`, and their cart token as `X-Cart-Token`.
+
+<Warning>
+After payment, RMZ sends the customer back to the domain in the `Origin` header of the checkout request. A browser adds it. When you start a checkout from your server, send `Origin: https://your-domain` yourself.
+</Warning>

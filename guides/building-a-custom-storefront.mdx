@@ -1,297 +1,229 @@
 ---
-title: "Building a Custom Storefront"
-description: "End-to-end guide to building a headless storefront using the RMZ Storefront SDK and Next.js."
+title: "Build a custom storefront"
+description: "Go from a storefront key to a paid order on your own website, with the SDK or the Next.js starter."
 ---
 
-Build a fully custom storefront for your RMZ store using the Storefront SDK and Next.js. Your store handles products, payments, orders, and customer management — you control the entire frontend experience.
+A custom storefront is your own website that sells the products of an RMZ store. RMZ keeps the products, carts, customers, payments and orders. You build the pages.
 
-## Prerequisites
+<Note>
+Custom storefronts are in beta. Your store needs a plan that includes API access, and beta access. Contact RMZ support to turn it on.
+</Note>
 
-- An RMZ store with products and at least one payment method configured
-- API keys from **Dashboard > Settings > API Keys** (public key, and secret key for server-side operations)
-- Node.js 18+ installed
-- Your custom domain configured in the store dashboard
+Most stores don't need this. To sell on a website you already have, look at the [Embed API](/embed-api/overview) first.
 
-## Quick Start with the Template
+## 1. Create a key
 
-The fastest way to get started is to clone the official Next.js template:
+1. In the dashboard, open **Settings** > **Custom storefront**.
+2. Click **Create key** and choose **Development** for local work, or **Production** for your live domain.
+3. Under **Site domains**, add your domain without `https://`, such as `localhost` or `example.com`. For a **Development** key, replace the `http://localhost:3000` that is already there with `localhost`.
+4. Choose the permissions, then click **Create key**.
+5. Copy both keys. The secret key is shown only once.
 
-<Steps>
+You use the public key in the browser. The secret key stays on your server. See [Authentication](/storefront-sdk/authentication) for details.
 
-<Step title="Clone the template">
+## 2. Choose a way to build
+
+| Way | Good for |
+|-----|----------|
+| [Next.js starter](#start-from-the-starter) | A full storefront today, that you then change |
+| [Storefront SDK](/storefront-sdk/overview) | Your own design in any framework |
+| [Storefront API](/storefront-api/overview) | Server code in any language, also behind a mobile app |
+
+### Start from the starter
 
 ```bash
-git clone https://github.com/Dokan-E-Commerce/rmz-storefront-nextjs my-storefront
+git clone https://github.com/Dokan-E-Commerce/rmz-storefront-nextjs.git my-storefront
 cd my-storefront
-```
-
-</Step>
-
-<Step title="Install dependencies">
-
-```bash
 npm install
+cp .env.example .env.local
 ```
 
-The template already includes the Storefront SDK as a dependency.
+Set your keys in `.env.local`:
 
-</Step>
-
-<Step title="Configure environment variables">
-
-Create a `.env.local` file in the project root:
-
-```bash
-NEXT_PUBLIC_RMZ_PUBLIC_KEY=pk_your_public_key_here
-RMZ_SECRET_KEY=sk_your_secret_key_here
+```bash .env.local
 NEXT_PUBLIC_API_URL=https://front.rmz.gg/api
+NEXT_PUBLIC_API_BASE_URL=https://front.rmz.gg/api
+NEXT_PUBLIC_STOREFRONT_PUBLIC_KEY=YOUR_PUBLIC_KEY
+STOREFRONT_SECRET_KEY=YOUR_SECRET_KEY
 ```
 
-<Warning>
-  Never expose your `RMZ_SECRET_KEY` in client-side code. It should only be used in server-side API routes and server components.
-</Warning>
-
-</Step>
-
-<Step title="Start the development server">
+Then start it:
 
 ```bash
 npm run dev
 ```
 
-Open `http://localhost:3000` to see your storefront.
+It opens on `http://localhost:3000`. The starter is pinned to Next.js 15.3.4. Update Next.js to a current patch release before you go live.
 
-</Step>
+The rest of this guide builds the same flow with the SDK.
 
-</Steps>
-
-## Starting from Scratch
-
-If you prefer to build from an existing Next.js project:
-
-### 1. Install the SDK
+## 3. Connect
 
 ```bash
-npm install rmz-storefront-sdk
+npm install rmz-storefront-sdk@2.1.2
 ```
 
-### 2. Initialize the SDK
-
-Create a shared SDK instance for your application:
-
-```typescript
-// lib/rmz.ts
+```javascript rmz.js
 import { createStorefrontSDK } from 'rmz-storefront-sdk';
 
-// Client-side SDK (safe for browser)
 export const sdk = createStorefrontSDK({
-  publicKey: process.env.NEXT_PUBLIC_RMZ_PUBLIC_KEY!,
-  environment: 'production'
+  apiUrl: 'https://front.rmz.gg/api',
+  publicKey: 'YOUR_PUBLIC_KEY',
 });
 
-// Server-side SDK (with HMAC authentication)
-export const serverSDK = createStorefrontSDK({
-  publicKey: process.env.NEXT_PUBLIC_RMZ_PUBLIC_KEY!,
-  secretKey: process.env.RMZ_SECRET_KEY!,
-  environment: 'production'
-});
+sdk.setCartToken(localStorage.getItem('rmz_cart_token'));
+sdk.setAuthToken(localStorage.getItem('rmz_auth_token'));
+
+const store = await sdk.store.get();
+console.log(store.name);
+```
+
+If you see your store's name, the key and the domain are right. `401 Unauthorized domain` means that the page's domain isn't in the key.
+
+This file runs in the browser only. With Next.js or Nuxt, see [React and Next.js](/storefront-sdk/frameworks/react) or [Vue and Nuxt](/storefront-sdk/frameworks/vue).
+
+## 4. Show products
+
+```javascript
+const { data: products, pagination } = await sdk.products.getAll({ page: 1, per_page: 12 });
+
+for (const product of products) {
+  console.log(product.name, product.price.formatted, product.price.currency, product.image?.url);
+}
+```
+
+`price` and `image` are objects. Link each product by its `slug`, because the API finds products by slug:
+
+```javascript
+const product = await sdk.products.getBySlug('smart-watch');
+```
+
+If `product.fields` isn't `null`, ask the customer for those answers. A subscription needs a plan from `product.subscription_variants`, and a product with sizes or colors needs a variant from `product.variants.items`.
+
+## 5. Fill the cart
+
+```javascript
+const cart = await sdk.cart.addItem(9, 1);
+localStorage.setItem('rmz_cart_token', cart.cart_token);
+console.log(cart.count, cart.total, cart.currency);
+```
+
+A product with custom fields needs the answers:
+
+```javascript
+await sdk.cart.addItem(10, 1, { fields: { 0: 1, 1: 'Sara' } });
+```
+
+Every cart method returns the new cart. See [Cart](/storefront-sdk/cart) for quantities and coupons.
+
+## 6. Sign the customer in
+
+A guest can fill a cart, but must sign in to pay.
+
+```javascript
+const guest = await sdk.cart.get();
+const { session_token: sessionToken } = await sdk.auth.startPhoneAuth('5XXXXXXXX', '966');
+const code = '1234'; // What the customer typed
+const result = await sdk.auth.verifyOTP(code, sessionToken);
+let token = result.token;
+
+if (!token) {
+  // A new customer: ask for a name and an email.
+  const registered = await sdk.auth.completeRegistration({
+    firstName: 'Sara',
+    lastName: 'Ali',
+    email: 'sara@example.com',
+    sessionToken,
+  });
+  token = registered.token;
+}
+
+sdk.setAuthToken(token);
+localStorage.setItem('rmz_auth_token', token);
+```
+
+The SDK prints the code and the customer token to the browser console. See [how to avoid it](/storefront-sdk/authentication#sign-a-customer-in).
+
+Read the cart again after sign-in. A returning customer gets their own cart back, often an empty one, and the guest items aren't added to it. Add them again:
+
+```javascript
+const mine = await sdk.cart.get();
+
+if (mine.cart_token !== guest.cart_token) {
+  for (const item of guest.items) {
+    await sdk.cart.addItem(item.product_id, item.quantity, {
+      variant_id: item.variant_id ?? undefined,
+      subscription_plan: item.subscription_plan?.id,
+    });
+  }
+}
+
+localStorage.setItem('rmz_cart_token', mine.cart_token);
+```
+
+An item with custom fields also needs its `fields`, so keep the answers that you sent the first time.
+
+## 7. Take the payment
+
+```javascript
+const checkout = await sdk.checkout.create();
+
+if (checkout.type === 'payment_required') {
+  window.location.href = checkout.redirect_url;
+} else {
+  console.log(`Order ${checkout.order_id} is complete`);
+}
+```
+
+The payment page is RMZ's own page. It shows the payment methods that the merchant turned on.
+
+After payment, the customer comes back to `/checkout` on your domain. Make that page, load `rmz.js` in it so that the customer is signed in again, and read the result:
+
+```javascript
+const code = new URLSearchParams(window.location.search).get('checkout');
+const result = await sdk.checkout.getResult(code);
+console.log(`Order ${result.order.id}: ${result.order.status}`);
+```
+
+The result answers `404` until the payment is confirmed. Ask again every few seconds, as on the [Checkout](/storefront-sdk/checkout#the-return-page) page. The return address uses `https` and has no port. In local work, change `https://localhost` in the address bar to `http://localhost:3000` and keep the rest.
+
+Then show the order with its codes:
+
+```javascript
+const order = await sdk.orders.getById(result.order.id);
+console.log(order.items.map((item) => [item.name, item.codes.map((code) => code.code)]));
 ```
 
 <Note>
-  The SDK defaults to `https://front.rmz.gg/api` as the API URL. You only need to set `apiUrl` if you are using a custom domain.
+Physical products can't be bought through a custom storefront when the store has shipping rates or pickup. The checkout answers `422`. The customer buys those on the store's own checkout page.
 </Note>
 
-### 3. Fetch and Display Products
+## 8. Go live
 
-```tsx
-// app/page.tsx
-import { serverSDK } from '@/lib/rmz';
+Before you publish, check that:
 
-export default async function Home() {
-  const { data: products } = await serverSDK.products.getAll({ per_page: 12 });
+- The production key has your live domain, without `https://`.
+- The secret key isn't in browser code, or in a variable that starts with `NEXT_PUBLIC_` or `VITE_`.
+- Your site has a `/checkout` page.
+- The cart and the sign-in survive a page reload.
+- Your page shows the message when an item is out of stock.
+- You know when the key expires. A production key made in the dashboard lasts a year. Renewing a key doesn't extend it, so create a new one in time.
 
-  return (
-    <div className="grid grid-cols-3 gap-6">
-      {products.map((product) => (
-        <div key={product.id} className="border rounded-lg p-4">
-          <img src={product.image} alt={product.name} className="w-full" />
-          <h2 className="text-xl font-bold mt-2">{product.name}</h2>
-          <p className="text-gray-600">{product.actual_price} {product.currency}</p>
-          <a href={`/products/${product.id}`} className="text-blue-600">
-            View Details
-          </a>
-        </div>
-      ))}
-    </div>
-  );
-}
-```
+To act on paid orders in your own systems, use [webhooks](/webhooks/overview).
 
-### 4. Build the Cart
-
-```tsx
-// components/AddToCart.tsx
-'use client';
-
-import { sdk } from '@/lib/rmz';
-import { useState } from 'react';
-
-export function AddToCart({ productId }: { productId: number }) {
-  const [loading, setLoading] = useState(false);
-
-  async function handleAddToCart() {
-    setLoading(true);
-    try {
-      const cart = await sdk.cart.addItem(productId, 1);
-      // Store cart token for subsequent requests
-      localStorage.setItem('cart_token', cart.cart_token);
-      alert('Added to cart!');
-    } catch (error) {
-      console.error('Failed to add to cart:', error);
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  return (
-    <button onClick={handleAddToCart} disabled={loading}>
-      {loading ? 'Adding...' : 'Add to Cart'}
-    </button>
-  );
-}
-```
-
-### 5. Implement Checkout
-
-```tsx
-// app/checkout/page.tsx
-'use client';
-
-import { sdk } from '@/lib/rmz';
-import { useState } from 'react';
-
-export default function Checkout() {
-  const [loading, setLoading] = useState(false);
-
-  async function handleCheckout(paymentMethod: string) {
-    setLoading(true);
-    try {
-      const checkout = await sdk.checkout.create({
-        payment_method: paymentMethod,
-      });
-
-      if (checkout.redirect_url) {
-        window.location.href = checkout.redirect_url;
-      }
-    } catch (error) {
-      console.error('Checkout failed:', error);
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  return (
-    <div>
-      <h1>Checkout</h1>
-      <button onClick={() => handleCheckout('card')}>Pay with Card</button>
-      <button onClick={() => handleCheckout('mada')}>Pay with Mada</button>
-      <button onClick={() => handleCheckout('applepay')}>Apple Pay</button>
-    </div>
-  );
-}
-```
-
-### 6. Customer Authentication
-
-```tsx
-// app/auth/page.tsx
-'use client';
-
-import { sdk } from '@/lib/rmz';
-import { useState } from 'react';
-
-export default function Auth() {
-  const [step, setStep] = useState<'phone' | 'otp' | 'done'>('phone');
-  const [phone, setPhone] = useState('');
-  const [otp, setOtp] = useState('');
-
-  async function startAuth() {
-    await sdk.auth.startOTP({
-      country_code: '966',
-      phone: phone,
-    });
-    setStep('otp');
-  }
-
-  async function verifyOTP() {
-    const result = await sdk.auth.verifyOTP({ code: otp });
-    // Store the Bearer token
-    localStorage.setItem('auth_token', result.token);
-    setStep('done');
-  }
-
-  if (step === 'phone') {
-    return (
-      <div>
-        <input value={phone} onChange={e => setPhone(e.target.value)} placeholder="Phone number" />
-        <button onClick={startAuth}>Send OTP</button>
-      </div>
-    );
-  }
-
-  if (step === 'otp') {
-    return (
-      <div>
-        <input value={otp} onChange={e => setOtp(e.target.value)} placeholder="Enter code" />
-        <button onClick={verifyOTP}>Verify</button>
-      </div>
-    );
-  }
-
-  return <p>Authenticated!</p>;
-}
-```
-
-## Deploying
-
-### Vercel (Recommended)
-
-```bash
-npm install -g vercel
-vercel
-```
-
-Set your environment variables in the Vercel dashboard under **Settings > Environment Variables**.
-
-### Other Platforms
-
-The storefront is a standard Next.js app and can be deployed to any platform that supports Node.js:
-
-- **Netlify**: Add a `netlify.toml` with the Next.js plugin
-- **AWS Amplify**: Connect your Git repository
-- **Docker**: Use the official Next.js Docker example
-- **Self-hosted**: Run `npm run build && npm start`
-
-## Domain Configuration
-
-After deploying, configure your custom domain:
-
-1. Go to **Dashboard > Settings > Domains**
-2. Add your storefront domain (e.g., `store.yourdomain.com`)
-3. Update your DNS records as instructed
-4. The Storefront API will accept requests from this domain automatically
-
-<Tip>
-  For the best SEO and performance, use server-side rendering (SSR) or static site generation (SSG) for product and category pages. Use client-side rendering only for interactive elements like cart and checkout.
-</Tip>
-
-## Next Steps
+## Next steps
 
 <CardGroup cols={2}>
-  <Card title="Storefront SDK Docs" href="/storefront-sdk/overview">
-    Full SDK API reference with all available methods.
+  <Card title="Storefront SDK" href="/storefront-sdk/overview">
+    Every method, and the ones that don't work.
   </Card>
   <Card title="Storefront API" href="/storefront-api/overview">
-    Direct API reference if you prefer raw HTTP requests.
+    The HTTP endpoints behind the SDK.
+  </Card>
+  <Card title="React and Next.js" href="/storefront-sdk/frameworks/react">
+    The same flow as a Next.js app.
+  </Card>
+  <Card title="Webhooks" href="/webhooks/overview">
+    Know about each paid order.
   </Card>
 </CardGroup>

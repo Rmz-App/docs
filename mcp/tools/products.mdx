@@ -1,0 +1,140 @@
+---
+title: "Product tools"
+description: "Tools that create and change products, categories, files, codes, courses and licenses."
+---
+
+Every tool on this page is a write unless its table says read. Writes need the **RMZ+** plan, `store_id` and `idempotency_key`, so the tables leave those two out. "Arguments" lists required arguments first, then the ones that only some cases need.
+
+## Create products
+
+`mcp:products:create`. Add new products to the selected stores.
+
+| Tool | What it does | Arguments |
+|---|---|---|
+| `create_product` | Creates a product, service, code product or course. A published product needs a main image, and a course starts hidden until it has lessons. Code products also need `mcp:digital:write`; courses also need `mcp:courses:write`. | `data.name`, `data.slug`, `data.price`, `data.cost_price`, `data.type` (`product`, `service`, `code`, `course`). Sometimes required: `data.image_id` (to publish it), `data.course.level` (`beginner`, `intermediate`, `advanced`; for a course), `data.course.instructor` (for a course). Optional: `data.description`, `data.marketing_title`, `data.discount_price`, `data.discount_expiry`, `data.stock`, `data.status` (`1`, `2`), `data.categories`, `data.extra_image_ids`, `data.max_purchase_count`, `data.min_qty`, `data.is_noticeable` |
+
+## Edit products
+
+`mcp:products:update`. Edit product details, prices, stock, publishing status and categories.
+
+| Tool | What it does | Arguments |
+|---|---|---|
+| `update_product_seo` | Changes search engine and sharing texts. Live at once. Needs a plan with product SEO. | `product_id`, `revision`. Optional: `seo.meta_title`, `seo.meta_description`, `seo.meta_keywords`, `seo.og_title`, `seo.og_description`, `seo.canonical_url`, `seo.robots` (`index, follow`, `index, nofollow`, `noindex, follow`, `noindex, nofollow`) |
+| `update_product` | Changes details, price, stock, visibility or categories. Live at once: `status` `1` publishes the product and `2` hides it. Send `stock_expected` with `stock`. | `product_id`. Optional: `data.name`, `data.slug`, `data.description`, `data.marketing_title`, `data.price`, `data.cost_price`, `data.discount_price`, `data.discount_expiry`, `data.stock`, `data.stock_expected`, `data.status` (`1`, `2`), `data.categories`, `data.image_id`, `data.extra_image_ids` and 3 more |
+
+## Upload product images
+
+`mcp:media:upload`. Upload main and extra product images in the selected stores.
+
+| Tool | What it does | Arguments |
+|---|---|---|
+| `prepare_product_image_upload` | Returns a 15-minute upload link for a product image. | `filename`, `size_bytes`, `sha256`, `kind` (`main`, `extra`) |
+
+## Edit products in bulk
+
+`mcp:products:bulk`. Preview and apply changes to prices, stock, publishing and categories across several products.
+
+| Tool | What it does | Arguments |
+|---|---|---|
+| `preview_bulk_product_updates` | Checks changes to 1 to 20 products and returns before and after values. Changes nothing. | `items[]` (`product_id`, `data`) |
+| `apply_bulk_product_updates` | Applies a preview as one step: all products change, or none. | `preview_id` |
+
+## Manage product options
+
+`mcp:products:variants`. Manage and delete options, values and variants, with their prices and stock.
+
+| Tool | What it does | Arguments |
+|---|---|---|
+| `create_product_option` | Adds an option such as size, with its values, to a physical product. Three options at most. | `record_id`, `data.name`, `data.values`. Optional: `data.position` |
+| `update_product_option` | Renames or reorders an option. | `record_id`, `data.product_id`. Optional: `data.name`, `data.position` |
+| `delete_product_option` | Deletes an unused option. | `record_id`, `data.product_id`, `data.confirm_delete` |
+| `create_product_option_value` | Adds a value to an option. | `record_id`, `data.product_id`, `data.value`. Optional: `data.position` |
+| `update_product_option_value` | Renames or reorders a value. | `record_id`, `data.product_id`, `data.value`. Optional: `data.position` |
+| `delete_product_option_value` | Deletes an unused value. | `record_id`, `data.product_id`, `data.confirm_delete` |
+| `create_product_variant` | Creates a variant from one value per option. The first active variant takes over the product's own stock. | `record_id`, `data.option_value_ids`. Sometimes required: `data.stock` (for the first active variant of a product with limited stock), `data.product_stock_expected` (with `data.stock`: the product stock you read). Optional: `data.sku`, `data.price`, `data.is_active` |
+| `update_product_variant` | Changes price, stock, SKU or state of a variant. | `record_id`, `data.product_id`. Sometimes required: `data.product_stock` (to turn off the last active variant), `data.stock_expected` (with `data.product_stock`: the variant stock you read), `data.product_stock_expected` (to turn on the first variant of a product with limited stock, with `data.stock`). Optional: `data.sku`, `data.price`, `data.stock`, `data.is_active` |
+| `delete_product_variant` | Deletes a variant. Past orders keep it. | `record_id`, `data.product_id`, `data.confirm_delete`. Sometimes required: `data.product_stock` (for the last active variant), `data.stock_expected` (with `data.product_stock`: the variant stock you read) |
+
+## Duplicate products
+
+`mcp:products:duplicate`. Copy products to new drafts, one by one or in bulk.
+
+| Tool | What it does | Arguments |
+|---|---|---|
+| `duplicate_product` | Copies a product to an unpublished draft. Codes and course content are not copied. | `record_id`, `data.confirm_duplicate` |
+| `bulk_duplicate_products` | Copies up to 20 products to unpublished drafts in one step. | `data.product_ids`, `data.confirm` |
+
+## Manage categories
+
+`mcp:categories:write`. Create and edit product categories.
+
+| Tool | What it does | Arguments |
+|---|---|---|
+| `create_category` | Creates a category. | `data.title`, `data.slug`. Optional: `data.description`, `data.is_active`, `data.parent_id` |
+| `update_category` | Changes a category. | `category_id`. Optional: `data.title`, `data.slug`, `data.description`, `data.is_active`, `data.parent_id` |
+
+## Delete products
+
+`mcp:products:delete` · sensitive. Delete products one by one or in bulk. Past orders are kept.
+
+| Tool | What it does | Arguments |
+|---|---|---|
+| `delete_product` | Deletes a product. Past orders are kept. | `record_id`, `data.confirm_delete` |
+| `bulk_delete_products` | Deletes up to 20 products in one step. | `data.product_ids`, `data.confirm` |
+
+## Delete and reorder categories
+
+`mcp:categories:delete` · sensitive. Delete store categories and change their order.
+
+| Tool | What it does | Arguments |
+|---|---|---|
+| `delete_category` | Deletes a category. | `record_id`, `data.confirm_delete` |
+| `reorder_categories` | Sets the order of the store's categories. Send the ID of every category, also the hidden ones, 100 at most. | `data.category_ids` |
+
+## Manage digital content
+
+`mcp:digital:write` · sensitive. Upload and attach delivery files, add codes and delete unused ones. Removing files affects the access of past customers.
+
+| Tool | What it does | Arguments |
+|---|---|---|
+| `attach_product_file` | Attaches an uploaded file to a product. Five files at most. | `record_id`, `data.media_id` |
+| `detach_product_file` | Removes a delivery file from a product. Past customers lose access to it. | `record_id`, `data.media_id`, `data.confirm` |
+| `add_product_codes` | Adds up to 50 codes to a code product. Never replaces existing codes. | `record_id`, `data.codes` |
+| `delete_unused_product_codes` | Deletes chosen codes that were not sold. | `record_id`, `data.code_ids`, `data.confirm` |
+| `prepare_product_file_upload` | Returns a 15-minute upload link for a delivery file. | `filename`, `size_bytes`, `sha256`, `kind` (`product_file`) |
+
+## Manage course access
+
+`mcp:courses:enrollments` · sensitive. Give free access to courses, or turn customer enrollments on and off, without changing payments.
+
+| Tool | What it does | Arguments |
+|---|---|---|
+| `grant_course_enrollment` | Gives a customer free access to a course. | `data.course_id`, `data.customer_id`, `data.confirm` |
+| `update_course_enrollment` | Turns a customer's course access on or off. No refund or charge. | `record_id`, `data.is_active`, `data.expected_is_active`, `data.confirm` |
+
+## Manage course content
+
+`mcp:courses:write` · sensitive. Create courses and manage their sections and lessons. Deleting content affects current students.
+
+| Tool | What it does | Type | Arguments |
+|---|---|---|---|
+| `update_course` | Changes the instructor and level of a course. | Write | `record_id`. Optional: `data.level` (`beginner`, `intermediate`, `advanced`), `data.instructor` |
+| `create_course_section` | Adds a section to a course. | Write | `data.title`, `data.course_id`. Optional: `data.description`, `data.sort_index` |
+| `update_course_section` | Changes a section's title, description or position. | Write | `record_id`. Optional: `data.title`, `data.description`, `data.sort_index` |
+| `delete_course_section` | Deletes a section and its lessons. | Write | `record_id`, `data.confirm` |
+| `create_course_module` | Adds a text or video lesson. | Write | `data.title`, `data.type` (`text`, `media`), `data.section_id`. Sometimes required: `data.content` (for a text lesson), `data.video_uri` (for a video lesson: a direct public HTTPS link). Optional: `data.description`, `data.sort_index` |
+| `update_course_module` | Changes a lesson. | Write | `record_id`. Optional: `data.title`, `data.description`, `data.sort_index`, `data.type` (`text`, `media`), `data.content`, `data.video_uri` |
+| `delete_course_module` | Deletes a lesson. | Write | `record_id`, `data.confirm` |
+| `get_course_content` | Reads one lesson with its private text or video link, so it can be edited. | Read | `module_id` |
+
+## Manage licenses
+
+`mcp:licenses:write` · sensitive. Create, suspend, revoke and reactivate licenses and reset their activations.
+
+| Tool | What it does | Arguments |
+|---|---|---|
+| `create_license` | Creates a license for a product and a customer. The key is not returned. | `data.product_id`. Optional: `data.customer_id`, `data.expires_at`, `data.max_activations`, `data.notes` |
+| `suspend_license` | Suspends an active license. | `record_id`, `data.expected_status` (`active`, `suspended`, `revoked`, `expired`), `data.reason` |
+| `revoke_license` | Revokes a license and its activations. | `record_id`, `data.expected_status` (`active`, `suspended`, `revoked`, `expired`), `data.reason` |
+| `reactivate_license` | Reactivates a suspended license. Its end date does not change. | `record_id`, `data.expected_status` (`active`, `suspended`, `revoked`, `expired`), `data.reason` |
+| `reset_license_activations` | Clears activations so the customer can activate again. | `record_id`, `data.expected_status` (`active`, `suspended`, `revoked`, `expired`), `data.reason` |

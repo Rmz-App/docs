@@ -1,181 +1,86 @@
 ---
 title: Authentication
-description: Understand how authentication works across all RMZ APIs.
+description: Which key each RMZ API needs, where to get it, and where to keep it.
 ---
 
-# Authentication
+Each API has its own way to sign in. Use this page to find yours.
 
-RMZ uses different authentication methods depending on the API you are calling. This page covers all patterns.
+| API | What you send | Where you get it |
+|-----|---------------|------------------|
+| [Merchant API](#merchant-api) | `Authorization: Bearer` with an API key | Dashboard |
+| [MCP](#mcp) | An OAuth access token | The store owner approves the app |
+| [Storefront API](#storefront-api) | A storefront key pair, and a customer token after sign-in | Dashboard, then the sign-in flow |
+| [License API](#license-api) | The product ID and the license key | Your customer |
+| [FiveM API](#fivem-api) | `X-Fivem-Secret` with the server's key | Dashboard |
 
-## Merchant API — Bearer Token
-
-The Merchant API uses **Laravel Sanctum** tokens. You generate a token from your dashboard and include it in every request.
-
-```
-Authorization: Bearer YOUR_API_TOKEN
-```
-
-### Getting a Token
-
-1. Go to [Settings > API Keys](https://app.rmz.gg/settings/api) in your dashboard
-2. Click **Generate Token**
-3. Copy and store the token securely
-
-<Warning>
-  Tokens have full read/write access to your store. Never expose them in client-side code, public repositories, or logs.
-</Warning>
-
-### Example Request
+## Merchant API
 
 ```bash
-curl -X GET "https://merchant-api.rmz.gg/shawarma/store" \
-  -H "Authorization: Bearer 1|AbCdEfGhIjKlMnOpQrStUvWxYz" \
+curl "https://merchant-api.rmz.gg/shawarma/store" \
+  -H "Authorization: Bearer YOUR_API_TOKEN" \
   -H "Accept: application/json"
 ```
 
-### Invalid Token Response
+Create the key in [**Settings > API & webhooks**](https://app.rmz.gg/settings?section=webhooks). You choose what each key may do. See [API key permissions](/merchant-api/overview#api-key-permissions).
+
+A wrong or deleted key gets `401`:
 
 ```json
 {
-  "message": "Unauthenticated."
+  "message": "Unauthenticated.",
+  "data": null,
+  "api": "rmz.shawarma",
+  "timestamp": 1798602848,
+  "error": true
 }
 ```
 
----
+## MCP
 
-## Storefront API — OTP Authentication
+AI apps connect to `https://mcp.rmz.gg/mcp` with OAuth. The store owner signs in, picks the stores and approves the permissions. There is no API key to copy.
 
-The Storefront API authenticates **customers** (not merchants) using a phone/email OTP flow. This is a three-step process.
+- To connect an app, see [Connect](/mcp/connect).
+- To build an app, see [OAuth](/mcp/oauth).
 
-### Step 1: Start Authentication
+## Storefront API
 
-Send the customer's phone number to begin the OTP flow:
-
-```bash
-curl -X POST "https://front.rmz.gg/api/auth/start" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "country_code": "966",
-    "phone": "501234567"
-  }'
-```
-
-Response:
-```json
-{
-  "success": true,
-  "message": "Verification code sent successfully",
-  "data": {
-    "session_token": "auth_abc123xyz"
-  }
-}
-```
-
-### Step 2: Verify OTP
-
-Submit the OTP code the customer received:
+Every call carries your store's public key and the current time. Calls from your server also carry the secret key or a signature.
 
 ```bash
-curl -X POST "https://front.rmz.gg/api/auth/verify" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "session_token": "auth_abc123xyz",
-    "code": "1234"
-  }'
+curl "https://front.rmz.gg/api/store/settings" \
+  -H "Accept: application/json" \
+  -H "X-Public-Key: YOUR_PUBLIC_KEY" \
+  -H "X-Secret-Key: YOUR_SECRET_KEY" \
+  -H "X-Timestamp: $(date +%s)"
 ```
 
-For **existing customers**, you receive a Bearer token immediately:
-```json
-{
-  "success": true,
-  "data": {
-    "type": "authenticated",
-    "token": "1|abc123xyz...",
-    "cart_token": "cart_xyz789",
-    "customer": {
-      "id": 123,
-      "first_name": "Ahmed",
-      "last_name": "Ali"
-    }
-  }
-}
-```
+See [Keys and signatures](/storefront-api/authentication/request-signing). Two more headers identify the shopper:
 
-For **new customers**, registration is required:
-```json
-{
-  "success": true,
-  "data": {
-    "type": "new",
-    "requires_registration": true,
-    "session_token": "auth_abc123xyz"
-  }
-}
-```
+| Header | Who |
+|--------|-----|
+| `Authorization: Bearer CUSTOMER_TOKEN` | A signed-in customer. See the [sign-in flow](/storefront-api/authentication/otp-flow) |
+| `X-Cart-Token` | A guest with a cart. See [Guest cart](/storefront-api/authentication/guest-cart) |
 
-### Step 3: Complete Registration (New Customers)
+## License API
 
-```bash
-curl -X POST "https://front.rmz.gg/api/auth/complete" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "session_token": "auth_abc123xyz",
-    "email": "ahmed@example.com",
-    "firstName": "Ahmed",
-    "lastName": "Ali"
-  }'
-```
-
-### Using the Token
-
-Once authenticated, include the token in subsequent requests:
-
-```bash
-curl -H "Authorization: Bearer 1|abc123xyz..." \
-  https://front.rmz.gg/api/customer/profile
-```
-
-### Guest Cart
-
-Unauthenticated users can still manage a cart using the `X-Cart-Token` header. See [Guest Cart](/storefront-api/authentication/guest-cart) for details.
-
----
-
-## Embed API — Embed Key
-
-The Embed API uses an `X-Embed-Key` header for authentication. The embed key is tied to a specific product and store.
-
-```
-X-Embed-Key: YOUR_EMBED_KEY
-```
-
----
-
-## License API — No Auth Header
-
-The License Verification API does not use authentication headers. Instead, the `product_id` in the request body identifies the product, and the `license_key` is the credential being verified.
+There is no key in the headers. The request names the product and the license key to check. See [Verification endpoint](/licensing/verification).
 
 ```bash
 curl -X POST "https://license.rmz.gg/verify" \
   -H "Content-Type: application/json" \
-  -d '{
-    "product_id": 123,
-    "license_key": "MYAPP-XXXX-XXXX-XXXX-XXXX",
-    "hwid": "machine-hardware-id"
-  }'
+  -H "Accept: application/json" \
+  -d '{"product_id": 123, "license_key": "YOUR_LICENSE_KEY"}'
 ```
 
----
+A license that is locked to a device also needs `hwid`, the ID of the device.
 
-## Supported Country Codes
+## FiveM API
 
-OTP authentication in the Storefront API supports these country codes:
+The ready-made resource signs in for you with the key in your server's settings. See [Installation](/fivem/installation).
 
-| Code | Country |
-|------|---------|
-| 966 | Saudi Arabia |
-| 973 | Bahrain |
-| 971 | UAE |
-| 974 | Qatar |
-| 968 | Oman |
-| 965 | Kuwait |
+## Keep keys safe
+
+- Keep secret keys on your server, in its environment settings.
+- Only a storefront **public key** and an embed key may appear in a web page.
+- Give each system its own key, with only the permissions it needs.
+- If a key leaks, delete or regenerate it in the dashboard. The old one stops working at once.

@@ -1,186 +1,207 @@
 ---
-title: "Embed API Overview"
-description: "Embed a checkout widget for any RMZ product on external websites using the Embed API."
+title: "Embed overview"
+description: "Sell your RMZ products on any website with one script tag and one HTML element."
 ---
 
-RMZ provides two ways to embed checkout on external websites:
-
-1. **Widget script** (recommended) — a single script tag + button with data attributes. The widget handles the entire UI and purchase flow automatically.
-2. **Direct API** — HTTP endpoints for building a fully custom checkout experience.
-
-<Tip>
-  Most integrations should use the **widget script**. See the [Embedding Checkout guide](/guides/embedding-checkout) for a complete walkthrough.
-</Tip>
-
-## Widget Script (Recommended)
-
-Add the script and a button to any HTML page:
-
-```html
-<!-- RMZ Embed Code -->
-<script src="https://embed-js.rmz.gg/rmz-embed.js"></script>
-<button data-rmz-product="61200"
-    data-rmz-key="rmz_pk_1_DIO7CqCNSyYtZSTVqqjU9VkT"
-    data-rmz-theme="auto">Buy Product</button>
-```
-
-| Attribute | Required | Description |
-|-----------|----------|-------------|
-| `data-rmz-product` | Yes | Product ID from your dashboard |
-| `data-rmz-key` | Yes | Embed public key (starts with `rmz_pk_`) |
-| `data-rmz-theme` | No | `auto`, `light`, or `dark` (default: `auto`) |
-
-Configure your embed key and allowed domains in **Dashboard > Settings > Embed**.
-
----
-
-## Direct API
-
-If you need full control over the UI, use the API endpoints below.
-
-### Base URL
-
-```
-https://embed.rmz.gg/api/embed
-```
-
-### Use Cases
-
-- Build a fully custom checkout UI
-- Integrate embed purchasing into a native mobile app
-- Create a headless embed flow with your own design
-
-## Authentication
-
-The Embed API uses two authentication mechanisms depending on the endpoint:
-
-### 1. Embed Key (Public Endpoints)
-
-All requests must include your store's embed public key. Pass it as a header or query parameter:
-
-```
-X-Embed-Key: your_embed_public_key
-```
-
-You can find your embed key in **Dashboard > Settings > Embed**.
-
-<Warning>
-  The embed key is public and safe to expose in client-side code. It only grants access to embed-scoped endpoints and is validated against your store's allowed origins.
-</Warning>
-
-### 2. Sanctum Token (Authenticated Endpoints)
-
-After a customer completes the OTP authentication flow, they receive a Sanctum Bearer token with limited abilities (`embed:checkout`, `embed:validate`). This token is used for authenticated checkout and token validation endpoints.
-
-```
-Authorization: Bearer 1|abc123xyz...
-X-Embed-Key: your_embed_public_key
-```
+Embed puts your RMZ products on a website you own: a blog, a landing page, a site builder or an app. You paste a short code. RMZ shows the live price and stock, signs the customer in by phone, takes the payment and delivers the order.
 
 <Note>
-  Embed tokens are scoped to embed-only abilities. They cannot be used to access Storefront API or other platform endpoints.
+  Embed is part of the paid RMZ plans. Turn it on from the **Embed** page in your [dashboard](https://app.rmz.gg).
 </Note>
 
-## Origin Validation
+## Quick start
 
-When you configure allowed origins in your embed settings, the API validates the `Origin` or `Referer` header of every request against that list. Requests from unauthorized domains are rejected with a `403` status.
+<Steps>
 
-If no allowed origins are configured, requests from any origin are accepted.
+<Step title="Copy your code">
+  Open the **Embed** page in your dashboard. Choose a type, pick the product, set the look, then copy the code. Your public key is already in it.
+</Step>
 
-## Rate Limits
+<Step title="Paste it in your page">
+  Load the script once, and put the element where the product should appear.
 
-The Embed API enforces multi-layer rate limiting to prevent abuse:
+  ```html
+  <script src="https://embed-js.rmz.gg/rmz-embed.js" async></script>
 
-| Scope | Limit | Window |
-|-------|-------|--------|
-| Per IP | 30 requests | 1 minute |
-| Per IP | 200 requests | 1 hour |
-| Per IP | 500 requests | 1 day |
-| Global | 5,000 requests | 1 minute |
+  <div data-rmz-type="card" data-rmz-product="123" data-rmz-key="rmz_pk_YOUR_KEY"></div>
+  ```
+</Step>
 
-Rate limit information is included in response headers:
+<Step title="Open the page">
+  You see the product with its live price. Press the button: the purchase window opens.
+</Step>
 
-```
-X-RateLimit-Limit: 30
-X-RateLimit-Remaining: 27
-Retry-After: 60
-```
+</Steps>
 
-When a rate limit is exceeded, the API returns `429 Too Many Requests`:
+<Tip>
+  Your page must be UTF-8, or Arabic button text shows as broken characters. Add `<meta charset="utf-8">` inside `<head>` if it is missing.
+</Tip>
 
-```json
-{
-  "success": false,
-  "message": "Too many requests. Please try again later.",
-  "error_code": "RATE_LIMIT_EXCEEDED",
-  "retry_after": 60
-}
-```
+## Choose a type
 
-### Additional Auth Rate Limits
+| `data-rmz-type` | What the visitor sees |
+|-----------------|-----------------------|
+| `button` | A buy button. It opens the purchase window. |
+| `card` | The product's image, name, price and a buy button. |
+| `grid` | Several products, or a whole category. Each one has its own button. |
+| `checkout` | The full checkout inside the page, without a window. |
 
-The OTP authentication endpoints have separate, stricter rate limits:
+### Button
 
-| Scope | Limit | Window |
-|-------|-------|--------|
-| OTP start per IP | 50 requests | 1 day |
-| OTP start per phone | 10 requests | 1 day |
-| OTP resend per IP | 20 requests | 1 day |
-| OTP resend per phone | 3 requests | 10 minutes |
-
-## CORS
-
-Embed endpoints return permissive CORS headers since they are designed to be called from external websites via iframes or JavaScript:
-
-```
-Access-Control-Allow-Origin: <requesting origin>
-Access-Control-Allow-Methods: GET, POST, PUT, DELETE, OPTIONS
-Access-Control-Allow-Headers: Content-Type, Authorization, X-Embed-Key, X-Requested-With, Accept, Origin
-Access-Control-Allow-Credentials: false
-Access-Control-Max-Age: 86400
-Access-Control-Expose-Headers: X-RateLimit-Limit, X-RateLimit-Remaining, Retry-After
-Vary: Origin
+```html
+<div data-rmz-type="button" data-rmz-product="123" data-rmz-key="rmz_pk_YOUR_KEY"></div>
 ```
 
-Preflight `OPTIONS` requests return `204 No Content` with the appropriate headers.
+### Card
 
-## Response Format
-
-All Embed API endpoints return JSON with a consistent structure:
-
-```json
-{
-  "success": true,
-  "data": { ... }
-}
+```html
+<div data-rmz-type="card" data-rmz-product="123" data-rmz-key="rmz_pk_YOUR_KEY"></div>
 ```
 
-Error responses include an error code and message:
+### Grid
 
-```json
-{
-  "success": false,
-  "message": "Human-readable error message",
-  "error_code": "MACHINE_READABLE_CODE"
-}
+Name up to 24 products, or follow a category. A category grid shows its newest 24 products and updates by itself.
+
+```html
+<div data-rmz-type="grid" data-rmz-products="123,124,125" data-rmz-columns="3" data-rmz-key="rmz_pk_YOUR_KEY"></div>
+
+<div data-rmz-type="grid" data-rmz-category="45" data-rmz-key="rmz_pk_YOUR_KEY"></div>
 ```
 
-## Endpoints at a Glance
+A customer buys one product at a time. There is no shared cart between products.
+
+### Checkout inside the page
+
+```html
+<div data-rmz-type="checkout" data-rmz-product="123" data-rmz-key="rmz_pk_YOUR_KEY"></div>
+```
+
+### Your own button
+
+Leave out `data-rmz-type` and any element with `data-rmz-product` opens the purchase window when it is pressed. It keeps your design.
+
+```html
+<button data-rmz-product="123" data-rmz-key="rmz_pk_YOUR_KEY">Buy now</button>
+```
+
+Buttons pasted before the four types existed work this way, and keep working.
+
+See [Attributes](/embed-api/attributes) for every option.
+
+## Plain link
+
+Some places remove scripts: a bio, a chat, an email or a closed site builder. Use the product's own checkout page instead.
+
+```text
+https://embed.rmz.gg/buy/123
+```
+
+| Parameter | Values | Default |
+|-----------|--------|---------|
+| `lang` | `ar`, `en` | The store's language |
+| `theme` | `light`, `dark` | `light` |
+| `config` | The same JSON as [`data-rmz-config`](/embed-api/attributes#more-options-with-data-rmz-config), URL-encoded | None |
+
+The link needs no key and is not limited to your allowed domains. It works only while Embed is on, and it can't be placed inside an iframe.
+
+## What you can sell
+
+Every published product type works.
+
+| Type | What happens in the checkout |
+|------|------------------------------|
+| Digital file (`product`) | The customer picks a quantity, if you allow it. |
+| Codes (`code`) | The quantity is limited to the codes you have left. |
+| Service (`service`) | The customer answers your product's questions. |
+| Subscription (`subscription`) | The customer picks a plan, and can choose automatic renewal when it is available. |
+| Course (`course`) | One per order. |
+| License (`license`) | The customer picks a plan. One per order. |
+| Physical (`physical`) | The customer enters an address and picks a delivery option, or picks the order up if you offer it. |
+
+Subscriptions, courses and licenses are sold one at a time. Product options, custom fields, coupons and customer balance work as they do in your store.
+
+## Payment methods
+
+The checkout offers the methods that are on in your store and allowed by your plan. You don't choose them in the code.
+
+| Method | Where the customer pays |
+|--------|-------------------------|
+| Mada, Visa, Mastercard | Inside the checkout |
+| STC Pay | Inside the checkout |
+| Bank transfer | Inside the checkout: the customer uploads the receipt and the order waits for your review |
+| Apple Pay | RMZ's payment page, in a new window |
+| PayPal | RMZ's payment page, in a new window |
+| Tabby, Tamara | The provider's page |
+| Crypto | The provider's page |
+
+**None of them needs you to register or verify your website's domain.** Apple Pay normally does, so it opens on RMZ's own page.
+
+## Key and allowed domains
+
+Your key starts with `rmz_pk_`. It is public: it only lets a page show your products and open a checkout. You can leave it in your HTML.
+
+By default your code works on any website. To limit it, add domains on the **Embed** page of your dashboard. See [Keys, domains and security](/embed-api/security).
+
+## Next steps
 
 <CardGroup cols={2}>
-  <Card title="Product Info" href="/embed-api/product-info">
-    Fetch product details for the embed widget.
+  <Card title="Attributes" href="/embed-api/attributes">
+    Every data attribute, its values and its default.
   </Card>
-  <Card title="Coupons" href="/embed-api/coupons">
-    Apply coupon codes and calculate discounts.
+  <Card title="JavaScript" href="/embed-api/javascript">
+    Open the checkout from code, listen to events, and use it in single-page apps.
   </Card>
-  <Card title="Authentication" href="/embed-api/authentication">
-    OTP-based customer authentication flow.
+  <Card title="Keys, domains and security" href="/embed-api/security">
+    Allowed domains, a new key, content security policy and console messages.
   </Card>
-  <Card title="Checkout" href="/embed-api/checkout">
-    Create checkout sessions and initiate payments.
-  </Card>
-  <Card title="Payment Status" href="/embed-api/payment-status">
-    Check whether a payment has completed.
+  <Card title="Guide" href="/guides/embedding-checkout">
+    Build a full page, then deliver from your own server.
   </Card>
 </CardGroup>
+
+## HTTP API
+
+The script talks to an HTTP API at `https://embed.rmz.gg/api/embed`. A part of it is documented for custom integrations that already use it:
+
+- [Products](/embed-api/product-info)
+- [Coupons](/embed-api/coupons)
+- [Authentication](/embed-api/authentication)
+- [Checkout](/embed-api/checkout)
+- [Payment status](/embed-api/payment-status)
+
+<Warning>
+  The HTTP API does not return a product's options, plans or custom fields. You can't sell a product with a choice field through it. Use the script for new work, or the [Storefront API](/storefront-api/overview) to build a full store of your own.
+</Warning>
+
+### Rate limits
+
+| Limit | Value |
+|-------|-------|
+| One IP address, per store | 60 per minute, 1,000 per hour, 10,000 per day |
+| One store, all visitors | 1,000 per minute |
+
+Responses carry `X-RateLimit-Limit` and `X-RateLimit-Remaining`. Over the limit you get `429` with a `Retry-After` header. Product lists and payment status are counted apart, so page views never use up the limit for buying.
+
+### Errors on every endpoint
+
+Payment status is the exception: it needs no key, so it returns none of the `403` errors below.
+
+| Status | `error_code` | Meaning |
+|--------|--------------|---------|
+| `403` | `MISSING_EMBED_KEY` | The key was not sent |
+| `403` | `INVALID_EMBED_KEY` | The key is wrong, or a new one replaced it |
+| `403` | `EMBED_DISABLED` | Embed is off for the store |
+| `403` | `MISSING_ORIGIN` | The store limits domains and the request has no `Origin` |
+| `403` | `UNAUTHORIZED_ORIGIN` | The website is not on the allowed list |
+| `429` | `RATE_LIMIT_EXCEEDED` | Too many requests. Wait for `Retry-After` seconds. |
+| `429` | `IP_TEMPORARILY_BLOCKED` | Too many failed attempts from this address. Try later. |
+
+```json
+{
+  "success": false,
+  "message": "مفتاح التضمين مطلوب",
+  "error_code": "MISSING_EMBED_KEY"
+}
+```
+
+The message means "The embed key is required". Messages are Arabic unless you send `Accept-Language: en`. Check `error_code`, not the message.

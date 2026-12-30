@@ -1,293 +1,455 @@
 ---
-title: "Homepage Components"
-description: "Retrieve configurable homepage components including banners, product lists, features, and reviews."
+title: "Components"
+description: "Read the home page sections the merchant set up: banners, product lists, features and reviews."
 ---
 
-Components are the building blocks of a store's homepage. Store owners configure them in the dashboard. Component types include banners, product lists, features, reviews, and custom content.
+The merchant builds the store's home page from sections in the dashboard. This endpoint returns those sections in order, with their content, so your storefront can show the same home page.
+
+## Authentication
+
+Send your storefront key headers. A customer token isn't needed. See [authentication](/storefront-api/authentication/request-signing).
+
+| Header | Value | Required |
+|---|---|---|
+| `X-Public-Key` | `YOUR_PUBLIC_KEY` | Yes |
+| `X-Secret-Key` | `YOUR_SECRET_KEY` | On your server only. Never in a browser |
+| `X-Timestamp` | Current Unix time in seconds | Yes |
+| `Accept` | `application/json` | Yes |
+
+The JavaScript samples run in the browser with the public key only. The cURL, Python and PHP samples run on your server with the secret key. Never put the secret key in a browser.
 
 ---
 
-## GET /components
+## List components
 
-Get all homepage components for the store, sorted by display order.
+<div className="flex items-center gap-2 mb-4">
+  <span className="px-2 py-1 bg-green-100 text-green-800 rounded text-sm font-mono font-bold">GET</span>
+  <code>/components</code>
+</div>
 
-### Authentication
+Returns the visible sections, in the order the merchant set. Hidden sections are left out. There are no parameters. The answer is kept for up to an hour, and is refreshed when the merchant publishes a change.
 
-None required.
-
-### Example Request
+### Example request
 
 <CodeGroup>
 ```bash cURL
-curl "https://front.rmz.gg/api/components"
+curl "https://front.rmz.gg/api/components" \
+  -H "X-Public-Key: YOUR_PUBLIC_KEY" \
+  -H "X-Secret-Key: YOUR_SECRET_KEY" \
+  -H "X-Timestamp: $(date +%s)" \
+  -H "Accept: application/json"
 ```
 
 ```javascript JavaScript
-const response = await fetch("https://front.rmz.gg/api/components");
-const data = await response.json();
+const response = await fetch("https://front.rmz.gg/api/components", {
+  headers: {
+    "X-Public-Key": "YOUR_PUBLIC_KEY",
+    "X-Timestamp": Math.floor(Date.now() / 1000).toString(),
+    "Accept": "application/json"
+  }
+});
+const result = await response.json();
+
+console.log(response.status, result);
 ```
 
 ```python Python
-response = requests.get("https://front.rmz.gg/api/components")
-data = response.json()
+import time
+
+import requests
+
+response = requests.get(
+    "https://front.rmz.gg/api/components",
+    headers={
+        "X-Public-Key": "YOUR_PUBLIC_KEY",
+        "X-Secret-Key": "YOUR_SECRET_KEY",
+        "X-Timestamp": str(int(time.time())),
+        "Accept": "application/json"
+    }
+)
+
+print(response.status_code, response.json())
 ```
 
 ```php PHP
-$response = Http::get("https://front.rmz.gg/api/components");
-$data = $response->json();
+<?php
+
+$ch = curl_init("https://front.rmz.gg/api/components");
+curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+curl_setopt($ch, CURLOPT_HTTPHEADER, [
+    "X-Public-Key: YOUR_PUBLIC_KEY",
+    "X-Secret-Key: YOUR_SECRET_KEY",
+    "X-Timestamp: " . time(),
+    "Accept: application/json"
+]);
+
+$result = json_decode(curl_exec($ch), true);
+$status = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+
+print_r([$status, $result]);
 ```
 </CodeGroup>
 
-### Response
+### Success response
 
-#### Success (200)
+The sample shows the first two sections and two of the banner's images.
 
 ```json
 {
   "success": true,
   "data": [
     {
-      "id": 1,
+      "id": 23,
       "type": "banner",
-      "name": "Main Banner",
+      "name": "لافتة إعلانية",
       "data": {
         "type": "carousel",
         "images": [
           {
-            "id": 1,
-            "url": "https://...",
-            "full_link": "https://...",
-            "alt_text": "Summer Sale",
-            "link_url": "/categories/summer-deals",
+            "id": 44,
+            "url": null,
+            "full_link": "https://cdn.rmz.gg/media/banner-1.jpg",
+            "alt_text": null,
+            "link_url": "/product/running-shoes",
+            "sort_order": 0
+          },
+          {
+            "id": 45,
+            "url": null,
+            "full_link": "https://cdn.rmz.gg/media/banner-2.jpg",
+            "alt_text": null,
+            "link_url": "/product/desk-lamp",
             "sort_order": 0
           }
         ],
-        "settings": {}
+        "settings": []
       },
       "sort_order": 1,
-      "settings": {}
+      "settings": []
     },
     {
-      "id": 2,
-      "type": "product-list",
-      "name": "Best Sellers",
-      "data": {
-        "title": "Best Sellers",
-        "products": [
-          {
-            "id": 101,
-            "name": "Premium Game Key",
-            "slug": "premium-game-key",
-            "price": 199.99,
-            "image": { "url": "https://..." }
-          }
-        ],
-        "view_all_link": "/categories/games",
-        "settings": {},
-        "options": {}
-      },
-      "sort_order": 2,
-      "settings": {}
-    },
-    {
-      "id": 3,
+      "id": 24,
       "type": "feature",
-      "name": "Store Features",
+      "name": null,
       "data": {
         "features": [
-          { "title": "Instant Delivery", "description": "Digital products delivered instantly", "icon": "bolt" }
-        ],
-        "settings": {}
-      },
-      "sort_order": 3,
-      "settings": {}
-    },
-    {
-      "id": 4,
-      "type": "reviews",
-      "name": "Customer Reviews",
-      "data": {
-        "reviews": [
           {
-            "id": 1,
-            "rating": 5,
-            "comment": "Great store!",
-            "reviewer": { "name": "Ahmed Ali" },
-            "created_at": "2024-06-15"
+            "icon": "fas fa-bolt",
+            "title": "Instant delivery",
+            "description": "Within <strong>minutes</strong>"
+          },
+          {
+            "icon": "fas fa-shield-alt",
+            "title": "Full warranty",
+            "description": "For the whole period"
+          },
+          {
+            "icon": "fas fa-headset",
+            "title": "Fast support",
+            "description": "Around the clock"
           }
         ],
-        "settings": {}
+        "settings": []
       },
-      "sort_order": 4,
-      "settings": {}
+      "sort_order": 2,
+      "settings": []
     }
   ]
 }
 ```
 
-### Component Types
+| Field | Type | Description |
+|---|---|---|
+| `id` | integer | The section ID |
+| `type` | string | See [component types](#component-types) |
+| `name` | string or null | The section title, or a default name in Arabic |
+| `data` | object | The content. It depends on `type` |
+| `sort_order` | integer | Position on the page, lowest first |
+| `settings` | array | Always empty. The settings are in `data.settings` |
 
-| Type | Description |
-|------|-------------|
-| `banner` | Image banner (single or carousel). Contains `images` array with URLs and links. |
-| `product-list` | Curated product list. Supports best sellers, latest, category-based, and manually selected products. |
-| `feature` | Store feature highlights with title, description, and optional icon. |
-| `reviews` | Customer reviews section showing published store reviews. |
-| `custom` | Custom content block with arbitrary HTML content. |
+### Component types
+
+| `type` | What it is | Content in `data` |
+|---|---|---|
+| `banner` | One image or a set of moving images | `type` (`single` or `carousel`), `images`, `settings` |
+| `product-list` | Products the merchant picked: latest, best sellers, a category, or chosen by hand | `title`, `products`, `view_all_link`, `settings`, `options` |
+| `feature` | Short selling points | `features`, each with `icon`, `title` and `description`, and `settings` |
+| `reviews` | A random selection of up to 15 published order reviews | `reviews`, `settings` |
+| `custom` | A section this API has no content for, such as questions and answers or a grid of links | `content` is `null` |
+
+<Tip>
+  Skip every type you don't know, and `custom` when `content` is `null`. New section types can be added at any time.
+</Tip>
+
+### Banner images
+
+| Field | Type | Description |
+|---|---|---|
+| `full_link` | string | Address of the image. Use this one: `url` can be `null` |
+| `alt_text` | string or null | Text for screen readers |
+| `link_url` | string or null | Where a click goes |
+| `sort_order` | integer | Position in the banner |
+
+### Product list
+
+Each product has the same fields as in [list products](/storefront-api/products/list-products), without `course` and sometimes without `categories`. `settings.is_grid` is `true` when the merchant chose a grid. The sample shows one product.
+
+```json
+{
+  "id": 25,
+  "type": "product-list",
+  "name": "Latest products",
+  "data": {
+    "title": "Latest products",
+    "products": [
+      {
+        "id": 106724,
+        "name": "Desk lamp",
+        "marketing_title": null,
+        "slug": "desk-lamp",
+        "description": "<p>Desk lamp from Nova Store.</p>",
+        "short_description": "Desk lamp from Nova Store....",
+        "type": "physical",
+        "status": 1,
+        "is_featured": false,
+        "is_noticeable": false,
+        "is_new": false,
+        "is_discounted": false,
+        "is_discount_expired": false,
+        "show_reviews": 1,
+        "price": {
+          "original": "40.00",
+          "actual": "40.00",
+          "discount": null,
+          "discount_expiry": null,
+          "show_discount_countdown": false,
+          "show_discount_savings": false,
+          "savings_amount": 0,
+          "formatted": "40.00",
+          "formatted_original": "40.00",
+          "discount_percentage": 0,
+          "currency": "SAR"
+        },
+        "bnpl": {
+          "enabled": false,
+          "currency": "SAR",
+          "providers": []
+        },
+        "stock": {
+          "available": 20,
+          "unlimited": null,
+          "min_qty": null,
+          "codes_count": 0,
+          "is_in_stock": true
+        },
+        "sales": {
+          "badge": null
+        },
+        "image": null,
+        "categories": [],
+        "fields": null,
+        "meta": null,
+        "metadata": null,
+        "custom": [],
+        "tags": null,
+        "seo": {
+          "meta_title": null,
+          "meta_description": null,
+          "meta_keywords": null
+        },
+        "created_at": "2026-12-27T11:16:34.000000Z",
+        "updated_at": "2026-12-27T11:16:34.000000Z"
+      }
+    ],
+    "view_all_link": null,
+    "settings": {
+      "is_grid": false
+    },
+    "options": []
+  },
+  "sort_order": 3,
+  "settings": []
+}
+```
+
+### Reviews
+
+To page through all reviews, use [reviews](/storefront-api/reviews).
+
+```json
+{
+  "id": 42,
+  "type": "reviews",
+  "name": "تقييمات العملاء",
+  "data": {
+    "reviews": [
+      {
+        "id": 117,
+        "rating": 5,
+        "comment": "Great order, fast delivery!",
+        "reviewer": {
+          "name": "Sara Ahmed"
+        },
+        "created_at": "2026-12-30"
+      }
+    ],
+    "settings": []
+  },
+  "sort_order": 99,
+  "settings": []
+}
+```
+
+### Custom
+
+Sections of this type return no content:
+
+```json
+{
+  "id": 27,
+  "type": "custom",
+  "name": null,
+  "data": {
+    "content": null,
+    "settings": []
+  },
+  "sort_order": 5,
+  "settings": []
+}
+```
+
+### Errors
+
+| Status | Message | When |
+|---|---|---|
+| `401` | See [key errors](/storefront-api/authentication/request-signing#errors) | A storefront key header is missing or wrong |
 
 ---
 
-## GET /components/{id}
+## Get a component
 
-Get a specific component by ID.
+<div className="flex items-center gap-2 mb-4">
+  <span className="px-2 py-1 bg-green-100 text-green-800 rounded text-sm font-mono font-bold">GET</span>
+  <code>/components/{id}</code>
+</div>
 
-### Authentication
+Returns one section.
 
-None required.
+### Path parameters
 
-### Path Parameters
+| Parameter | Type | Required | Description |
+|---|---|---|---|
+| `id` | integer | Yes | The section ID |
 
-| Parameter | Type | Description |
-|-----------|------|-------------|
-| id | integer | Component ID |
-
-### Example Request
+### Example request
 
 <CodeGroup>
 ```bash cURL
-curl "https://front.rmz.gg/api/components/2"
+curl "https://front.rmz.gg/api/components/24" \
+  -H "X-Public-Key: YOUR_PUBLIC_KEY" \
+  -H "X-Secret-Key: YOUR_SECRET_KEY" \
+  -H "X-Timestamp: $(date +%s)" \
+  -H "Accept: application/json"
 ```
 
 ```javascript JavaScript
-const response = await fetch("https://front.rmz.gg/api/components/2");
-const data = await response.json();
+const response = await fetch("https://front.rmz.gg/api/components/24", {
+  headers: {
+    "X-Public-Key": "YOUR_PUBLIC_KEY",
+    "X-Timestamp": Math.floor(Date.now() / 1000).toString(),
+    "Accept": "application/json"
+  }
+});
+const result = await response.json();
+
+console.log(response.status, result);
 ```
 
 ```python Python
-response = requests.get("https://front.rmz.gg/api/components/2")
-data = response.json()
+import time
+
+import requests
+
+response = requests.get(
+    "https://front.rmz.gg/api/components/24",
+    headers={
+        "X-Public-Key": "YOUR_PUBLIC_KEY",
+        "X-Secret-Key": "YOUR_SECRET_KEY",
+        "X-Timestamp": str(int(time.time())),
+        "Accept": "application/json"
+    }
+)
+
+print(response.status_code, response.json())
 ```
 
 ```php PHP
-$response = Http::get("https://front.rmz.gg/api/components/2");
-$data = $response->json();
+<?php
+
+$ch = curl_init("https://front.rmz.gg/api/components/24");
+curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+curl_setopt($ch, CURLOPT_HTTPHEADER, [
+    "X-Public-Key: YOUR_PUBLIC_KEY",
+    "X-Secret-Key: YOUR_SECRET_KEY",
+    "X-Timestamp: " . time(),
+    "Accept: application/json"
+]);
+
+$result = json_decode(curl_exec($ch), true);
+$status = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+
+print_r([$status, $result]);
 ```
 </CodeGroup>
 
-### Response
-
-#### Success (200)
+### Success response
 
 ```json
 {
   "success": true,
   "data": {
-    "id": 2,
-    "type": "best_sellers",
-    "name": "Best Sellers",
+    "id": 24,
+    "type": null,
+    "name": null,
     "data": {
-      "title": "Best Sellers",
-      "products": [...],
-      "view_all_link": "/categories/games",
-      "settings": {},
-      "options": {}
+      "features": [
+        {
+          "icon": "fas fa-bolt",
+          "title": "Instant delivery",
+          "description": "Within <strong>minutes</strong>"
+        },
+        {
+          "icon": "fas fa-shield-alt",
+          "title": "Full warranty",
+          "description": "For the whole period"
+        },
+        {
+          "icon": "fas fa-headset",
+          "title": "Fast support",
+          "description": "Around the clock"
+        }
+      ],
+      "settings": []
     },
     "sort_order": 2,
-    "settings": {}
+    "settings": []
   }
 }
 ```
 
-<Note>
-The `type` field in the single-component response returns the raw component type (e.g., `best_sellers`, `moving_group`, `latest`) rather than the mapped type used in the list endpoint (`product-list`, `banner`, etc.).
-</Note>
+<Warning>
+  `type` and `name` are not the same here as in the list. `type` is `null` for features, `single_banner` or `moving_group` for banners, `latest`, `best_sellers`, `specific` or `category` for product lists, and `faq`, `links_grid`, `reviews` or `custom` for the rest. Product lists can also come back with fewer products or none. Use the list whenever you can.
+</Warning>
 
-#### Error Responses
+### Errors
 
-| Status | Description |
-|--------|-------------|
-| 404 | Component not found |
+| Status | Message | When |
+|---|---|---|
+| `401` | See [key errors](/storefront-api/authentication/request-signing#errors) | A storefront key header is missing or wrong |
+| `404` | `No query results for model…` | There is no visible section with this ID |
 
 ---
 
-## GET /components/{id}/products
+## Products of a component
 
-Get paginated products for a product-list component.
-
-### Authentication
-
-None required.
-
-### Path Parameters
-
-| Parameter | Type | Description |
-|-----------|------|-------------|
-| id | integer | Component ID (must be a `product-list` type) |
-
-### Query Parameters
-
-| Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| per_page | integer | No | Products per page (1-50). Default: `12` |
-
-### Example Request
-
-<CodeGroup>
-```bash cURL
-curl "https://front.rmz.gg/api/components/2/products?per_page=12"
-```
-
-```javascript JavaScript
-const response = await fetch("https://front.rmz.gg/api/components/2/products?per_page=12");
-const data = await response.json();
-```
-
-```python Python
-response = requests.get("https://front.rmz.gg/api/components/2/products", params={"per_page": 12})
-data = response.json()
-```
-
-```php PHP
-$response = Http::get("https://front.rmz.gg/api/components/2/products", ["per_page" => 12]);
-$data = $response->json();
-```
-</CodeGroup>
-
-### Response
-
-#### Success (200)
-
-```json
-{
-  "success": true,
-  "data": [
-    {
-      "id": 101,
-      "name": "Premium Game Key",
-      "slug": "premium-game-key",
-      "type": "code",
-      "price": 199.99,
-      "image": { "url": "https://..." },
-      "categories": []
-    }
-  ],
-  "pagination": {
-    "current_page": 1,
-    "last_page": 2,
-    "per_page": 12,
-    "total": 20,
-    "from": 1,
-    "to": 12,
-    "has_more_pages": true,
-    "next_page_url": "...",
-    "prev_page_url": null
-  }
-}
-```
-
-#### Error Responses
-
-| Status | Description |
-|--------|-------------|
-| 400 | Component is not a product-list type |
-| 404 | Component not found |
+Read them from `data.products` in the list. To page through more products, use [list products](/storefront-api/products/list-products). The endpoint `/components/{id}/products` returns `400` with `Component does not contain products` for every section, so don't use it.

@@ -1,6 +1,6 @@
 ---
-title: إنشاء جلسة دفع
-description: إنشاء جلسة دفع لعميل للاشتراك في منتج.
+title: "إنشاء جلسة دفع"
+description: "أنشئ صفحة دفع مستضافة ليشترك العميل في إحدى خططك."
 ---
 
 # إنشاء جلسة دفع
@@ -10,66 +10,74 @@ description: إنشاء جلسة دفع لعميل للاشتراك في منت�
   <code>/subscriptions/checkout-sessions</code>
 </div>
 
-يُنشئ هذا المسار جلسة دفع مستضافة تُحوِّل العميل لإتمام عملية الاشتراك. هذه هي الطريقة الأساسية لتكاملات SaaS لإنشاء اشتراكات برمجيًا.
+ينشئ صفحة دفع مستضافة لخطة واحدة ولعميل واحد. وجّه العميل إلى الرابط، ويُنشأ الاشتراك بعد الدفع.
 
 <Snippet file="rmz-plus-required.mdx" />
+
+## الصلاحية
+
+يحتاج مفتاح الـ API إلى صلاحية `subscriptions:write` أو إلى كل الصلاحيات. راجع [صلاحيات مفاتيح الـ API](/merchant-api/overview#api-key-permissions).
 
 ## المصادقة
 
 <Snippet file="auth-bearer-header.mdx" />
 
-## الترويسات (Headers)
+<Warning>
+  يفعّل فريق رمز فوترة الاشتراكات لكل متجر عند الطلب. إلى أن تُفعَّل لمتجرك، يعيد هذا المسار `403` مع الرسالة `Subscription billing is not enabled for this store`. تواصل مع الدعم لطلبها.
+</Warning>
 
-| Header | القيمة | مطلوب |
-|--------|-------|----------|
+<Note>
+  حد هذا المسار 30 طلبًا في الدقيقة لكل متجر. تشترك مسارات البحث وجلسات الدفع وجلسات البوابة والإلغاء والإيقاف والاستئناف والتمديد في عدّاد واحد: عشرة طلبات بحث في الدقيقة تكفي لرفض طلب إلغاء يليها. احفظ نتائج البحث مؤقتًا لديك.
+</Note>
+
+## الترويسات
+
+| الترويسة | القيمة | مطلوبة |
+|----------|--------|--------|
 | `Authorization` | `Bearer YOUR_API_TOKEN` | نعم |
 | `Content-Type` | `application/json` | نعم |
-| `Accept` | `application/json` | مستحسن |
+| `Accept` | `application/json` | مستحسنة |
 
-## جسم الطلب (Request Body)
+## جسم الطلب
 
-| Parameter | النوع | مطلوب | الوصف |
-|-----------|------|----------|-------------|
-| `product_id` | integer | نعم | معرّف منتج الاشتراك |
-| `variant_id` | integer | نعم | معرّف متغيّر الاشتراك (يحدد المدّة والسعر) |
-| `customer.id` | integer | مشروط | معرّف عميل موجود. إذا مُرِّر، يُتجاهَل بقية حقول العميل. |
-| `customer.country_code` | string | مشروط | مفتاح الاتصال الدولي للعميل (مثال: `"966"` للسعودية، `"971"` للإمارات). مطلوب إذا لم يُمرَّر `customer.id`. |
-| `customer.phone` | string | مشروط | رقم جوّال العميل من 5 إلى 15 رقمًا (مثال: `"512345678"`). مطلوب إذا لم يُمرَّر `customer.id`. |
-| `customer.firstName` | string | مشروط | الاسم الأول للعميل. مطلوب إذا لم يُمرَّر `customer.id`. |
-| `customer.lastName` | string | مشروط | اسم العائلة للعميل. مطلوب إذا لم يُمرَّر `customer.id`. |
-| `customer.email` | string | مشروط | البريد الإلكتروني للعميل. مطلوب إذا لم يُمرَّر `customer.id`. |
-| `success_url` | string | نعم | الرابط الذي يُحوَّل إليه العميل بعد نجاح الدفع |
-| `cancel_url` | string | نعم | الرابط الذي يُحوَّل إليه العميل عند إلغاء العملية |
-| `metadata` | object | لا | أزواج مفتاح/قيمة تُربط بالاشتراك. الحد الأقصى 20 مفتاحًا، وكل قيمة حتى 500 حرف. تُضمَّن في جميع حمولات الـ webhook واستجابات الـ API. استخدمها لأي بيانات مخصّصة إضافية تريد إرجاعها مع الاشتراك. |
-| `external_customer_id` | string | لا | معرّف المستخدم الثابت في نظامك (حتى 191 حرفًا). معرّف العميل الخارجي هو المفتاح الذي يربط اشتراكات RMZ بمستخدمي نظامك. يُرجَع في كل ردود الـ API وفي جميع الـ webhooks لهذا الاشتراك — في كل حمولة webhook تحت `data.subscription.external_customer_id`، وفي كل استجابة API للاشتراك تحت `data.external_customer_id` (عرض، قائمة، بحث، إلغاء، إيقاف مؤقت، استئناف، تمديد). كما يمكن استخدامه معاملًا في مسار `/subscriptions/lookup`. |
+| المعامل | النوع | مطلوب | الوصف |
+|---------|-------|-------|-------|
+| `product_id` | integer | نعم | منتج من نوع `subscription` أو `license` في متجرك، وحالته `1` |
+| `variant_id` | integer | نعم | معرّف الخطة، من `subscription_variants` في [عرض منتج](/merchant-api/products/get-product) |
+| `customer.id` | integer | أو بقية حقول العميل | عميل موجود في متجرك |
+| `customer.country_code` | string | بلا `customer.id` | مفتاح دولة مدعوم بلا `+`، مثل `966` |
+| `customer.phone` | string | بلا `customer.id` | من 5 إلى 15 رقمًا، بلا مفتاح الدولة |
+| `customer.firstName`, `customer.lastName` | string | بلا `customer.id` | حتى 255 حرفًا لكل منهما |
+| `customer.email` | string | بلا `customer.id` | بريد صالح |
+| `success_url` | string | نعم | يعود العميل إليه بعد الدفع. استخدم رابط `https` |
+| `cancel_url` | string | نعم | يعود العميل إليه إذا ألغى أو فشل الدفع. استخدم رابط `https` |
+| `external_customer_id` | string | لا | معرّف المستخدم في نظامك، حتى 191 حرفًا. يعود مع كل استجابة وكل webhook، ويمكنك [البحث](./lookup-subscriptions) به |
+| `metadata` | object | لا | حتى 20 مفتاحًا، وكل قيمة نص حتى 500 حرف. تُحفظ مع الاشتراك |
 
-<Info>
-  يجب تمرير إمّا `customer.id` (للإشارة إلى عميل موجود) **أو** المجموعة الكاملة من `customer.country_code` و`customer.phone` و`customer.firstName` و`customer.lastName` و`customer.email` (لإنشاء عميل جديد أو مطابقة عميل موجود).
-</Info>
+يطابق رمز العميل بمفتاح الدولة ورقم الجوال. إذا كان موجودًا تبقى بياناته كما هي، وإلا يُنشأ عميل جديد.
 
-## مثال على الطلب (عميل جديد)
+## مثال على الطلب
 
 <CodeGroup>
 ```bash cURL
 curl -X POST "https://merchant-api.rmz.gg/shawarma/subscriptions/checkout-sessions" \
   -H "Authorization: Bearer YOUR_API_TOKEN" \
   -H "Content-Type: application/json" \
+  -H "Accept: application/json" \
   -d '{
-    "product_id": 102,
-    "variant_id": 15,
+    "product_id": 106804,
+    "variant_id": 1501,
     "customer": {
       "country_code": "966",
-      "phone": "512345678",
-      "firstName": "Ahmed",
+      "phone": "500000001",
+      "firstName": "Sara",
       "lastName": "Ali",
-      "email": "ahmed@example.com"
+      "email": "sara@example.com"
     },
-    "metadata": {
-      "external_user_id": "usr_abc123",
-      "plan": "pro"
-    },
-    "success_url": "https://yourapp.com/subscription/success",
-    "cancel_url": "https://yourapp.com/subscription/cancel"
+    "external_customer_id": "user_1024",
+    "metadata": { "plan": "pro" },
+    "success_url": "https://example.com/billing/success",
+    "cancel_url": "https://example.com/pricing"
   }'
 ```
 
@@ -79,25 +87,28 @@ const response = await fetch(
   {
     method: "POST",
     headers: {
-      "Authorization": "Bearer YOUR_API_TOKEN",
-      "Content-Type": "application/json"
+      Authorization: "Bearer YOUR_API_TOKEN",
+      "Content-Type": "application/json",
+      Accept: "application/json"
     },
     body: JSON.stringify({
-      product_id: 102,
-      variant_id: 15,
+      product_id: 106804,
+      variant_id: 1501,
       customer: {
         country_code: "966",
-        phone: "512345678",
-        firstName: "Ahmed",
+        phone: "500000001",
+        firstName: "Sara",
         lastName: "Ali",
-        email: "ahmed@example.com"
+        email: "sara@example.com"
       },
-      success_url: "https://yourapp.com/subscription/success",
-      cancel_url: "https://yourapp.com/subscription/cancel"
+      external_customer_id: "user_1024",
+      metadata: { plan: "pro" },
+      success_url: "https://example.com/billing/success",
+      cancel_url: "https://example.com/pricing"
     })
   }
 );
-const session = await response.json();
+const { data } = await response.json();
 ```
 
 ```python Python
@@ -107,171 +118,115 @@ response = requests.post(
     "https://merchant-api.rmz.gg/shawarma/subscriptions/checkout-sessions",
     headers={
         "Authorization": "Bearer YOUR_API_TOKEN",
-        "Content-Type": "application/json"
+        "Content-Type": "application/json",
+        "Accept": "application/json"
     },
     json={
-        "product_id": 102,
-        "variant_id": 15,
+        "product_id": 106804,
+        "variant_id": 1501,
         "customer": {
             "country_code": "966",
-            "phone": "512345678",
-            "firstName": "Ahmed",
+            "phone": "500000001",
+            "firstName": "Sara",
             "lastName": "Ali",
-            "email": "ahmed@example.com"
+            "email": "sara@example.com"
         },
-        "success_url": "https://yourapp.com/subscription/success",
-        "cancel_url": "https://yourapp.com/subscription/cancel"
+        "external_customer_id": "user_1024",
+        "metadata": {"plan": "pro"},
+        "success_url": "https://example.com/billing/success",
+        "cancel_url": "https://example.com/pricing"
     }
 )
-session = response.json()
+data = response.json()["data"]
 ```
 
 ```php PHP
 $ch = curl_init("https://merchant-api.rmz.gg/shawarma/subscriptions/checkout-sessions");
+curl_setopt($ch, CURLOPT_POST, true);
 curl_setopt($ch, CURLOPT_HTTPHEADER, [
     "Authorization: Bearer YOUR_API_TOKEN",
-    "Content-Type: application/json"
+    "Content-Type: application/json",
+    "Accept: application/json"
 ]);
-curl_setopt($ch, CURLOPT_POST, true);
 curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode([
-    "product_id" => 102,
-    "variant_id" => 15,
+    "product_id" => 106804,
+    "variant_id" => 1501,
     "customer" => [
         "country_code" => "966",
-        "phone" => "512345678",
-        "firstName" => "Ahmed",
-        "email" => "ahmed@example.com"
+        "phone" => "500000001",
+        "firstName" => "Sara",
+        "lastName" => "Ali",
+        "email" => "sara@example.com"
     ],
-    "success_url" => "https://yourapp.com/subscription/success",
-    "cancel_url" => "https://yourapp.com/subscription/cancel"
+    "external_customer_id" => "user_1024",
+    "metadata" => ["plan" => "pro"],
+    "success_url" => "https://example.com/billing/success",
+    "cancel_url" => "https://example.com/pricing"
 ]));
 curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-$response = json_decode(curl_exec($ch), true);
+$data = json_decode(curl_exec($ch), true)["data"];
 ```
 </CodeGroup>
 
-## مثال على الطلب (عميل موجود)
+لعميل موجود، أرسل معرّفه فقط:
 
-<CodeGroup>
-```bash cURL
-curl -X POST "https://merchant-api.rmz.gg/shawarma/subscriptions/checkout-sessions" \
-  -H "Authorization: Bearer YOUR_API_TOKEN" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "product_id": 102,
-    "variant_id": 15,
-    "customer": {
-      "id": 4501
-    },
-    "success_url": "https://yourapp.com/subscription/success",
-    "cancel_url": "https://yourapp.com/subscription/cancel"
-  }'
+```json
+{
+  "product_id": 106804,
+  "variant_id": 1502,
+  "customer": { "id": 3410 },
+  "external_customer_id": "user_1024",
+  "success_url": "https://example.com/billing/success",
+  "cancel_url": "https://example.com/pricing"
+}
 ```
-
-```javascript JavaScript
-const response = await fetch(
-  "https://merchant-api.rmz.gg/shawarma/subscriptions/checkout-sessions",
-  {
-    method: "POST",
-    headers: {
-      "Authorization": "Bearer YOUR_API_TOKEN",
-      "Content-Type": "application/json"
-    },
-    body: JSON.stringify({
-      product_id: 102,
-      variant_id: 15,
-      customer: { id: 4501 },
-      success_url: "https://yourapp.com/subscription/success",
-      cancel_url: "https://yourapp.com/subscription/cancel"
-    })
-  }
-);
-const session = await response.json();
-```
-
-```python Python
-import requests
-
-response = requests.post(
-    "https://merchant-api.rmz.gg/shawarma/subscriptions/checkout-sessions",
-    headers={
-        "Authorization": "Bearer YOUR_API_TOKEN",
-        "Content-Type": "application/json"
-    },
-    json={
-        "product_id": 102,
-        "variant_id": 15,
-        "customer": {"id": 4501},
-        "success_url": "https://yourapp.com/subscription/success",
-        "cancel_url": "https://yourapp.com/subscription/cancel"
-    }
-)
-session = response.json()
-```
-
-```php PHP
-$ch = curl_init("https://merchant-api.rmz.gg/shawarma/subscriptions/checkout-sessions");
-curl_setopt($ch, CURLOPT_HTTPHEADER, [
-    "Authorization: Bearer YOUR_API_TOKEN",
-    "Content-Type: application/json"
-]);
-curl_setopt($ch, CURLOPT_POST, true);
-curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode([
-    "product_id" => 102,
-    "variant_id" => 15,
-    "customer" => ["id" => 4501],
-    "success_url" => "https://yourapp.com/subscription/success",
-    "cancel_url" => "https://yourapp.com/subscription/cancel"
-]));
-curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-$response = json_decode(curl_exec($ch), true);
-```
-</CodeGroup>
 
 ## استجابة النجاح
 
 ```json
 {
-  "message": null,
+  "message": "Checkout session created successfully",
   "data": {
-    "session_id": "cs_abc123def456",
-    "checkout_url": "https://billing.rmz.gg/checkout/01KNAE1283PNWZDNE5W2TNRY5J",
-    "expires_at": "2025-06-01T01:00:00.000000Z"
+    "session_id": 93120,
+    "checkout_url": "https://billing.rmz.gg/checkout/01MB2J4FNZT7E4MPKQT1GRY3HPPKHUBPF4",
+    "expires_at": "2026-12-30T07:15:05+03:00"
   },
   "api": "rmz.shawarma",
-  "timestamp": 1699999999
+  "timestamp": 1798603685
 }
 ```
 
 ## حقول الاستجابة
 
-| Field | النوع | الوصف |
-|-------|------|-------------|
-| `session_id` | string | المعرّف الفريد لجلسة الدفع |
-| `checkout_url` | string | الرابط الذي يجب تحويل العميل إليه لإتمام الدفع |
-| `expires_at` | string | طابع زمني بصيغة ISO 8601 يوضح وقت انتهاء الجلسة (بعد 7 دقائق) |
+| الحقل | النوع | الوصف |
+|-------|-------|-------|
+| `session_id` | integer | معرّف الجلسة |
+| `checkout_url` | string | وجّه العميل إلى هذا الرابط |
+| `expires_at` | string | تنتهي الجلسة بعد 7 دقائق. أنشئها عندما يضغط العميل زر الاشتراك |
 
-## سير العملية
+## ما يراه العميل
 
-1. يُنشئ خادمك جلسة الدفع عبر هذا المسار
-2. تُحوِّل العميل إلى `checkout_url`
-3. يُتمّ العميل عملية الدفع على صفحة الدفع المستضافة
-4. عند النجاح، يُحوَّل العميل إلى `success_url` الذي حدّدته مع إضافة `?rmz-subscription-id={id}` كمعامل استعلام
-5. يُطلَق حدث الـ webhook `subscription.created` إلى نقطة الاستقبال لديك
+1. يؤكد رقم جواله برمز يُرسل لمرة واحدة.
+2. يختار التجديد التلقائي أو الدفع لفترة واحدة. يحدد `auto_renew_default` في المنتج الخيار المبدئي.
+3. يدفع بالبطاقة. المبلغ الأول هو سعر المنتج الحالي مضافًا إليه سعر الخطة، وتُضاف الضريبة إذا كانت أسعار متجرك لا تشملها. أما التجديد فيخصم سعر الخطة فقط.
+4. يعود إلى `success_url` مع معرّف الاشتراك في `rmz-subscription-id`، مثل `https://example.com/billing/success?rmz-subscription-id=5201`.
 
-**مثال على التحويل:**
-```
-https://yourapp.com/subscription/success?rmz-subscription-id=501
-```
-
-<Tip>
-  استخدم معامل الاستعلام `rmz-subscription-id` من عملية التحويل للاستعلام فورًا عن الاشتراك. مع ذلك، استمع دائمًا لحدث الـ webhook `subscription.created` للتأكد من نجاح إنشاء الاشتراك، لأن التحويل وحده لا يضمن نجاح عملية الدفع.
-</Tip>
+<Warning>
+  لا تفتح المحتوى المدفوع اعتمادًا على رابط العودة وحده، فيمكن لأي شخص كتابته. تأكد من خادمك عبر [عرض اشتراك](./get-subscription) أو عبر webhook الحدث `subscription.created`.
+</Warning>
 
 ## استجابات الأخطاء
 
-| Code | الوصف |
-|------|-------------|
-| `401` | غير مصرّح — الرمز (token) غير صالح أو مفقود |
-| `404` | المنتج أو المتغيّر غير موجود |
-| `422` | خطأ في التحقق — معاملات مفقودة أو غير صحيحة |
+| الرمز | الرسالة | السبب |
+|-------|---------|-------|
+| `400` | Your plan does not have the API Feature, please upgrade through https://app.rmz.gg/platform/pricing | باقة المتجر لا تشمل الوصول إلى الـ API |
+| `401` | Unauthenticated. | المفتاح مفقود أو خاطئ أو ملغى |
+| `403` | مفتاح الـ API لا يملك صلاحية write لهذا المورد | المفتاح لا يملك الصلاحية المطلوبة. قيمة `data.required_scope` هي `subscriptions:write` |
+| `403` | Subscription billing is not enabled for this store | لم تُفعَّل فوترة الاشتراكات لمتجرك |
+| `404` | تذكر السجل غير الموجود | لا تتبع الخطة `variant_id` هذا المنتج |
+| `422` | أول حقل غير صالح | حقل مفقود أو خاطئ. يذكر `data` كل حقل ورسائله |
+| `422` | The specified product is not a subscription product | نوع المنتج ليس `subscription` ولا `license` |
+| `422` | The specified product is not active | حالة المنتج ليست `1` |
+| `422` | يتطلب هذا المنتج معلومات إضافية. أرسل الإجابات المطلوبة مع الطلب أو استخدم واجهة المتجر. | في المنتج سؤال مطلوب لا يمكن لصفحة الدفع طرحه |
+| `422` | هذا المنتج يحتاج اختيار خياراته، وهذه الطريقة لا تتيح ذلك. بِعه من المتجر أو أرسل خياراته. | في المنتج حقل اختيار مطلوب |
+| `429` | Too Many Attempts. | بلغ عدّاد المتجر 30 طلبات في الدقيقة. راجع الملاحظة أعلاه، وانتظر دقيقة ثم أعد المحاولة |

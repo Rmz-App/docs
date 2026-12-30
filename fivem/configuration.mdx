@@ -1,23 +1,21 @@
 ---
 title: "Configuration"
-description: "All config.lua settings for the RMZ FiveM resource, including polling behavior and debug mode."
+description: "Every setting in the resource's config.lua, how it gets commands, and the options for each server in your dashboard."
 ---
 
-All configuration is in the `config.lua` file in the resource root directory.
-
-## Settings Reference
+## Settings in config.lua
 
 | Setting | Type | Default | Description |
 |---------|------|---------|-------------|
-| `Config.SecretKey` | string | `''` (required) | Secret key from your RMZ dashboard. Get it from **Benefits** > **FiveM Servers**. |
-| `Config.ApiUrl` | string | `https://fivem.rmz.gg/api/fivem` | RMZ API URL. Do not change unless instructed by RMZ support. |
-| `Config.PollInterval` | number | `10` | Seconds between each poll for new commands. Minimum: 5. Recommended: 10-15. |
-| `Config.Debug` | boolean | `false` | Enable verbose debug messages in the server console. Useful for troubleshooting. |
-| `Config.NotifyPlayer` | boolean | `true` | Send an in-game notification to the player when a command is executed for them. |
+| `Config.SecretKey` | string | `'rmz_fivem_YOUR_SECRET_KEY_HERE'` | The key of your server, from **FiveM servers** in your dashboard. The resource doesn't work until you change it. |
+| `Config.ApiUrl` | string | `'https://fivem.rmz.gg/api/fivem'` | The address of RMZ. Don't change it. |
+| `Config.PollInterval` | number | `10` | Seconds between two requests for new commands. The lowest value is 5. A lower number is changed to 5. |
+| `Config.Debug` | boolean | `false` | Prints every request and command in the server console. |
+| `Config.NotifyPlayer` | boolean | `true` | Shows `Your purchase has been activated!` to the player after each command, if they are online. |
 
-## Full config.lua
+This is the whole file:
 
-```lua
+```lua config.lua
 Config = {}
 
 -- RMZ API Configuration
@@ -38,31 +36,37 @@ Config.Debug = false
 Config.NotifyPlayer = true
 ```
 
-## Polling Behavior
+Restart the resource after you change it:
 
-- The resource polls the RMZ API every `Config.PollInterval` seconds for pending commands
-- Commands are executed immediately via the server console
-- After execution, RMZ is notified of the result (success or failure)
-- If the confirmation callback fails, commands will be retried on the next poll cycle
+```bash
+restart rmz-fivem
+```
 
-<Note>
-  Setting `PollInterval` too low (below 5 seconds) may trigger rate limiting (30 requests per minute). A value of 10-15 seconds works well for most servers.
-</Note>
+## How commands arrive
 
-## Online-Required Commands
+- The resource waits 5 seconds after it starts, then asks for new commands at every interval.
+- RMZ sends up to 100 commands at a time, oldest first.
+- The resource runs them in order, then tells RMZ which ones ran.
+- RMZ marks a command as sent when it answers your server, and never sends it again. If the connection drops or the server stops before the command runs, run it yourself.
 
-If you enable **"Execute only when player is online"** in the benefit settings on the RMZ dashboard:
+Stay below 30 requests per minute. The default interval uses 6, plus one after each batch of commands. When a player joins, the resource also sends one request for each of the player's identifiers. On a busy server, use a longer interval.
 
-- Commands are **not** executed during regular polling cycles
-- When the target player joins the server, their pending commands are fetched and executed immediately
-- This is useful for commands that require the player to be present (e.g. giving items directly to their inventory)
+## Commands for online players only
 
-## Security
+A benefit can run its commands [only when the player is online](/fivem/product-setup#choose-when-to-run). These commands don't arrive with the others. The resource asks for them about 10 seconds after a player starts to connect.
 
-- The secret key is sent only in the `X-Fivem-Secret` HTTP header -- never exposed in URLs or logs
-- You can restrict API access to a specific server IP address from the RMZ dashboard
-- You can regenerate the secret key at any time if it is compromised
+For this to work, the ID the customer entered must be exactly one of the player's identifiers, with its prefix, such as `license:8a1f4c2e9b7d6053`. The notification needs the same.
 
-<Warning>
-  Never share your secret key. Do not commit your modified `config.lua` to a public repository. Add `config.lua` to your `.gitignore`.
-</Warning>
+## Server options in your dashboard
+
+Open a server's menu on the **FiveM servers** page:
+
+| Option | What it does |
+|--------|--------------|
+| **Server name** | The name you see in the dashboard. |
+| **Address** | If set, RMZ refuses requests from any other IP address. |
+| **Server enabled** | Turn it off to pause the server. Its commands wait, and are sent after you turn it on again. |
+| **New key** | Creates a new key. The old one stops right away. |
+| **Delete server** | Removes the server. You can't delete it while it has commands that are waiting or not confirmed yet. |
+
+A store can have up to 3 servers.

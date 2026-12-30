@@ -1,0 +1,149 @@
+---
+title: "Errors and limits"
+description: "Every error the MCP server returns, what it means and what to do, with rate limits and size limits."
+---
+
+Errors come at three levels: HTTP, JSON-RPC and the tool result.
+
+## HTTP errors
+
+| Status | Body | Cause | What to do |
+|---|---|---|---|
+| `400` | JSON-RPC error | The body is not valid JSON, or a tool name is unknown | Fix the request |
+| `401` | `{"error":"invalid_token"}` | No token, or it expired, or the app was disconnected | Refresh the token, then connect again |
+| `401` | `error_description` starts with `consent_expired` | The approval is older than 180 days | The owner connects again |
+| `403` | `{"error":"insufficient_scope"}` | The token does not have `mcp:read` | Connect again |
+| `403` | `message`: `Origin not allowed.` | A web page on another site called the server | Call it from your server or app |
+| `404` | JSON-RPC error `-32601` | Unknown method | Fix the method name |
+| `405` | Empty | `GET` or `DELETE` on `/mcp` | Use `POST` |
+| `413` | `message` in Arabic: the request is larger than 1024 KB | The body is over 1 MiB | Send fewer changes in one call |
+| `429` | JSON-RPC error `-32029` | A rate limit | Wait for `Retry-After` |
+
+Every `401` has a `WWW-Authenticate` header with the address of the [OAuth metadata](/mcp/oauth#1-discover-the-server).
+
+## JSON-RPC errors
+
+| Code | Example message | Cause |
+|---|---|---|
+| `-32700` | `Parse error: Invalid JSON was received by the server.` | The body is not JSON |
+| `-32601` | `The method [foo/bar] was not found.` | Unknown method |
+| `-32602` | `Tool [create_category] not found.` | No such tool, or this connection has no permission for it |
+| `-32029` | Rate limit reached | See [Rate limits](#rate-limits) |
+
+A tool that the owner did not allow is missing from `tools/list`. Calling it gives `-32602`. To add it, connect again and allow its permission.
+
+## Tool errors
+
+The HTTP status is `200` and `result.isError` is `true`. The text explains the problem:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": "Invalid arguments. Stock is now 45. Review it and send the change again."
+      }
+    ],
+    "isError": true
+  }
+}
+```
+
+Most tools return a sentence:
+
+| Text | Meaning |
+|---|---|
+| `Unknown arguments. Use the tool input schema.` | An argument does not exist for this tool |
+| `Invalid arguments.` and a reason | A value is missing or wrong. The reason can be in Arabic |
+| `Store or record not available.` | No such record, or the store is not on a paid plan |
+| `Access denied or resource unavailable. Check the connection, store plan, and arguments.` | The connection cannot reach this store, record or range |
+| `This store's plan includes reading only. Actions need the RMZ+ plan: the store owner can upgrade, then reconnect and approve them.` | A change on a store with the RMZ plan |
+| `Conflict: the record, preview, or operation state changed, or this idempotency key was used with different arguments. Read the latest state. Only retry identical requests with the original key.` | See [Safe writes](/mcp/safe-writes) |
+| `Operation failed. Retry with the SAME idempotency_key.` | A problem on our side. The same request is safe to send again |
+| `Store data could not be read. Try again later.` | A problem on our side while reading |
+| `Response too large. Reduce the limit or narrow the filters.` | The answer is over 256 KiB |
+
+Most errors of the design, email and theme tools are JSON with a stable `error_code`. Use the code, because the message can be in Arabic. They can also return a sentence from the table above, for example for an unknown argument or a reused key, so handle both. This error says that someone changed the theme since you read it:
+
+```json
+{
+  "error_code": "version_conflict",
+  "message": "تغيّر القالب منذ قراءتك له (الإصدار الآن 2). اقرأه مجدداً عبر get_theme_package ثم أعد تطبيق تعديلك.",
+  "current_version": 2
+}
+```
+
+| `error_code` | Meaning |
+|---|---|
+| `invalid_arguments` | An argument is missing, unknown or wrong |
+| `permission_required` | The connection has no permission for this tool |
+| `plan_required` | The store's plan does not include it |
+| `design_editor_unavailable` | The design editor is not open for this store |
+| `theme_platform_unavailable` | Custom themes are not open for this store |
+| `version_conflict` | Someone changed it since you read it. Read `current_version` again |
+| `draft_conflict` | Someone edited the same part. `conflicts` lists the paths |
+| `idempotency_conflict` | The key was used with other arguments |
+| `validation_failed` | The files have mistakes. `diagnostics` lists file, line and message |
+| `render_check_failed` | A page of the theme could not be drawn, so nothing was published |
+| `quota_exceeded` | A theme limit was reached |
+| `rate_limited` | Wait for `retry_after_seconds` |
+| `engine_unavailable`, `preview_environment_unavailable`, `screenshots_unavailable` | The service that draws pages is not available. Try again later |
+| `response_too_large` | Ask for less |
+| `package_in_use` | The theme is live, in the draft or in the history, so it cannot be deleted |
+| `not_found` | No such item |
+| `failed` | A problem on our side |
+
+## Rate limits
+
+| Limit | Value |
+|---|---|
+| All tools together, for one RMZ account | 60 calls a minute |
+| One tool in one connection | 60 calls a minute and 3,600 an hour |
+| Publishing and test emails | 5 a minute for each tool |
+| Editing designs and themes | 5 to 60 a minute, by tool |
+| One upload link | 10 requests a minute |
+
+The first limit counts every app the account connected. A call over one of the first two limits returns `429` with a `Retry-After` header in seconds:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "error": {
+    "code": -32029,
+    "message": "بلغت حد الطلبات لهذا الحساب (60 في الدقيقة). أعد المحاولة بعد 50 ثانية.",
+    "data": {
+      "retry_after_seconds": 50,
+      "window": "minute",
+      "limit": 60,
+      "tool": null
+    }
+  }
+}
+```
+
+The message says: "Rate limit reached for this account (60 per minute). Retry after 50 seconds." `tool` has a name when the limit is for one tool.
+
+The limits for publishing, test emails and editing designs come back as a [tool error](#tool-errors) with HTTP `200`. The `error_code` is `rate_limited`, and `retry_after_seconds` says how long to wait.
+
+<Tip>
+  One `aggregate_store_records` or `get_store_report` call replaces dozens of `list_store_records` calls.
+</Tip>
+
+## Size limits
+
+| Item | Limit |
+|---|---|
+| Request body | 1 MiB |
+| Tool answer | 256 KiB |
+| Records in one page | 100 (default 25) |
+| Page cursor | 30 minutes |
+| Report range | 366 days |
+| Webhook log range | 90 days |
+| Products or orders in one bulk change | 20 |
+| Upload link | 15 minutes |
+| Uploads for one store | 500 MiB a day |
+| `idempotency_key` | 16 to 100 characters |

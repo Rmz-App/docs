@@ -1,180 +1,494 @@
 ---
-title: "React & Next.js"
-description: "Use the Storefront SDK with React and Next.js — hooks, SSR, API routes, and the official Next.js starter."
+title: "React and Next.js"
+description: "Build a storefront with the RMZ Storefront SDK in React 19 and Next.js 16."
 ---
 
-The SDK provides a built-in React hook and works seamlessly with Next.js for both client-side rendering and server-side rendering.
+This guide builds a small storefront: products, cart, sign-in, checkout and the return page. The code uses the Next.js App Router. It was built and run with Next.js 16, React 19 and `rmz-storefront-sdk` 2.1.2.
 
-<Card title="Next.js Starter Template" icon="github" href="https://github.com/Dokan-E-Commerce/rmz-storefront-nextjs">
-  Full example storefront built with Next.js, TypeScript, and the Storefront SDK.
-</Card>
+Using React without Next.js? The same components work. See [React with Vite](#react-with-vite).
 
-## React Hook
-
-The SDK exports a `useStorefrontSDK` hook that memoizes the SDK instance:
-
-```tsx
-import { useStorefrontSDK } from 'rmz-storefront-sdk';
-import { useEffect, useState } from 'react';
-
-function ProductList() {
-  const sdk = useStorefrontSDK({
-    apiUrl: process.env.NEXT_PUBLIC_RMZ_API_URL!,
-    publicKey: process.env.NEXT_PUBLIC_RMZ_PUBLIC_KEY!,
-  });
-
-  const [products, setProducts] = useState([]);
-
-  useEffect(() => {
-    async function loadProducts() {
-      const { data } = await sdk.products.getAll({ per_page: 12 });
-      setProducts(data);
-    }
-    loadProducts();
-  }, [sdk]);
-
-  return (
-    <div className="grid grid-cols-3 gap-4">
-      {products.map(product => (
-        <div key={product.id}>
-          <h3>{product.name}</h3>
-          <p>{product.price} {product.currency}</p>
-        </div>
-      ))}
-    </div>
-  );
-}
-```
-
-## Next.js Server-side Rendering
-
-Use the SDK in `getServerSideProps` or server components with HMAC authentication:
-
-```typescript
-// lib/sdk.ts
-import { createStorefrontSDK } from 'rmz-storefront-sdk';
-
-// Client-side SDK (no secret key)
-export const clientSDK = createStorefrontSDK({
-  apiUrl: process.env.NEXT_PUBLIC_RMZ_API_URL || 'https://front.rmz.gg/api',
-  publicKey: process.env.NEXT_PUBLIC_RMZ_PUBLIC_KEY!,
-});
-
-// Server-side SDK (with HMAC)
-export const serverSDK = createStorefrontSDK({
-  apiUrl: process.env.RMZ_API_URL || 'https://front.rmz.gg/api',
-  publicKey: process.env.RMZ_PUBLIC_KEY!,
-  secretKey: process.env.RMZ_SECRET_KEY!,
-  environment: 'production',
-});
-```
-
-### Pages Router (getServerSideProps)
-
-```typescript
-// pages/index.tsx
-import { serverSDK } from '@/lib/sdk';
-
-export async function getServerSideProps() {
-  const [store, { data: products }] = await Promise.all([
-    serverSDK.store.get(),
-    serverSDK.products.getFeatured(8),
-  ]);
-
-  return {
-    props: { store, products },
-  };
-}
-
-export default function Home({ store, products }) {
-  return (
-    <div>
-      <h1>{store.name}</h1>
-      {products.map(p => <ProductCard key={p.id} product={p} />)}
-    </div>
-  );
-}
-```
-
-### App Router (Server Components)
-
-```typescript
-// app/page.tsx
-import { serverSDK } from '@/lib/sdk';
-
-export default async function HomePage() {
-  const store = await serverSDK.store.get();
-  const featured = await serverSDK.products.getFeatured(8);
-
-  return (
-    <div>
-      <h1>{store.name}</h1>
-      {featured.map(p => <ProductCard key={p.id} product={p} />)}
-    </div>
-  );
-}
-```
-
-### API Routes
-
-```typescript
-// app/api/cart/route.ts
-import { serverSDK } from '@/lib/sdk';
-import { NextRequest } from 'next/server';
-
-export async function POST(request: NextRequest) {
-  const { productId, quantity } = await request.json();
-  const cart = await serverSDK.cart.addItem(productId, quantity);
-  return Response.json(cart);
-}
-```
-
-## Cart Context Example
-
-A common pattern is to wrap cart state in a React context:
-
-```tsx
-// contexts/CartContext.tsx
-import { createContext, useContext, useState, useCallback } from 'react';
-import { clientSDK } from '@/lib/sdk';
-
-const CartContext = createContext(null);
-
-export function CartProvider({ children }) {
-  const [cart, setCart] = useState(null);
-  const [count, setCount] = useState(0);
-
-  const addItem = useCallback(async (productId, quantity = 1) => {
-    const updated = await clientSDK.cart.addItem(productId, quantity);
-    setCart(updated);
-    setCount(updated.count);
-    return updated;
-  }, []);
-
-  const refresh = useCallback(async () => {
-    const current = await clientSDK.cart.get();
-    setCart(current);
-    setCount(current.count);
-  }, []);
-
-  return (
-    <CartContext.Provider value={{ cart, count, addItem, refresh }}>
-      {children}
-    </CartContext.Provider>
-  );
-}
-
-export const useCart = () => useContext(CartContext);
-```
-
-## Environment Variables
+## Set up
 
 ```bash
-# .env.local
-NEXT_PUBLIC_RMZ_API_URL=https://front.rmz.gg/api
-NEXT_PUBLIC_RMZ_PUBLIC_KEY=pk_your_public_key
-
-RMZ_API_URL=https://front.rmz.gg/api
-RMZ_PUBLIC_KEY=pk_your_public_key
-RMZ_SECRET_KEY=sk_your_secret_key
+npm install rmz-storefront-sdk@2.1.2 server-only
 ```
+
+```bash .env.local
+NEXT_PUBLIC_RMZ_PUBLIC_KEY=YOUR_PUBLIC_KEY
+RMZ_SECRET_KEY=YOUR_SECRET_KEY
+```
+
+<Warning>
+Only the public key may start with `NEXT_PUBLIC_`. Next.js puts those variables in browser code.
+</Warning>
+
+Add `localhost` and your live domain to the key's [site domains](/storefront-sdk/authentication#create-a-key). `localhost` works on every port.
+
+Copy the [`rmz-types.ts` file](/storefront-sdk/configuration#typescript-types) to `lib/rmz-types.ts`.
+
+## The SDK module
+
+The SDK works only in the browser, so create it on first use. This file also saves both tokens, because the SDK forgets them when the page reloads.
+
+```typescript lib/rmz.ts
+import { createStorefrontSDK, type SecureStorefrontSDK } from 'rmz-storefront-sdk';
+import type { ApiError, SignInResult, StoreCart, StoreProduct } from './rmz-types';
+
+const PUBLIC_KEY = process.env.NEXT_PUBLIC_RMZ_PUBLIC_KEY!;
+
+let sdk: SecureStorefrontSDK | undefined;
+
+export function getSdk(): SecureStorefrontSDK {
+  if (typeof window === 'undefined') {
+    throw new Error('Call getSdk() in the browser only.');
+  }
+  if (!sdk) {
+    sdk = createStorefrontSDK({ apiUrl: 'https://front.rmz.gg/api', publicKey: PUBLIC_KEY });
+    sdk.setCartToken(localStorage.getItem('rmz_cart_token'));
+    sdk.setAuthToken(localStorage.getItem('rmz_auth_token'));
+  }
+  return sdk;
+}
+
+// Every cart method returns the full cart. The SDK keeps the token in memory only.
+function saveCart(cart: unknown): StoreCart {
+  const current = cart as StoreCart;
+  localStorage.setItem('rmz_cart_token', current.cart_token);
+  return current;
+}
+
+export async function listProducts(page = 1) {
+  const { data, pagination } = await getSdk().products.getAll({ page, per_page: 12 });
+  return { products: data as unknown as StoreProduct[], pagination };
+}
+
+export const getCart = async () => saveCart(await getSdk().cart.get());
+export const addToCart = async (productId: number) => saveCart(await getSdk().cart.addItem(productId, 1));
+export const removeFromCart = async (productId: number) =>
+  saveCart(await getSdk().cart.removeItem(String(productId)));
+
+export const isSignedIn = () => Boolean(getSdk().getAuthToken());
+
+export function setAuthToken(token: string | null) {
+  getSdk().setAuthToken(token);
+  if (token) localStorage.setItem('rmz_auth_token', token);
+  else localStorage.removeItem('rmz_auth_token');
+}
+
+export async function verifyCode(code: string, sessionToken: string): Promise<SignInResult> {
+  const result = (await getSdk().auth.verifyOTP(code, sessionToken)) as unknown as SignInResult;
+  if ('token' in result) setAuthToken(result.token);
+  return result;
+}
+
+export async function startCheckout() {
+  const checkout = await getSdk().checkout.create();
+  if (checkout.type === 'payment_required') window.location.href = checkout.redirect_url!;
+  return checkout;
+}
+
+// The SDK throws plain objects, not Error instances.
+export function errorMessage(error: unknown): string {
+  return (error as ApiError)?.message ?? 'Something went wrong';
+}
+```
+
+## Cart state
+
+```tsx components/cart-provider.tsx
+'use client';
+
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { addToCart, errorMessage, getCart, removeFromCart } from '@/lib/rmz';
+import type { StoreCart } from '@/lib/rmz-types';
+
+interface CartState {
+  cart: StoreCart | null;
+  error: string | null;
+  add: (productId: number) => Promise<void>;
+  remove: (productId: number) => Promise<void>;
+  reload: () => Promise<void>;
+}
+
+const CartContext = createContext<CartState | null>(null);
+
+export function CartProvider({ children }: { children: ReactNode }) {
+  const [cart, setCart] = useState<StoreCart | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  async function run(action: () => Promise<StoreCart>) {
+    try {
+      setCart(await action());
+      setError(null);
+    } catch (e) {
+      setError(errorMessage(e));
+    }
+  }
+
+  useEffect(() => {
+    void run(getCart);
+  }, []);
+
+  const value: CartState = {
+    cart,
+    error,
+    add: (id) => run(() => addToCart(id)),
+    remove: (id) => run(() => removeFromCart(id)),
+    reload: () => run(getCart),
+  };
+  return <CartContext.Provider value={value}>{children}</CartContext.Provider>;
+}
+
+export function useCart() {
+  const value = useContext(CartContext);
+  if (!value) throw new Error('useCart must be used inside CartProvider');
+  return value;
+}
+```
+
+Wrap your app with it:
+
+```tsx app/layout.tsx
+import type { ReactNode } from 'react';
+import { CartProvider } from '@/components/cart-provider';
+
+export default function RootLayout({ children }: { children: ReactNode }) {
+  return (
+    <html lang="en">
+      <body>
+        <CartProvider>{children}</CartProvider>
+      </body>
+    </html>
+  );
+}
+```
+
+## Products
+
+```tsx components/product-list.tsx
+'use client';
+
+import { useEffect, useState } from 'react';
+import { errorMessage, listProducts } from '@/lib/rmz';
+import type { StoreProduct } from '@/lib/rmz-types';
+import { useCart } from './cart-provider';
+
+export function ProductList() {
+  const { add } = useCart();
+  const [products, setProducts] = useState<StoreProduct[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    listProducts()
+      .then(({ products }) => setProducts(products))
+      .catch((e) => setError(errorMessage(e)));
+  }, []);
+
+  if (error) return <p role="alert">{error}</p>;
+  if (!products) return <p>Loading products</p>;
+
+  return (
+    <ul>
+      {products.map((product) => (
+        <li key={product.id}>
+          {product.image && <img src={product.image.url} alt={product.image.alt_text ?? product.name} width={200} />}
+          <h2>{product.name}</h2>
+          <p>
+            {product.price.formatted} {product.price.currency}
+          </p>
+          <button disabled={!product.stock.is_in_stock} onClick={() => add(product.id)}>
+            {product.stock.is_in_stock ? 'Add to cart' : 'Out of stock'}
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+```
+
+Products with required custom fields, variants or plans need more input before they can be added. See [Cart](/storefront-sdk/cart#custom-fields).
+
+## Sign-in
+
+One form with three steps: phone, code, and details for a new customer.
+
+```tsx components/sign-in.tsx
+'use client';
+
+import { useState, type FormEvent } from 'react';
+import { errorMessage, getSdk, setAuthToken, verifyCode } from '@/lib/rmz';
+
+type Step = 'phone' | 'code' | 'details';
+
+export function SignIn({ onDone }: { onDone: () => void }) {
+  const [step, setStep] = useState<Step>('phone');
+  const [sessionToken, setSessionToken] = useState('');
+  const [error, setError] = useState<string | null>(null);
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const field = (name: string) => String(form.get(name) ?? '');
+    setError(null);
+
+    try {
+      if (step === 'phone') {
+        const { session_token } = await getSdk().auth.startPhoneAuth(field('phone'), '966');
+        setSessionToken(session_token);
+        setStep('code');
+      } else if (step === 'code') {
+        const result = await verifyCode(field('code'), sessionToken);
+        if ('token' in result) onDone();
+        else setStep('details');
+      } else {
+        const { token } = await getSdk().auth.completeRegistration({
+          firstName: field('firstName'),
+          lastName: field('lastName'),
+          email: field('email'),
+          sessionToken,
+        });
+        setAuthToken(token);
+        onDone();
+      }
+    } catch (e) {
+      setError(errorMessage(e));
+    }
+  }
+
+  return (
+    <form key={step} onSubmit={submit}>
+      {step === 'phone' && <input name="phone" type="tel" placeholder="5XXXXXXXX" required />}
+      {step === 'code' && <input name="code" inputMode="numeric" maxLength={8} placeholder="Code" required />}
+      {step === 'details' && (
+        <>
+          <input name="firstName" placeholder="First name" required />
+          <input name="lastName" placeholder="Last name" required />
+          <input name="email" type="email" placeholder="Email" required />
+        </>
+      )}
+      <button type="submit">Continue</button>
+      {error && <p role="alert">{error}</p>}
+    </form>
+  );
+}
+```
+
+## Cart and checkout
+
+```tsx components/cart.tsx
+'use client';
+
+import { useState } from 'react';
+import { errorMessage, isSignedIn, startCheckout } from '@/lib/rmz';
+import { useCart } from './cart-provider';
+import { SignIn } from './sign-in';
+
+export function Cart() {
+  const { cart, error, remove, reload } = useCart();
+  const [signIn, setSignIn] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+
+  async function checkout() {
+    if (!isSignedIn()) return setSignIn(true);
+    try {
+      const result = await startCheckout();
+      if (result.type === 'free_order') setMessage(`Order ${result.order_id} is complete`);
+    } catch (e) {
+      setMessage(errorMessage(e));
+    }
+  }
+
+  if (!cart) return <p>{error ?? 'Loading cart'}</p>;
+
+  return (
+    <section>
+      <h2>Cart ({cart.count})</h2>
+      {cart.items.map((item) => (
+        <p key={item.id}>
+          {item.name} x {item.quantity}: {item.total_price} {cart.currency}
+          <button onClick={() => remove(item.product_id)}>Remove</button>
+        </p>
+      ))}
+      <p>
+        Total: {cart.total} {cart.currency}
+      </p>
+      {signIn ? (
+        <SignIn
+          onDone={() => {
+            setSignIn(false);
+            void reload();
+          }}
+        />
+      ) : (
+        <button disabled={cart.count === 0} onClick={checkout}>
+          Check out
+        </button>
+      )}
+      {(message ?? error) && <p role="alert">{message ?? error}</p>}
+    </section>
+  );
+}
+```
+
+```tsx app/page.tsx
+import { Cart } from '@/components/cart';
+import { ProductList } from '@/components/product-list';
+
+export default function Page() {
+  return (
+    <main>
+      <ProductList />
+      <Cart />
+    </main>
+  );
+}
+```
+
+## The return page
+
+After payment, RMZ sends the customer to `/checkout` on your domain, with the checkout code in the address.
+
+```tsx app/checkout/page.tsx
+'use client';
+
+import { useEffect, useState } from 'react';
+import { errorMessage, getSdk } from '@/lib/rmz';
+
+interface CheckoutResult {
+  order: { id: number; total: string; status: string };
+}
+
+export default function CheckoutReturnPage() {
+  const [text, setText] = useState('Checking your payment');
+
+  useEffect(() => {
+    const code = new URLSearchParams(window.location.search).get('checkout');
+    if (!code) return setText('No checkout found');
+    getSdk()
+      .checkout.getResult(code)
+      .then((result) => {
+        const { order } = result as unknown as CheckoutResult;
+        setText(`Thank you. Order ${order.id} is ${order.status}.`);
+      })
+      .catch((e) => setText(errorMessage(e)));
+  }, []);
+
+  return <p>{text}</p>;
+}
+```
+
+While the payment is being confirmed, the result answers `404`. To ask again for a minute, use [`waitForResult()`](/storefront-sdk/checkout#the-return-page).
+
+## Server components
+
+The SDK doesn't work on the server. To render a page on the server, for example for search engines, call the API with the secret key. `server-only` stops the build if browser code imports this file.
+
+```typescript lib/rmz-server.ts
+import 'server-only';
+
+type Init = Omit<RequestInit, 'headers'> & { headers?: Record<string, string> };
+
+export async function storefrontApi<T>(path: string, init: Init = {}): Promise<T> {
+  const response = await fetch(`https://front.rmz.gg/api${path}`, {
+    ...init,
+    headers: {
+      Accept: 'application/json',
+      'Content-Type': 'application/json',
+      'X-Public-Key': process.env.NEXT_PUBLIC_RMZ_PUBLIC_KEY!,
+      'X-Secret-Key': process.env.RMZ_SECRET_KEY!,
+      'X-Timestamp': String(Math.floor(Date.now() / 1000)),
+      ...init.headers,
+    },
+  });
+  const body = await response.json();
+  if (!response.ok) throw new Error(body.message ?? `HTTP ${response.status}`);
+  return body.data as T;
+}
+```
+
+```tsx app/products/[slug]/page.tsx
+import { storefrontApi } from '@/lib/rmz-server';
+import type { StoreProduct } from '@/lib/rmz-types';
+
+export default async function ProductPage({ params }: { params: Promise<{ slug: string }> }) {
+  const { slug } = await params;
+  const product = await storefrontApi<StoreProduct>(`/products/${encodeURIComponent(slug)}`, { cache: 'no-store' });
+
+  return (
+    <article>
+      <h1>{product.name}</h1>
+      <p>
+        {product.price.formatted} {product.price.currency}
+      </p>
+    </article>
+  );
+}
+```
+
+## React with Vite
+
+Start from a Vite app with the `react-ts` template and install `rmz-storefront-sdk`. You don't need `server-only`, the `app` folder or `lib/rmz-server.ts`.
+
+Put the `lib` and `components` folders in `src`, and remove the `'use client'` lines. Save the return page as `src/components/checkout-return.tsx`.
+
+Put the public key in `.env.local`. Never put the secret key in a `VITE_` variable.
+
+```bash .env.local
+VITE_RMZ_PUBLIC_KEY=YOUR_PUBLIC_KEY
+```
+
+In `src/lib/rmz.ts`, read the key from that variable:
+
+```typescript
+const PUBLIC_KEY = import.meta.env.VITE_RMZ_PUBLIC_KEY;
+```
+
+Tell Vite what `@` means:
+
+```typescript vite.config.ts
+import react from '@vitejs/plugin-react';
+import { defineConfig } from 'vite';
+
+export default defineConfig({
+  plugins: [react()],
+  resolve: { alias: { '@': '/src' } },
+});
+```
+
+In `tsconfig.app.json`, add the same to `compilerOptions`:
+
+```json
+{
+  "paths": {
+    "@/*": ["./src/*"]
+  }
+}
+```
+
+Use the provider in your root component. With a router, add a `/checkout` route instead of the check below.
+
+```tsx src/App.tsx
+import { Cart } from '@/components/cart';
+import { CartProvider } from '@/components/cart-provider';
+import CheckoutReturnPage from '@/components/checkout-return';
+import { ProductList } from '@/components/product-list';
+
+export default function App() {
+  if (window.location.pathname === '/checkout') return <CheckoutReturnPage />;
+
+  return (
+    <CartProvider>
+      <ProductList />
+      <Cart />
+    </CartProvider>
+  );
+}
+```
+
+## The hook in the package
+
+The package exports `useStorefrontSDK()`. It isn't a React hook in a bundled app: it only memoizes when `window.React` exists. Use `getSdk()` as shown above.
+
+## Starter
+
+The [Next.js starter](https://github.com/Dokan-E-Commerce/rmz-storefront-nextjs) is a full storefront with search, account pages, wishlist and courses. It is pinned to Next.js 15.3.4, so update Next.js to a current patch release before you go live. See [Build a custom storefront](/guides/building-a-custom-storefront#start-from-the-starter).

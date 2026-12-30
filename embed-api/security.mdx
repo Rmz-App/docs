@@ -1,0 +1,77 @@
+---
+title: "Keys, domains and security"
+description: "Allowed domains, replacing your key, content security policy, and console messages for the embed."
+---
+
+## Public key
+
+Your key starts with `rmz_pk_`. It is safe in your HTML: it only shows your products and opens a checkout. It can't read orders, customers or settings.
+
+<Warning>
+  Never put a Merchant API token or a webhook secret in a web page. Only the `rmz_pk_` key is public.
+</Warning>
+
+### New key
+
+**New key** on the **Embed** page of your dashboard replaces the key **immediately**. Every code you pasted before stops working until you paste the new one. Those pages show that buying isn't available, and the console shows `KEY_CHANGED`.
+
+Use it when a website you don't control uses your code. To only choose where your code works, set allowed domains instead: your pages keep working.
+
+## Allowed domains
+
+With an empty list, your code works on any website. Add at least one domain and it works only there.
+
+| You add | It allows |
+|---------|-----------|
+| `example.com` | `example.com` and `www.example.com` |
+| `shop.example.com` | `shop.example.com` and `www.shop.example.com` |
+| `*.example.com` | Every subdomain, but not `example.com` itself |
+
+- `http`, `https` and ports make no difference.
+- Add `localhost` too while you develop, or your local page is refused.
+- [Plain links](/embed-api/overview#plain-link) are not limited by this list.
+
+## Content security policy
+
+If your website sends a `Content-Security-Policy` header, allow these addresses.
+
+| Directive | Allow |
+|-----------|-------|
+| `script-src` | `https://embed-js.rmz.gg` |
+| `frame-src` | `https://embed.rmz.gg` |
+| `connect-src` | `https://embed.rmz.gg` |
+| `img-src` | `https://embed.rmz.gg` `https://cdn.rmz.gg` |
+| `style-src` | `'unsafe-inline'` `https://fonts.googleapis.com` |
+| `font-src` | `https://fonts.gstatic.com` |
+
+```http
+Content-Security-Policy: default-src 'self'; script-src 'self' https://embed-js.rmz.gg; frame-src https://embed.rmz.gg; connect-src 'self' https://embed.rmz.gg; img-src 'self' https://embed.rmz.gg https://cdn.rmz.gg; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com
+```
+
+The two font addresses are optional. Without them the block uses the device's own font. Without `'unsafe-inline'` in `style-src` the blocks lose their look.
+
+You don't need to allow any payment provider. Payments run inside RMZ's own page.
+
+## Console messages
+
+When something is wrong, visitors see that buying isn't available. The reason is in the browser's console and starts with `[RMZ]`.
+
+| Code | Meaning | Fix |
+|------|---------|-----|
+| `KEY_MISSING` | The element has no key | Add `data-rmz-key` |
+| `KEY_CHANGED` | The key is no longer valid, or it is not the key of the product's store | Copy the new code from your dashboard |
+| `DOMAIN_NOT_ALLOWED` | This website is not on your list | Add it on the Embed page |
+| `PRODUCT_NOT_FOUND` | The product is hidden, deleted or from another store | Check `data-rmz-product` |
+| `EMBED_OFF` | Embed is switched off | Turn it on in your dashboard |
+| `BLOCKED_BY_CSP` | Your content security policy blocks RMZ | Allow the addresses above |
+| `BAD_CONFIG` | `data-rmz-config` is not valid JSON, so it was ignored | Check the quotes |
+
+```text
+[RMZ] DOMAIN_NOT_ALLOWED: This website is not on your allowed list. Add www.example.com in your RMZ dashboard, Embed page. https://rmz.gg/embed/llms.txt
+```
+
+## What to trust
+
+- The price always comes from RMZ. Changing the HTML can't change what the customer pays.
+- The customer signs in by confirming their phone with a code. Filling in their details never signs them in.
+- A browser event is not proof of payment. Use [webhooks](/webhooks/overview) and check the [signature](/webhooks/signature-verification).

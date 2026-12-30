@@ -1,0 +1,311 @@
+---
+title: "Work with products, orders and customers"
+description: "Change prices and stock, move orders forward, make coupons and prepare campaigns through MCP."
+---
+
+Changes need the **RMZ+** plan and the permission for that action. Requests on this page are the `params` of a `tools/call` request. Responses are the text of the result.
+
+Every change needs two arguments:
+
+- `store_id`: the `id` of the store in `list_stores`.
+- `idempotency_key`: 16 to 100 letters, digits, `-` or `_`. Use a new one for each change you intend, and the same one for each retry. See [Safe writes](/mcp/safe-writes).
+
+## Change a product
+
+Permission: `mcp:products:update`.
+
+```json
+{
+  "name": "update_product",
+  "arguments": {
+    "store_id": 9,
+    "idempotency_key": "backpack-price-2026-12-30",
+    "product_id": 22,
+    "data": {
+      "price": 199,
+      "stock": 45,
+      "stock_expected": 50
+    }
+  }
+}
+```
+
+```json
+{
+  "id": 22,
+  "store_id": 9,
+  "name": "Everyday backpack",
+  "slug": "everyday-backpack",
+  "type": "product",
+  "price": "199.00",
+  "cost_price": "80.00",
+  "stock": 45,
+  "status": 1,
+  "updated_at": "2026-12-30T04:07:55.000000Z"
+}
+```
+
+`stock_expected` is the stock you read before. If customers bought in the meantime, RMZ refuses the change and returns the new number.
+
+`status` is `1` for published and `2` for hidden. Fields you leave out do not change.
+
+The change is live at once, and RMZ asks for no extra confirmation. This includes prices and publishing.
+
+## Change several products
+
+Permission: `mcp:products:bulk`. First ask for a preview of 1 to 20 products:
+
+```json
+{
+  "name": "preview_bulk_product_updates",
+  "arguments": {
+    "store_id": 9,
+    "idempotency_key": "electronics-preview-1",
+    "items": [
+      {
+        "product_id": 10,
+        "data": {
+          "price": 549
+        }
+      },
+      {
+        "product_id": 11,
+        "data": {
+          "price": 449,
+          "stock": 12
+        }
+      }
+    ]
+  }
+}
+```
+
+```json
+{
+  "preview_id": "01a2c522-1abb-7f70-968a-eecb0100919c",
+  "expires_at": "2026-12-30T07:17:56+03:00",
+  "changes": [
+    {
+      "product_id": 10,
+      "before": {
+        "price": "599.00"
+      },
+      "after": {
+        "price": 549
+      }
+    },
+    {
+      "product_id": 11,
+      "before": {
+        "price": "479.00",
+        "stock": 9
+      },
+      "after": {
+        "price": 449,
+        "stock": 12
+      }
+    }
+  ],
+  "atomic": true,
+  "notice": "Review these exact changes before applying the preview. All records must still match; otherwise none are changed."
+}
+```
+
+Show it to the owner. Then apply it within 10 minutes:
+
+```json
+{
+  "name": "apply_bulk_product_updates",
+  "arguments": {
+    "store_id": 9,
+    "idempotency_key": "electronics-apply-001",
+    "preview_id": "01a2c522-1abb-7f70-968a-eecb0100919c"
+  }
+}
+```
+
+```json
+{
+  "atomic": true,
+  "updated_count": 2,
+  "results": [
+    {
+      "product_id": 10,
+      "status": "updated",
+      "product": {
+        "id": 10,
+        "store_id": 9,
+        "name": "Smart watch",
+        "slug": "smart-watch",
+        "type": "product",
+        "price": "549.00",
+        "cost_price": "431.84",
+        "stock": null,
+        "status": 1,
+        "updated_at": "2026-12-30T04:07:56.000000Z"
+      }
+    },
+    {
+      "product_id": 11,
+      "status": "updated",
+      "product": {
+        "id": 11,
+        "store_id": 9,
+        "name": "Instant camera",
+        "slug": "instant-camera",
+        "type": "product",
+        "price": "449.00",
+        "cost_price": "193.35",
+        "stock": 12,
+        "status": 1,
+        "updated_at": "2026-12-30T04:07:56.000000Z"
+      }
+    }
+  ]
+}
+```
+
+If any product changed after the preview, nothing is applied: `Invalid arguments. A product changed after preview. Nothing was applied; create a new preview.`
+
+## Move an order forward
+
+Permission: `mcp:orders:fulfill`.
+
+```json
+{
+  "name": "update_order_status",
+  "arguments": {
+    "store_id": 9,
+    "idempotency_key": "order-51-to-processing",
+    "record_id": 51,
+    "data": {
+      "expected_status": 2,
+      "status": 3
+    }
+  }
+}
+```
+
+```json
+{
+  "order_id": 51,
+  "current_status": 3
+}
+```
+
+`expected_status` protects you when someone else changed the order first. The customer may get the usual notification.
+
+| To do this | Use | Permission |
+|---|---|---|
+| Start work on a digital or service order (2 to 3) | `update_order_status` | `mcp:orders:fulfill` |
+| Ship a physical order | `create_order_shipment` | `mcp:orders:fulfill` |
+| Mark a shipment delivered | `deliver_order_shipment` | `mcp:orders:fulfill` |
+| Complete a paid digital order and deliver it | `complete_digital_order` | `mcp:orders:complete` |
+| Record a sale made outside RMZ | `create_manual_order` | `mcp:orders:create` |
+
+The last step of a buy-now-pay-later order must be done in the dashboard: `deliver_order_shipment` and `complete_digital_order` refuse these orders. There is also no tool to cancel or refund an order.
+
+## Create a coupon
+
+Permission: `mcp:coupons:write`. A coupon starts disabled unless you send `is_enabled: true`.
+
+```json
+{
+  "name": "create_coupon",
+  "arguments": {
+    "store_id": 9,
+    "idempotency_key": "coupon-welcome10-0001",
+    "data": {
+      "code": "WELCOME10",
+      "type": "percent",
+      "amount": 10,
+      "end_date": "2027-01-31",
+      "is_enabled": true
+    }
+  }
+}
+```
+
+```json
+{
+  "record_id": 7,
+  "status": "created"
+}
+```
+
+## Prepare and send a campaign
+
+Making a draft and sending it are two permissions. The draft needs `mcp:marketing:drafts`:
+
+```json
+{
+  "name": "create_broadcast",
+  "arguments": {
+    "store_id": 9,
+    "idempotency_key": "national-day-campaign-1",
+    "data": {
+      "name": "National Day",
+      "channel": "email",
+      "subject": "Two days only",
+      "message": "Everything is 20% off until Friday."
+    }
+  }
+}
+```
+
+```json
+{
+  "id": 2,
+  "name": "National Day",
+  "channel": "email",
+  "status": "draft",
+  "updated_at": "2026-12-30T04:07:57.000000Z"
+}
+```
+
+Check the audience and the cost with `get_broadcast_audience`. This one is shown without its `context` object:
+
+```json
+{
+  "data": {
+    "eligible_before_limit": 5,
+    "recipients": 5,
+    "cost": {
+      "is_free": false,
+      "price_per_message": 0.29,
+      "estimated_cost": 1.45,
+      "recipient_count": 5,
+      "balance_required": 1.45,
+      "current_balance": 6500.1,
+      "has_sufficient_balance": true,
+      "own_email": false
+    },
+    "currency": "SAR",
+    "notice": "Live estimate only. send_broadcast rechecks audience and the maximum cost before charging."
+  }
+}
+```
+
+To send it, call `send_broadcast` with `mcp:marketing:send`. It needs all of these in `data`:
+
+| Field | Meaning |
+|---|---|
+| `max_cost` | The most you agree to pay, in SAR |
+| `max_recipients` | The most customers to reach |
+| `expected_updated_at` | `updated_at` of the draft you reviewed |
+| `confirm_send` | `true` |
+
+RMZ checks the audience and the cost again before it starts. The cost comes out of the store balance. WhatsApp campaigns need an approved template.
+
+## Customers, reviews and complaints
+
+| To do this | Use | Permission |
+|---|---|---|
+| Ban or unban a customer | `update_customer` | `mcp:customers:write` |
+| Add customers from a list | `preview_customer_import`, then `apply_customer_import` | `mcp:customers:import` |
+| Publish, hide or answer a review | `update_review`, `reply_review` | `mcp:reviews:write` |
+| Answer a complaint | `reply_complaint` | `mcp:complaints:write` |
+
+A customer's name, contact details and balance cannot be changed through MCP. Nor can the rating or text of a review.
+
+See the full list in [Product tools](/mcp/tools/products) and [Order, customer and marketing tools](/mcp/tools/orders-and-customers).

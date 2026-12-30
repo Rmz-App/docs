@@ -1,88 +1,67 @@
 ---
-title: "Authentication"
-description: "OTP-based customer authentication flow for embed checkout."
+title: "Embed authentication"
+description: "Sign a customer in with a code sent to their phone."
 ---
 
-The Embed API uses an OTP (one-time password) flow to authenticate customers. This enables verified checkout without requiring the customer to have an existing account.
+A customer signs in with their phone number. You start a session, the customer types the 4-digit code they receive, and you get a token for the [checkout](/embed-api/checkout).
 
-## Authentication Flow
+<Note>
+  This endpoint exists for custom integrations that already use it. For anything new, use the [embed script](/embed-api/overview): it covers choices, plans, delivery and every payment method, and it stays up to date by itself.
+</Note>
 
-<Steps>
+1. [Start](#start) sends a code to the phone.
+2. [Verify](#verify-the-code) checks it. A known customer gets a token.
+3. A new customer needs one more step: [complete registration](#complete-registration).
 
-<Step title="Start session">
-  Send the customer's phone number to receive an OTP code via WhatsApp (with SMS fallback).
-</Step>
-
-<Step title="Verify OTP">
-  Submit the 4-digit code. If the customer exists, they are authenticated immediately. If new, they proceed to registration.
-</Step>
-
-<Step title="Complete registration (new customers only)">
-  Provide name and email to create the customer account.
-</Step>
-
-<Step title="Use token">
-  The returned Sanctum token is used for authenticated checkout endpoints.
-</Step>
-
-</Steps>
-
----
-
-## Start Authentication
-
-Sends an OTP code to the customer's phone number via WhatsApp, falling back to SMS if WhatsApp delivery fails.
-
-```
-POST /api/embed/auth/start
-```
-
-### Headers
+Every request takes these headers.
 
 | Header | Required | Description |
 |--------|----------|-------------|
-| `X-Embed-Key` | Yes | Your store's embed public key |
-| `Content-Type` | Yes | `application/json` |
+| `X-Embed-Key` | Yes | Your store's public embed key. You can send it as the `embed_key` parameter instead. |
+| `Origin` | If you limit domains | The website the request comes from. Browsers add it by themselves. |
+| `Accept-Language` | No | `ar` or `en`: the language of messages. Defaults to Arabic. |
 
-### Request Body
+## Start
 
-| Field | Type | Required | Description |
-|-------|------|----------|-------------|
-| `product_id` | integer | Yes | Product ID (must exist and be active) |
-| `country_code` | string | Yes | Phone country code (e.g., `966`, `+966`, `00966`) |
-| `phone` | string | Yes | Phone number without country code |
+<div className="flex items-center gap-2 mb-4">
+  <span className="px-2 py-1 bg-blue-100 text-blue-800 rounded text-sm font-mono font-bold">POST</span>
+  <code>https://embed.rmz.gg/api/embed/auth/start</code>
+</div>
+
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| `product_id` | integer | Yes | The product the customer is buying |
+| `country_code` | string | Yes | The country code in digits, such as `966` |
+| `phone` | string | Yes | The phone number without the country code |
 
 <CodeGroup>
 
 ```bash cURL
 curl -X POST "https://embed.rmz.gg/api/embed/auth/start" \
-  -H "X-Embed-Key: your_embed_public_key" \
+  -H "X-Embed-Key: rmz_pk_YOUR_KEY" \
   -H "Content-Type: application/json" \
-  -d '{
-    "product_id": 42,
-    "country_code": "966",
-    "phone": "501234567"
-  }'
+  -H "Accept: application/json" \
+  -H "Origin: https://www.example.com" \
+  -d '{"product_id": 9, "country_code": "966", "phone": "551234567"}'
 ```
 
 ```javascript JavaScript
-const response = await fetch("https://embed.rmz.gg/api/embed/auth/start", {
-  method: "POST",
+const response = await fetch('https://embed.rmz.gg/api/embed/auth/start', {
+  method: 'POST',
   headers: {
-    "X-Embed-Key": "your_embed_public_key",
-    "Content-Type": "application/json"
+    'X-Embed-Key': 'rmz_pk_YOUR_KEY',
+    'Content-Type': 'application/json',
+    'Accept': 'application/json'
   },
   body: JSON.stringify({
-    product_id: 42,
-    country_code: "966",
-    phone: "501234567"
+    "product_id": 9,
+    "country_code": "966",
+    "phone": "551234567"
   })
 });
 
-const { data } = await response.json();
-// Store session_token for subsequent requests
-console.log("Session:", data.session_token);
-console.log("Resend available in:", data.resend_cooldown, "seconds");
+const result = await response.json();
+console.log(response.status, result);
 ```
 
 ```python Python
@@ -91,186 +70,284 @@ import requests
 response = requests.post(
     "https://embed.rmz.gg/api/embed/auth/start",
     headers={
-        "X-Embed-Key": "your_embed_public_key",
-        "Content-Type": "application/json"
+        "X-Embed-Key": "rmz_pk_YOUR_KEY",
+        "Accept": "application/json",
+        "Origin": "https://www.example.com"
     },
     json={
-        "product_id": 42,
+        "product_id": 9,
         "country_code": "966",
-        "phone": "501234567"
-    }
+        "phone": "551234567"
+    },
+    timeout=15
 )
 
-data = response.json()["data"]
-session_token = data["session_token"]
+print(response.status_code, response.json())
 ```
 
 ```php PHP
-$response = Http::withHeaders([
-    'X-Embed-Key' => 'your_embed_public_key',
-])->post('https://embed.rmz.gg/api/embed/auth/start', [
-    'product_id' => 42,
-    'country_code' => '966',
-    'phone' => '501234567',
+<?php
+
+$ch = curl_init('https://embed.rmz.gg/api/embed/auth/start');
+curl_setopt_array($ch, [
+    CURLOPT_RETURNTRANSFER => true,
+    CURLOPT_POST => true,
+    CURLOPT_HTTPHEADER => [
+        'X-Embed-Key: rmz_pk_YOUR_KEY',
+        'Content-Type: application/json',
+        'Accept: application/json',
+        'Origin: https://www.example.com',
+    ],
+    CURLOPT_POSTFIELDS => json_encode([
+        'product_id' => 9,
+        'country_code' => '966',
+        'phone' => '551234567'
+    ]),
 ]);
 
-$data = $response->json()['data'];
-$sessionToken = $data['session_token'];
+$result = json_decode(curl_exec($ch), true);
+echo curl_getinfo($ch, CURLINFO_RESPONSE_CODE), PHP_EOL;
+print_r($result);
 ```
 
 </CodeGroup>
 
-### Success Response (200)
+### Success response (200)
 
 ```json
 {
   "success": true,
   "data": {
-    "session_token": "abc123def456...",
+    "session_token": "SESSION_TOKEN",
     "expires_in": 300,
     "resend_cooldown": 30,
-    "masked_phone": "+966 *****4567"
+    "masked_phone": "+966 *****4567",
+    "channel": "whatsapp"
   }
 }
 ```
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `session_token` | string | Session identifier for subsequent auth requests |
-| `expires_in` | integer | Session expiry in seconds (default: 300 = 5 minutes) |
-| `resend_cooldown` | integer | Seconds to wait before requesting a resend (default: 30) |
-| `masked_phone` | string | Partially masked phone number for display |
+| `session_token` | string | Send it in the next steps |
+| `expires_in` | integer | Seconds until the session ends |
+| `resend_cooldown` | integer | Seconds to wait before a new code |
+| `channel` | string | Where the code went: `whatsapp` or `sms` |
 
-### Error Responses
+| Status | `error_code` | When |
+|--------|--------------|------|
+| `403` | `PHONE_BLOCKED` | The phone number can't be used |
+| `404` | None | The product was not found |
+| `422` | None | A parameter is missing or wrong |
+| `429` | `RATE_LIMIT_EXCEEDED` | Too many codes: 10 a day for a phone, 50 a day for an IP address. See `retry_after`. |
+| `500` | None | The code could not be sent. Try again. |
 
-| Status | Error Code | Description |
-|--------|------------|-------------|
-| 403 | `PHONE_BLOCKED` | Phone number is blacklisted |
-| 429 | `RATE_LIMIT_EXCEEDED` | Too many OTP requests (includes `retry_after` in seconds) |
-| 422 | - | Validation error |
-| 404 | - | Product not found |
+## Resend the code
 
----
+<div className="flex items-center gap-2 mb-4">
+  <span className="px-2 py-1 bg-blue-100 text-blue-800 rounded text-sm font-mono font-bold">POST</span>
+  <code>https://embed.rmz.gg/api/embed/auth/resend</code>
+</div>
 
-## Resend OTP
-
-Resend the verification code via SMS. The original code is replaced with a new one.
-
-```
-POST /api/embed/auth/resend
-```
-
-### Request Body
-
-| Field | Type | Required | Description |
-|-------|------|----------|-------------|
-| `session_token` | string | Yes | The session token from the start response |
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| `session_token` | string | Yes | From the start step |
 
 <CodeGroup>
 
 ```bash cURL
 curl -X POST "https://embed.rmz.gg/api/embed/auth/resend" \
-  -H "X-Embed-Key: your_embed_public_key" \
+  -H "X-Embed-Key: rmz_pk_YOUR_KEY" \
   -H "Content-Type: application/json" \
-  -d '{"session_token": "abc123def456..."}'
+  -H "Accept: application/json" \
+  -H "Origin: https://www.example.com" \
+  -d '{"session_token": "SESSION_TOKEN"}'
 ```
 
 ```javascript JavaScript
-const response = await fetch("https://embed.rmz.gg/api/embed/auth/resend", {
-  method: "POST",
+const response = await fetch('https://embed.rmz.gg/api/embed/auth/resend', {
+  method: 'POST',
   headers: {
-    "X-Embed-Key": "your_embed_public_key",
-    "Content-Type": "application/json"
+    'X-Embed-Key': 'rmz_pk_YOUR_KEY',
+    'Content-Type': 'application/json',
+    'Accept': 'application/json'
   },
-  body: JSON.stringify({ session_token: sessionToken })
+  body: JSON.stringify({
+    "session_token": "SESSION_TOKEN"
+  })
 });
+
+const result = await response.json();
+console.log(response.status, result);
+```
+
+```python Python
+import requests
+
+response = requests.post(
+    "https://embed.rmz.gg/api/embed/auth/resend",
+    headers={
+        "X-Embed-Key": "rmz_pk_YOUR_KEY",
+        "Accept": "application/json",
+        "Origin": "https://www.example.com"
+    },
+    json={
+        "session_token": "SESSION_TOKEN"
+    },
+    timeout=15
+)
+
+print(response.status_code, response.json())
+```
+
+```php PHP
+<?php
+
+$ch = curl_init('https://embed.rmz.gg/api/embed/auth/resend');
+curl_setopt_array($ch, [
+    CURLOPT_RETURNTRANSFER => true,
+    CURLOPT_POST => true,
+    CURLOPT_HTTPHEADER => [
+        'X-Embed-Key: rmz_pk_YOUR_KEY',
+        'Content-Type: application/json',
+        'Accept: application/json',
+        'Origin: https://www.example.com',
+    ],
+    CURLOPT_POSTFIELDS => json_encode([
+        'session_token' => 'SESSION_TOKEN'
+    ]),
+]);
+
+$result = json_decode(curl_exec($ch), true);
+echo curl_getinfo($ch, CURLINFO_RESPONSE_CODE), PHP_EOL;
+print_r($result);
 ```
 
 </CodeGroup>
 
-### Success Response (200)
+### Success response (200)
 
 ```json
 {
   "success": true,
   "data": {
     "message": "Verification code sent via SMS",
-    "resend_cooldown": 30
+    "resend_cooldown": 30,
+    "channel": "whatsapp"
   }
 }
 ```
 
-### Error Responses
+The old code stops working. Wrong attempts so far still count. Read `channel` to know where the code went: the message always says SMS.
 
-| Status | Error Code | Description |
-|--------|------------|-------------|
-| 404 | - | Session not found |
-| 400 | `SESSION_EXPIRED` | Session has expired, start again |
-| 400 | - | Session already verified |
-| 429 | `COOLDOWN_ACTIVE` | Cooldown period active (includes `retry_after`) |
-| 429 | `RATE_LIMIT_EXCEEDED` | Too many resend attempts |
+| Status | `error_code` | When |
+|--------|--------------|------|
+| `400` | `SESSION_EXPIRED` | The session ended. Start again. |
+| `400` | None | `Session already verified` |
+| `404` | None | `Session not found` |
+| `429` | `COOLDOWN_ACTIVE` | Less than 30 seconds since the last code. See `retry_after`. |
+| `429` | `RATE_LIMIT_EXCEEDED` | More than 3 in 10 minutes for a phone, or 20 a day for an IP address |
+| `500` | None | The code could not be sent. Try again. |
 
-<Warning>
-  Resends always go via SMS, not WhatsApp. The verification code is regenerated on each resend, so only the latest code is valid.
-</Warning>
-
----
-
-## Verify OTP
-
-Submit the 4-digit OTP code to verify the customer's phone number.
-
-```
-POST /api/embed/auth/verify
+```json
+{
+  "success": false,
+  "message": "Please wait before requesting another code",
+  "error_code": "COOLDOWN_ACTIVE",
+  "retry_after": 30
+}
 ```
 
-### Request Body
+## Verify the code
 
-| Field | Type | Required | Description |
-|-------|------|----------|-------------|
-| `session_token` | string | Yes | The session token from the start response |
-| `code` | string | Yes | The 4-digit verification code |
+<div className="flex items-center gap-2 mb-4">
+  <span className="px-2 py-1 bg-blue-100 text-blue-800 rounded text-sm font-mono font-bold">POST</span>
+  <code>https://embed.rmz.gg/api/embed/auth/verify</code>
+</div>
+
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| `session_token` | string | Yes | From the start step |
+| `code` | string | Yes | The 4 digits. Send a string: it may start with `0`. |
 
 <CodeGroup>
 
 ```bash cURL
 curl -X POST "https://embed.rmz.gg/api/embed/auth/verify" \
-  -H "X-Embed-Key: your_embed_public_key" \
+  -H "X-Embed-Key: rmz_pk_YOUR_KEY" \
   -H "Content-Type: application/json" \
-  -d '{
-    "session_token": "abc123def456...",
-    "code": "1234"
-  }'
+  -H "Accept: application/json" \
+  -H "Origin: https://www.example.com" \
+  -d '{"session_token": "SESSION_TOKEN", "code": "1234"}'
 ```
 
 ```javascript JavaScript
-const response = await fetch("https://embed.rmz.gg/api/embed/auth/verify", {
-  method: "POST",
+const response = await fetch('https://embed.rmz.gg/api/embed/auth/verify', {
+  method: 'POST',
   headers: {
-    "X-Embed-Key": "your_embed_public_key",
-    "Content-Type": "application/json"
+    'X-Embed-Key': 'rmz_pk_YOUR_KEY',
+    'Content-Type': 'application/json',
+    'Accept': 'application/json'
   },
   body: JSON.stringify({
-    session_token: sessionToken,
-    code: "1234"
+    "session_token": "SESSION_TOKEN",
+    "code": "1234"
   })
 });
 
 const result = await response.json();
+console.log(response.status, result);
+```
 
-if (result.data.status === "authenticated") {
-  // Existing customer - save token and proceed to checkout
-  const token = result.data.token;
-} else if (result.data.status === "needs_registration") {
-  // New customer - show registration form
-}
+```python Python
+import requests
+
+response = requests.post(
+    "https://embed.rmz.gg/api/embed/auth/verify",
+    headers={
+        "X-Embed-Key": "rmz_pk_YOUR_KEY",
+        "Accept": "application/json",
+        "Origin": "https://www.example.com"
+    },
+    json={
+        "session_token": "SESSION_TOKEN",
+        "code": "1234"
+    },
+    timeout=15
+)
+
+print(response.status_code, response.json())
+```
+
+```php PHP
+<?php
+
+$ch = curl_init('https://embed.rmz.gg/api/embed/auth/verify');
+curl_setopt_array($ch, [
+    CURLOPT_RETURNTRANSFER => true,
+    CURLOPT_POST => true,
+    CURLOPT_HTTPHEADER => [
+        'X-Embed-Key: rmz_pk_YOUR_KEY',
+        'Content-Type: application/json',
+        'Accept: application/json',
+        'Origin: https://www.example.com',
+    ],
+    CURLOPT_POSTFIELDS => json_encode([
+        'session_token' => 'SESSION_TOKEN',
+        'code' => '1234'
+    ]),
+]);
+
+$result = json_decode(curl_exec($ch), true);
+echo curl_getinfo($ch, CURLINFO_RESPONSE_CODE), PHP_EOL;
+print_r($result);
 ```
 
 </CodeGroup>
 
-### Success Response - Existing Customer (200)
+### Success response (200)
 
-If the customer already exists in this store (or in another store on the platform), they are authenticated immediately:
+A known customer:
 
 ```json
 {
@@ -278,44 +355,39 @@ If the customer already exists in this store (or in another store on the platfor
   "data": {
     "status": "authenticated",
     "customer": {
-      "id": 1234,
-      "firstName": "Ahmed",
-      "lastName": "Ali",
-      "email": "ahmed@example.com",
-      "phone": "501234567",
-      "country_code": "966"
+      "id": 29,
+      "firstName": "Sara",
+      "lastName": "Ahmed",
+      "email": "sara@example.com",
+      "phone": "551234567",
+      "country_code": 966
     },
-    "token": "1|abc123xyz..."
+    "token": "YOUR_CUSTOMER_TOKEN"
   }
 }
 ```
 
-### Success Response - New Customer (200)
-
-If no customer record exists for this phone number, the response indicates registration is needed:
+A new customer. Decide by `status`, because someone who is new to your store can already be known to RMZ:
 
 ```json
 {
   "success": true,
   "data": {
     "status": "needs_registration",
-    "session_token": "abc123def456..."
+    "session_token": "SESSION_TOKEN"
   }
 }
 ```
 
-### Error Responses
-
-| Status | Error Code | Description |
-|--------|------------|-------------|
-| 404 | - | Session not found |
-| 400 | `SESSION_EXPIRED` | Session has expired |
-| 400 | - | Session already verified |
-| 400 | `INVALID_CODE` | Wrong code (includes `remaining_attempts` and optional `cooldown_seconds`) |
-| 400 | `MAX_ATTEMPTS_REACHED` | Too many failed attempts, request a new code |
-| 429 | `COOLDOWN_ACTIVE` | Must wait before retrying (includes `retry_after`) |
-
-**Invalid code response example:**
+| Status | `error_code` | When |
+|--------|--------------|------|
+| `400` | `INVALID_CODE` | The code is wrong. See `remaining_attempts` and `cooldown_seconds`. |
+| `400` | `MAX_ATTEMPTS_REACHED` | Too many wrong codes. The third wrong code still answers `INVALID_CODE`, with `remaining_attempts` `0`. Start again. |
+| `400` | `SESSION_EXPIRED` | The session ended. Start again. |
+| `400` | None | `Session already verified` |
+| `404` | None | `Session not found` |
+| `422` | None | The code is not 4 characters |
+| `429` | `COOLDOWN_ACTIVE` | A wrong code was sent moments ago. Wait `retry_after` seconds. |
 
 ```json
 {
@@ -323,149 +395,222 @@ If no customer record exists for this phone number, the response indicates regis
   "message": "Invalid verification code",
   "error_code": "INVALID_CODE",
   "remaining_attempts": 2,
-  "cooldown_seconds": null
+  "cooldown_seconds": 5
 }
 ```
 
-<Note>
-  Customers get 3 attempts per OTP code. After exhausting all attempts, they must request a new code via the resend endpoint.
-</Note>
+## Complete registration
 
----
+<div className="flex items-center gap-2 mb-4">
+  <span className="px-2 py-1 bg-blue-100 text-blue-800 rounded text-sm font-mono font-bold">POST</span>
+  <code>https://embed.rmz.gg/api/embed/auth/complete</code>
+</div>
 
-## Complete Registration
-
-Register a new customer after successful OTP verification. Only callable when the verify response returned `status: "needs_registration"`.
-
-```
-POST /api/embed/auth/complete
-```
-
-### Request Body
-
-| Field | Type | Required | Description |
-|-------|------|----------|-------------|
-| `session_token` | string | Yes | The verified session token |
-| `firstName` | string | Yes | Customer first name (max 100 characters) |
-| `lastName` | string | Yes | Customer last name (max 100 characters) |
-| `email` | string | Yes | Customer email address |
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| `session_token` | string | Yes | From the verify step |
+| `firstName` | string | Yes | Up to 100 characters |
+| `lastName` | string | Yes | Up to 100 characters |
+| `email` | string | Yes | Up to 255 characters. Temporary email addresses are refused. |
 
 <CodeGroup>
 
 ```bash cURL
 curl -X POST "https://embed.rmz.gg/api/embed/auth/complete" \
-  -H "X-Embed-Key: your_embed_public_key" \
+  -H "X-Embed-Key: rmz_pk_YOUR_KEY" \
   -H "Content-Type: application/json" \
-  -d '{
-    "session_token": "abc123def456...",
-    "firstName": "Ahmed",
-    "lastName": "Ali",
-    "email": "ahmed@example.com"
-  }'
+  -H "Accept: application/json" \
+  -H "Origin: https://www.example.com" \
+  -d '{"session_token": "SESSION_TOKEN", "firstName": "Sara", "lastName": "Ahmed", "email": "sara@example.com"}'
 ```
 
 ```javascript JavaScript
-const response = await fetch("https://embed.rmz.gg/api/embed/auth/complete", {
-  method: "POST",
+const response = await fetch('https://embed.rmz.gg/api/embed/auth/complete', {
+  method: 'POST',
   headers: {
-    "X-Embed-Key": "your_embed_public_key",
-    "Content-Type": "application/json"
+    'X-Embed-Key': 'rmz_pk_YOUR_KEY',
+    'Content-Type': 'application/json',
+    'Accept': 'application/json'
   },
   body: JSON.stringify({
-    session_token: sessionToken,
-    firstName: "Ahmed",
-    lastName: "Ali",
-    email: "ahmed@example.com"
+    "session_token": "SESSION_TOKEN",
+    "firstName": "Sara",
+    "lastName": "Ahmed",
+    "email": "sara@example.com"
   })
 });
 
-const { data } = await response.json();
-const token = data.token; // Save for checkout
+const result = await response.json();
+console.log(response.status, result);
+```
+
+```python Python
+import requests
+
+response = requests.post(
+    "https://embed.rmz.gg/api/embed/auth/complete",
+    headers={
+        "X-Embed-Key": "rmz_pk_YOUR_KEY",
+        "Accept": "application/json",
+        "Origin": "https://www.example.com"
+    },
+    json={
+        "session_token": "SESSION_TOKEN",
+        "firstName": "Sara",
+        "lastName": "Ahmed",
+        "email": "sara@example.com"
+    },
+    timeout=15
+)
+
+print(response.status_code, response.json())
+```
+
+```php PHP
+<?php
+
+$ch = curl_init('https://embed.rmz.gg/api/embed/auth/complete');
+curl_setopt_array($ch, [
+    CURLOPT_RETURNTRANSFER => true,
+    CURLOPT_POST => true,
+    CURLOPT_HTTPHEADER => [
+        'X-Embed-Key: rmz_pk_YOUR_KEY',
+        'Content-Type: application/json',
+        'Accept: application/json',
+        'Origin: https://www.example.com',
+    ],
+    CURLOPT_POSTFIELDS => json_encode([
+        'session_token' => 'SESSION_TOKEN',
+        'firstName' => 'Sara',
+        'lastName' => 'Ahmed',
+        'email' => 'sara@example.com'
+    ]),
+]);
+
+$result = json_decode(curl_exec($ch), true);
+echo curl_getinfo($ch, CURLINFO_RESPONSE_CODE), PHP_EOL;
+print_r($result);
 ```
 
 </CodeGroup>
 
-### Success Response (200)
+### Success response (200)
 
 ```json
 {
   "success": true,
   "data": {
     "customer": {
-      "id": 5678,
-      "firstName": "Ahmed",
-      "lastName": "Ali",
-      "email": "ahmed@example.com",
-      "phone": "501234567",
+      "id": 29,
+      "firstName": "Sara",
+      "lastName": "Ahmed",
+      "email": "sara@example.com",
+      "phone": "551234567",
       "country_code": "966"
     },
-    "token": "1|xyz789abc..."
+    "token": "YOUR_CUSTOMER_TOKEN"
   }
 }
 ```
 
-### Error Responses
+| Status | Message | When |
+|--------|---------|------|
+| `400` | `Invalid or expired session` | The phone was not verified in this session |
+| `400` | `Session expired. Please start again.` | The session ended. `error_code` is `SESSION_EXPIRED`. |
+| `400` | `Registration not allowed for this session` | This session already registered a customer |
+| `422` | `This email is already registered in this store with another phone number` | Ask for another email, or sign in with the other phone |
+| `422` | `Please fill all required fields` | A parameter is missing or wrong. See `errors`. |
 
-| Status | Description |
-|--------|-------------|
-| 400 | Invalid or expired session |
-| 400 | Registration not allowed for this session (already used) |
-| 422 | Validation error (missing fields, invalid email) |
+## Check a saved token
 
----
+<div className="flex items-center gap-2 mb-4">
+  <span className="px-2 py-1 bg-blue-100 text-blue-800 rounded text-sm font-mono font-bold">POST</span>
+  <code>https://embed.rmz.gg/api/embed/auth/validate</code>
+</div>
 
-## Validate Token
+Send the token as `Authorization: Bearer YOUR_CUSTOMER_TOKEN` to see whether it still works.
 
-Check if a previously saved token is still valid for a specific product. Use this to restore a customer's session without re-authenticating.
-
-```
-POST /api/embed/auth/validate
-```
-
-### Headers
-
-| Header | Required | Description |
-|--------|----------|-------------|
-| `Authorization` | Yes | `Bearer <token>` |
-| `X-Embed-Key` | Yes | Your store's embed public key |
-
-### Request Body
-
-| Field | Type | Required | Description |
-|-------|------|----------|-------------|
-| `product_id` | integer | Yes | The product ID to validate the token against |
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| `product_id` | integer | Yes | The product the customer is buying |
 
 <CodeGroup>
 
 ```bash cURL
 curl -X POST "https://embed.rmz.gg/api/embed/auth/validate" \
-  -H "Authorization: Bearer 1|abc123xyz..." \
-  -H "X-Embed-Key: your_embed_public_key" \
+  -H "X-Embed-Key: rmz_pk_YOUR_KEY" \
+  -H "Authorization: Bearer YOUR_CUSTOMER_TOKEN" \
   -H "Content-Type: application/json" \
-  -d '{"product_id": 42}'
+  -H "Accept: application/json" \
+  -H "Origin: https://www.example.com" \
+  -d '{"product_id": 9}'
 ```
 
 ```javascript JavaScript
-const response = await fetch("https://embed.rmz.gg/api/embed/auth/validate", {
-  method: "POST",
+const response = await fetch('https://embed.rmz.gg/api/embed/auth/validate', {
+  method: 'POST',
   headers: {
-    "Authorization": `Bearer ${savedToken}`,
-    "X-Embed-Key": "your_embed_public_key",
-    "Content-Type": "application/json"
+    'X-Embed-Key': 'rmz_pk_YOUR_KEY',
+    'Authorization': 'Bearer YOUR_CUSTOMER_TOKEN',
+    'Content-Type': 'application/json',
+    'Accept': 'application/json'
   },
-  body: JSON.stringify({ product_id: 42 })
+  body: JSON.stringify({
+    "product_id": 9
+  })
 });
 
-const { data } = await response.json();
-if (data.valid) {
-  // Token is valid, skip auth flow
-  console.log("Welcome back,", data.customer.firstName);
-}
+const result = await response.json();
+console.log(response.status, result);
+```
+
+```python Python
+import requests
+
+response = requests.post(
+    "https://embed.rmz.gg/api/embed/auth/validate",
+    headers={
+        "X-Embed-Key": "rmz_pk_YOUR_KEY",
+        "Authorization": "Bearer YOUR_CUSTOMER_TOKEN",
+        "Accept": "application/json",
+        "Origin": "https://www.example.com"
+    },
+    json={
+        "product_id": 9
+    },
+    timeout=15
+)
+
+print(response.status_code, response.json())
+```
+
+```php PHP
+<?php
+
+$ch = curl_init('https://embed.rmz.gg/api/embed/auth/validate');
+curl_setopt_array($ch, [
+    CURLOPT_RETURNTRANSFER => true,
+    CURLOPT_POST => true,
+    CURLOPT_HTTPHEADER => [
+        'X-Embed-Key: rmz_pk_YOUR_KEY',
+        'Authorization: Bearer YOUR_CUSTOMER_TOKEN',
+        'Content-Type: application/json',
+        'Accept: application/json',
+        'Origin: https://www.example.com',
+    ],
+    CURLOPT_POSTFIELDS => json_encode([
+        'product_id' => 9
+    ]),
+]);
+
+$result = json_decode(curl_exec($ch), true);
+echo curl_getinfo($ch, CURLINFO_RESPONSE_CODE), PHP_EOL;
+print_r($result);
 ```
 
 </CodeGroup>
 
-### Success Response (200)
+### Success response (200)
 
 ```json
 {
@@ -473,25 +618,28 @@ if (data.valid) {
   "data": {
     "valid": true,
     "customer": {
-      "id": 1234,
-      "firstName": "Ahmed",
-      "lastName": "Ali",
-      "email": "ahmed@example.com",
-      "phone": "501234567",
-      "country_code": "966"
+      "id": 29,
+      "firstName": "Sara",
+      "lastName": "Ahmed",
+      "email": "sara@example.com",
+      "phone": "551234567",
+      "country_code": 966
     }
   }
 }
 ```
 
-### Error Responses
+`country_code` can be a number or a string. Accept both.
 
-| Status | Description |
-|--------|-------------|
-| 401 | Invalid or expired token |
-| 403 | Token not valid for this product (customer belongs to a different store) |
-| 422 | Invalid product ID |
+| Status | Message | When |
+|--------|---------|------|
+| `401` | `Authentication is required` | The token is missing or no longer valid |
+| `403` | `Token not valid for this product` | The token belongs to another store |
+| `404` | `Product not found` | The product was not found |
+| `422` | `Invalid request` | `product_id` is missing |
 
-<Tip>
-  Store the authentication token in `localStorage` and call this endpoint when the embed widget loads. If the token is valid, skip the OTP flow entirely and go straight to checkout.
-</Tip>
+<Warning>
+  The token acts for the customer in the checkout. Keep it out of addresses, logs and other scripts.
+</Warning>
+
+See also the [errors on every endpoint](/embed-api/overview#errors-on-every-endpoint).

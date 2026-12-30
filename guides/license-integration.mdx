@@ -1,206 +1,56 @@
 ---
-title: "License Integration"
-description: "Add license key verification to your software using the RMZ licensing system."
+title: "Add license keys to your software"
+description: "Sell your software with license keys: create the product, check keys when the app starts, and handle every case."
 ---
 
-RMZ provides a complete software licensing system. Customers buy a license key from your store, and your software verifies it with a single API call. This guide covers setup, implementation, and best practices.
+This guide takes you from an empty product to software that checks its own license. It takes three things: a license product, a check when your software starts, and a clear message when the key isn't valid.
 
-## How It Works
+<Note>
+  License products need the RMZ+ plan. You can upgrade from your [dashboard](https://app.rmz.gg).
+</Note>
 
-<Steps>
+## Step 1: Create the license product
 
-<Step title="Create a license product">
-  In your store dashboard, create a product with type **Software License**. Configure the lock type, max activations, and pricing plans.
-</Step>
+In your dashboard, go to **Products** and create a product with the type **License**. Fill in **License settings**:
 
-<Step title="Customer purchases">
-  When a customer buys the product, a license key is automatically generated and delivered (e.g., `MYAPP-XXXX-XXXX-XXXX-XXXX`).
-</Step>
+| Setting | Values | What it does |
+|---------|--------|--------------|
+| **Lock key to** | No lock, Device ID (HWID), IP address | What a key is tied to. See [Lock types](/licensing/lock-types). |
+| **Key prefix** | Up to 8 English letters and digits | The start of each key. `NOVA` gives keys like `NOVA-7K2M-QX4D-9RTB-H5WC`. If you leave it empty, keys start with `LIC`. |
+| **Max activations** | 0 to 100 | How many devices or IP addresses can use one key. `0` means unlimited. See [Activations](/licensing/activations). |
+| **License duration** | Lifetime, or a fixed period of 1 to 3,650 days | Has no effect on keys sold on a plan or issued by you. Their end date comes from the plan or from the date you choose. See [Plans and duration](/licensing/plans-and-duration). |
+| **Encrypted responses (E2EE)** | On or off | Encrypts every license answer with a key that only you have. See [Encrypted responses](/licensing/e2ee). |
 
-<Step title="Your software verifies">
-  Your application calls the RMZ license verification API with the key. The API validates the key and auto-activates the device.
-</Step>
+Then add at least one plan under **Subscription plans**. Your store can't sell a license product without one.
 
-<Step title="API responds">
-  You receive the license status, plan details, activation count, and expiry information.
-</Step>
+### Which lock should you choose?
 
-</Steps>
+| Your product | Lock key to |
+|--------------|-------------|
+| A desktop app or a script people run on their own computer | **Device ID (HWID)** |
+| A website, a bot or a game server script | **IP address** |
+| Something where sharing the key is fine | **No lock** |
 
-## Reference Repository
+## Step 2: Issue a test key
 
-Full working examples in Python, PHP, JavaScript, and Lua (FiveM) are available at:
+Go to **Licenses** and select **Issue keys**. Choose your product and create one key. You don't need to place an order.
 
-```
-https://github.com/Rmz-App/rmz-license-examples
-```
+## Step 3: Check the key
 
----
+Your software sends one request. It checks the key and activates the device:
 
-## Step 1: Create a License Product
-
-In your store dashboard, go to **Products > New Product** and configure:
-
-| Setting | Description |
-|---------|-------------|
-| **Type** | Software License |
-| **Key prefix** | A short prefix for generated keys (e.g., `MYAPP` produces `MYAPP-XXXX-XXXX-XXXX-XXXX`) |
-| **Lock type** | How keys are bound to devices (see below) |
-| **Max activations** | How many devices can use a single key (0 = unlimited) |
-| **Plans** | Duration-based pricing tiers (monthly, yearly, lifetime, etc.) |
-| **E2EE** | Optional end-to-end encryption for API responses |
-
-### Lock Types
-
-<CardGroup cols={3}>
-  <Card title="none">
-    Key-only verification. No device binding. Any device can use the key. Best for simple products.
-  </Card>
-  <Card title="hwid">
-    Locks to a hardware ID (machine fingerprint). Each unique HWID uses an activation slot. Best for desktop software.
-  </Card>
-  <Card title="ip">
-    Locks to the caller's IP address. Each unique IP uses a slot. Best for server-side applications.
-  </Card>
-</CardGroup>
-
----
-
-## Step 2: Implement Verification
-
-The verification endpoint validates the key and auto-activates the device in a single call.
-
-```
-POST https://license.rmz.gg/verify
+```bash
+curl -X POST https://license.rmz.gg/verify \
+  -H "Content-Type: application/json" \
+  -H "Accept: application/json" \
+  -d '{
+    "product_id": 123,
+    "license_key": "NOVA-7K2M-QX4D-9RTB-H5WC",
+    "hwid": "a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4"
+  }'
 ```
 
-### Request
-
-| Field | Type | Required | Description |
-|-------|------|----------|-------------|
-| `product_id` | integer | Yes | Your product ID from the dashboard |
-| `license_key` | string | Yes | The customer's license key |
-| `hwid` | string | Conditional | Required when lock type is `hwid` |
-
-### Implementation Examples
-
-<CodeGroup>
-
-```javascript Node.js
-async function verifyLicense(licenseKey, hwid) {
-  const response = await fetch("https://license.rmz.gg/verify", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      product_id: YOUR_PRODUCT_ID,
-      license_key: licenseKey,
-      hwid: hwid // Optional for 'none' and 'ip' lock types
-    })
-  });
-
-  const result = await response.json();
-
-  if (result.success) {
-    console.log("License valid!");
-    console.log("Product:", result.data.product.name);
-    console.log("Status:", result.data.status);
-    console.log("Expires:", result.data.expires_at || "Never (lifetime)");
-    console.log("Activations:", `${result.data.activations.current}/${result.data.activations.max || "unlimited"}`);
-    return result.data;
-  } else {
-    console.error("License invalid:", result.error, result.message);
-    return null;
-  }
-}
-```
-
-```python Python
-import requests
-
-def verify_license(license_key, hwid=None):
-    payload = {
-        "product_id": YOUR_PRODUCT_ID,
-        "license_key": license_key,
-    }
-    if hwid:
-        payload["hwid"] = hwid
-
-    response = requests.post(
-        "https://license.rmz.gg/verify",
-        json=payload
-    )
-    result = response.json()
-
-    if result.get("success"):
-        data = result["data"]
-        print(f"License valid! Product: {data['product']['name']}")
-        print(f"Status: {data['status']}")
-        print(f"Expires: {data['expires_at'] or 'Never (lifetime)'}")
-        return data
-    else:
-        print(f"License invalid: {result['error']} - {result['message']}")
-        return None
-```
-
-```php PHP
-<?php
-
-function verifyLicense(string $licenseKey, ?string $hwid = null): ?array
-{
-    $payload = [
-        'product_id' => YOUR_PRODUCT_ID,
-        'license_key' => $licenseKey,
-    ];
-
-    if ($hwid) {
-        $payload['hwid'] = $hwid;
-    }
-
-    $response = json_decode(file_get_contents(
-        'https://license.rmz.gg/verify',
-        false,
-        stream_context_create([
-            'http' => [
-                'method' => 'POST',
-                'header' => 'Content-Type: application/json',
-                'content' => json_encode($payload),
-            ]
-        ])
-    ), true);
-
-    if ($response['success']) {
-        echo "License valid! " . $response['data']['product']['name'] . "\n";
-        return $response['data'];
-    }
-
-    echo "Invalid: " . $response['error'] . "\n";
-    return null;
-}
-```
-
-```lua FiveM (Lua)
-PerformHttpRequest("https://license.rmz.gg/verify", function(code, text)
-    local result = json.decode(text)
-
-    if code == 200 and result.success then
-        print("License valid: " .. result.data.product.name)
-        print("Status: " .. result.data.status)
-        -- Allow resource to start
-    else
-        print("License invalid: " .. (result.error or "unknown"))
-        -- Stop resource
-        StopResource(GetCurrentResourceName())
-    end
-end, "POST", json.encode({
-    product_id = YOUR_PRODUCT_ID,
-    license_key = GetConvar("license_key", ""),
-    hwid = GetConvar("sv_licenseKeyToken", "")
-}), { ["Content-Type"] = "application/json" })
-```
-
-</CodeGroup>
-
-### Success Response
+A valid key returns HTTP 200. This one was sold on a yearly plan. A key you issued yourself has `null` in `plan` and `metadata`, and in `expires_at` if you chose no end date:
 
 ```json
 {
@@ -210,222 +60,333 @@ end, "POST", json.encode({
     "lock_type": "hwid",
     "product": {
       "id": 123,
-      "name": "My Script Pro"
+      "name": "Nova Script Pro"
     },
     "plan": {
       "duration": "annually",
       "duration_label": "سنه",
-      "start_date": "23-03-2026",
-      "end_date": "23-03-2027",
+      "start_date": "2026-12-30 06:59:08",
+      "end_date": "2027-12-30 06:59:08",
       "is_active": true
     },
-    "expires_at": "2027-03-23T12:00:00.000000Z",
-    "expires_in_days": 365,
+    "expires_at": "2027-12-30T06:59:08+03:00",
+    "expires_in_days": 364,
     "activations": {
       "current": 1,
       "max": 3,
       "remaining": 2
     },
-    "metadata": null
+    "metadata": {
+      "plan": {
+        "price": 399,
+        "duration": "annually",
+        "variant_id": 8,
+        "duration_text": "سنه"
+      }
+    }
   }
 }
 ```
 
-### Error Codes
-
-| Code | HTTP Status | Description |
-|------|-------------|-------------|
-| `LICENSE_NOT_FOUND` | 404 | Key does not exist for this product |
-| `LICENSE_EXPIRED` | 403 | License has passed its expiry date |
-| `LICENSE_REVOKED` | 403 | Permanently revoked by the store owner |
-| `LICENSE_SUSPENDED` | 403 | Temporarily suspended |
-| `HWID_REQUIRED` | 403 | Lock type is `hwid` but no `hwid` was provided |
-| `ACTIVATION_LIMIT` | 429 | All device activation slots are used |
-
----
-
-## Step 3: Generate Hardware IDs
-
-For `hwid` lock type, generate a consistent machine fingerprint by combining hardware-specific values:
-
-```javascript
-// Node.js example
-const crypto = require("crypto");
-const os = require("os");
-
-function generateHWID() {
-  const components = [
-    os.hostname(),
-    os.cpus()[0]?.model,
-    os.totalmem().toString(),
-    os.platform(),
-    os.arch()
-  ];
-
-  return crypto
-    .createHash("sha256")
-    .update(components.join("|"))
-    .digest("hex");
-}
-```
-
-<Tip>
-  Choose hardware components that are stable across reboots but unique per machine. Avoid components that change frequently (like available memory or uptime).
-</Tip>
-
----
-
-## Step 4: Handle E2EE (Optional)
-
-When E2EE is enabled on your license product, all API responses are encrypted with AES-256-GCM. This prevents response tampering and man-in-the-middle spoofing.
-
-### Encrypted Response Format
-
-```json
-{
-  "encrypted": true,
-  "payload": "base64-encoded-ciphertext",
-  "nonce": "base64-encoded-12-byte-nonce",
-  "tag": "base64-encoded-16-byte-auth-tag"
-}
-```
-
-### Decryption
+Here is the full check, with errors and timeouts handled. Set `PRODUCT_ID` and run it with your test key.
 
 <CodeGroup>
 
 ```javascript Node.js
+// RMZ license check for Node.js 18 or newer. No packages needed.
+// Run it with: node verify.js YOUR_LICENSE_KEY
 const crypto = require("crypto");
+const os = require("os");
 
-function decryptResponse(encrypted, encryptionKey) {
-  const key = Buffer.from(encryptionKey, "hex"); // 64 hex chars = 32 bytes
-  const nonce = Buffer.from(encrypted.nonce, "base64");
-  const tag = Buffer.from(encrypted.tag, "base64");
-  const ciphertext = Buffer.from(encrypted.payload, "base64");
+const API_URL = "https://license.rmz.gg/verify";
+const PRODUCT_ID = 123; // The ID of your license product
 
-  const decipher = crypto.createDecipheriv("aes-256-gcm", key, nonce);
-  decipher.setAuthTag(tag);
-
-  const decrypted = Buffer.concat([
-    decipher.update(ciphertext),
-    decipher.final()
-  ]);
-
-  return JSON.parse(decrypted.toString("utf8"));
+// A value that stays the same on this machine and differs on others.
+function getHwid() {
+  const raw = `${os.hostname()}-${os.arch()}-${os.platform()}`;
+  return crypto.createHash("sha256").update(raw).digest("hex").slice(0, 32);
 }
+
+async function verifyLicense(licenseKey, hwid) {
+  let response;
+  let body;
+
+  try {
+    response = await fetch(API_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify({ product_id: PRODUCT_ID, license_key: licenseKey, hwid }),
+      signal: AbortSignal.timeout(10_000),
+    });
+    body = await response.json();
+  } catch (error) {
+    return { valid: false, error: "CONNECTION_ERROR", message: error.message };
+  }
+
+  if (response.ok && body.success === true) {
+    return { valid: true, data: body.data };
+  }
+  if (response.status === 429 && !body.error) {
+    return { valid: false, error: "RATE_LIMITED", message: body.message };
+  }
+  return {
+    valid: false,
+    error: body.error ?? `HTTP_${response.status}`,
+    message: body.message ?? "Unexpected answer",
+  };
+}
+
+async function main() {
+  const result = await verifyLicense(process.argv[2], getHwid());
+
+  if (!result.valid) {
+    console.log(`${result.error}: ${result.message}`);
+    process.exitCode = 1;
+    return;
+  }
+
+  const { product, expires_at, expires_in_days, activations } = result.data;
+  console.log(`Valid license for ${product.name}`);
+  console.log(expires_at ? `Expires: ${expires_at} (${expires_in_days} days left)` : "Expires: never");
+  console.log(`Devices: ${activations.current} of ${activations.max || "unlimited"}`);
+}
+
+main();
 ```
 
 ```python Python
-from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-import base64, json
+# RMZ license check for Python 3.8 or newer. Needs: pip install requests
+# Run it with: python verify.py YOUR_LICENSE_KEY
+import hashlib
+import platform
+import sys
+import uuid
 
-def decrypt_response(encrypted, encryption_key):
-    key = bytes.fromhex(encryption_key)  # 64 hex chars = 32 bytes
-    nonce = base64.b64decode(encrypted["nonce"])
-    tag = base64.b64decode(encrypted["tag"])
-    ciphertext = base64.b64decode(encrypted["payload"])
+import requests
 
-    aesgcm = AESGCM(key)
-    plaintext = aesgcm.decrypt(nonce, ciphertext + tag, None)
+API_URL = "https://license.rmz.gg/verify"
+PRODUCT_ID = 123  # The ID of your license product
 
-    return json.loads(plaintext.decode("utf-8"))
+
+def get_hwid():
+    """A value that stays the same on this machine and differs on others."""
+    raw = f"{platform.node()}-{platform.machine()}-{uuid.getnode()}"
+    return hashlib.sha256(raw.encode()).hexdigest()[:32]
+
+
+def verify_license(license_key, hwid=None):
+    try:
+        response = requests.post(
+            API_URL,
+            json={"product_id": PRODUCT_ID, "license_key": license_key, "hwid": hwid},
+            headers={"Accept": "application/json"},
+            timeout=10,
+        )
+        body = response.json()
+    except (requests.RequestException, ValueError) as error:
+        return {"valid": False, "error": "CONNECTION_ERROR", "message": str(error)}
+
+    if response.status_code == 200 and body.get("success") is True:
+        return {"valid": True, "data": body["data"]}
+    if response.status_code == 429 and "error" not in body:
+        return {"valid": False, "error": "RATE_LIMITED", "message": body.get("message")}
+    return {
+        "valid": False,
+        "error": body.get("error", f"HTTP_{response.status_code}"),
+        "message": body.get("message", "Unexpected answer"),
+    }
+
+
+def main():
+    result = verify_license(sys.argv[1], get_hwid())
+
+    if not result["valid"]:
+        print(f"{result['error']}: {result['message']}")
+        sys.exit(1)
+
+    data = result["data"]
+    print(f"Valid license for {data['product']['name']}")
+    if data["expires_at"]:
+        print(f"Expires: {data['expires_at']} ({data['expires_in_days']} days left)")
+    else:
+        print("Expires: never")
+    print(f"Devices: {data['activations']['current']} of {data['activations']['max'] or 'unlimited'}")
+
+
+if __name__ == "__main__":
+    main()
 ```
 
 ```php PHP
-function decryptResponse(array $encrypted, string $encryptionKey): array
+<?php
+// RMZ license check for PHP 8.0 or newer. Uses the built-in cURL extension.
+// Run it with: php verify.php YOUR_LICENSE_KEY
+
+const API_URL = 'https://license.rmz.gg/verify';
+const PRODUCT_ID = 123; // The ID of your license product
+
+// A value that stays the same on this machine and differs on others.
+function get_hwid(): string
 {
-    $key = hex2bin($encryptionKey); // 64 hex chars = 32 bytes
-    $nonce = base64_decode($encrypted['nonce']);
-    $tag = base64_decode($encrypted['tag']);
-    $ciphertext = base64_decode($encrypted['payload']);
+    $raw = php_uname('n') . '-' . php_uname('m') . '-' . php_uname('s');
 
-    $plaintext = openssl_decrypt(
-        $ciphertext,
-        'aes-256-gcm',
-        $key,
-        OPENSSL_RAW_DATA,
-        $nonce,
-        $tag
-    );
-
-    return json_decode($plaintext, true);
+    return substr(hash('sha256', $raw), 0, 32);
 }
+
+function verify_license(string $licenseKey, ?string $hwid = null): array
+{
+    $curl = curl_init(API_URL);
+    curl_setopt_array($curl, [
+        CURLOPT_POST => true,
+        CURLOPT_POSTFIELDS => json_encode([
+            'product_id' => PRODUCT_ID,
+            'license_key' => $licenseKey,
+            'hwid' => $hwid,
+        ]),
+        CURLOPT_HTTPHEADER => ['Content-Type: application/json', 'Accept: application/json'],
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_TIMEOUT => 10,
+    ]);
+    $response = curl_exec($curl);
+    $status = curl_getinfo($curl, CURLINFO_HTTP_CODE);
+    $body = is_string($response) ? json_decode($response, true) : null;
+
+    if (!is_array($body)) {
+        return ['valid' => false, 'error' => 'CONNECTION_ERROR', 'message' => curl_error($curl) ?: "HTTP $status"];
+    }
+    if ($status === 200 && ($body['success'] ?? false) === true) {
+        return ['valid' => true, 'data' => $body['data']];
+    }
+    if ($status === 429 && !isset($body['error'])) {
+        return ['valid' => false, 'error' => 'RATE_LIMITED', 'message' => $body['message'] ?? ''];
+    }
+
+    return [
+        'valid' => false,
+        'error' => $body['error'] ?? "HTTP_$status",
+        'message' => $body['message'] ?? 'Unexpected answer',
+    ];
+}
+
+$result = verify_license($argv[1], get_hwid());
+
+if (!$result['valid']) {
+    echo "{$result['error']}: {$result['message']}\n";
+    exit(1);
+}
+
+$data = $result['data'];
+$devices = $data['activations']['max'] ?: 'unlimited';
+echo "Valid license for {$data['product']['name']}\n";
+echo $data['expires_at'] ? "Expires: {$data['expires_at']} ({$data['expires_in_days']} days left)\n" : "Expires: never\n";
+echo "Devices: {$data['activations']['current']} of {$devices}\n";
 ```
 
 </CodeGroup>
 
-<Warning>
-  Never hardcode the encryption key as a plain string in your source code. Derive it at runtime from multiple values or use an obfuscation layer.
-</Warning>
+For a FiveM resource, use the [Lua example](/licensing/examples/lua-fivem).
 
----
+## Step 4: Handle every answer
 
-## Best Practices
+Your software should do something sensible for each of these:
 
-### Verification Frequency
+| Error code | HTTP status | Message | When you get it |
+|------------|-------------|---------|-----------------|
+| `LICENSE_NOT_FOUND` | 404 | License not found | The key doesn't exist, or it belongs to another product. |
+| `LICENSE_EXPIRED` | 403 | License has expired | The key passed its end date, or the subscription behind it ended, was cancelled or was refunded. |
+| `LICENSE_REVOKED` | 403 | License has been revoked | You revoked the key, or you cancelled or refunded the manual order that issued it. |
+| `LICENSE_SUSPENDED` | 403 | License is suspended | You suspended the key. It works again when you reactivate it. |
+| `HWID_REQUIRED` | 403 | HWID is required for this license | The product is locked to a device ID and the request has no `hwid`. |
+| `ACTIVATION_LIMIT` | 429 | Maximum activations reached | The key is already used on its maximum number of devices, and this is a new one. |
 
-- Verify the license **once on application startup**
-- Optionally re-verify periodically (e.g., every 24 hours) for subscription products
-- Cache the verification result locally to handle temporary network outages
-- **Rate limit:** The API allows 60 requests per minute per IP
+Three more codes mean that the key wasn't checked: `VALIDATION_ERROR` and `INVALID_JSON` when the request is wrong, and `UPSTREAM_ERROR` when the check couldn't be done right now. You can send 60 requests per minute from one IP address. See [Error codes](/licensing/error-codes) for messages you can show to customers.
 
-### Security Recommendations
+## Step 5: Test it
 
-1. **Use HWID lock type** for desktop applications to prevent key sharing
-2. **Enable E2EE** to prevent response tampering (someone injecting `"success": true` via a local proxy)
-3. **Obfuscate your code** to make it harder to find and bypass the verification logic
-4. **Embed verification deep** in your application flow, not in a single easily-patchable function
-5. **Combine with integrity checks** to detect binary modification
-6. **Do not store the encryption key** as a visible string literal
+Use your test key and the actions on the **Licenses** page to see each case:
 
-### Graceful Degradation
+| To see | Do this |
+|--------|---------|
+| `LICENSE_NOT_FOUND` | Change one character of the key. |
+| `LICENSE_SUSPENDED` | Select **Suspend** on the key. **Reactivate** brings it back. |
+| `LICENSE_EXPIRED` | Issue a key with an expiry date, and check it after that date. |
+| `ACTIVATION_LIMIT` | Set **Lock key to** to **Device ID (HWID)**. Issue a key with **Max devices per key** set to 1, and check it with two different `hwid` values. |
+| `LICENSE_REVOKED` | Select **Revoke key**. This can't be undone, so use a test key. |
 
-Handle network failures gracefully:
+## Step 6: Encrypt the answers (optional)
+
+With **Encrypted responses (E2EE)**, your software only accepts answers made with your product's encryption key.
+
+The answers then have a different format, so the code in step 3 refuses them as soon as you turn this on. Turn it on before you start selling, then use the encrypted version of the code with your key. Every [example](/licensing/examples/javascript) has one, and the [encryption page](/licensing/e2ee) explains how it works.
+
+## Good habits
+
+### When to check
+
+- Check once when your software starts.
+- If it runs for days, check again about once a day. This also picks up renewals, suspensions and refunds.
+- Don't check on every action. The limit is 60 requests per minute from one IP address.
+
+### When the connection fails
+
+A customer with a valid key shouldn't be locked out by a short network problem. Save the last valid answer, and accept it for a short time if the server can't be reached.
+
+This function uses `verifyLicense` from the Node.js example above:
 
 ```javascript
-async function verifyWithFallback(licenseKey, hwid) {
-  try {
-    const result = await verifyLicense(licenseKey, hwid);
-    if (result) {
-      // Cache the result locally
-      saveToCache(licenseKey, result);
-    }
+const fs = require("fs");
+
+const CACHE_FILE = "license-cache.json";
+const GRACE_PERIOD = 24 * 60 * 60 * 1000; // 24 hours
+
+async function verifyWithGracePeriod(licenseKey, hwid) {
+  const result = await verifyLicense(licenseKey, hwid);
+
+  if (result.valid) {
+    fs.writeFileSync(CACHE_FILE, JSON.stringify({ licenseKey, checkedAt: Date.now(), data: result.data }));
     return result;
-  } catch (networkError) {
-    // Network failure — check local cache
-    const cached = loadFromCache(licenseKey);
-    if (cached && cached.status === "active") {
-      console.log("Using cached license validation");
-      return cached;
-    }
-    // No cache available — block or allow with warning
-    return null;
   }
+
+  // The key was checked and refused: delete the saved answer, so it can't be used later.
+  if (!["CONNECTION_ERROR", "RATE_LIMITED", "UPSTREAM_ERROR"].includes(result.error)) {
+    fs.rmSync(CACHE_FILE, { force: true });
+    return result;
+  }
+
+  // The key couldn't be checked: use the saved answer for a short time.
+  if (fs.existsSync(CACHE_FILE)) {
+    const saved = JSON.parse(fs.readFileSync(CACHE_FILE, "utf8"));
+    const recent = Date.now() - saved.checkedAt < GRACE_PERIOD;
+    const running = !saved.data.expires_at || new Date(saved.data.expires_at) > new Date();
+
+    if (saved.licenseKey === licenseKey && recent && running) {
+      return { valid: true, data: saved.data };
+    }
+  }
+
+  return result;
 }
 ```
 
----
+Keep the period short, and never use the saved answer when RMZ says the key is not valid.
 
-## Managing Licenses in the Dashboard
+### Renewals
 
-From your store dashboard under **License Keys**, you can:
+You don't need any code for renewals. The customer keeps the same key, and `expires_at` moves forward. Use `expires_in_days` to remind customers before the end date.
 
-- View all issued licenses with search and filters
-- Create manual licenses (for testing, promotional use)
-- Revoke, suspend, or reactivate individual licenses
-- Reset device activations (frees all slots)
-- View activation history and verification logs
+## Next steps
 
-### License Lifecycle
-
-| Event | Effect |
-|-------|--------|
-| Customer purchases | Key auto-generated and delivered |
-| Order completed | License activated, expiry set from plan |
-| Order cancelled | All order licenses revoked |
-| Order refunded | All order licenses revoked |
-| Expiry date passes | Marked expired (checked hourly) |
-
-<Note>
-  For complete API reference details, see the [Licensing documentation](/licensing/overview).
-</Note>
+<CardGroup cols={2}>
+  <Card title="Verify a license" icon="key" href="/licensing/verification">
+    Every parameter and field
+  </Card>
+  <Card title="Activations" icon="desktop" href="/licensing/activations">
+    Device limits and how to free devices
+  </Card>
+  <Card title="Plans and duration" icon="calendar" href="/licensing/plans-and-duration">
+    How long keys last
+  </Card>
+  <Card title="Encrypted responses" icon="lock" href="/licensing/e2ee">
+    Accept only answers made with your key
+  </Card>
+</CardGroup>

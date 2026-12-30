@@ -78,6 +78,13 @@
             ]
           },
           {
+            "group": "Customers",
+            "pages": [
+              "merchant-api/customers/get-balance",
+              "merchant-api/customers/adjust-balance"
+            ]
+          },
+          {
             "group": "Subscriptions",
             "pages": [
               "merchant-api/subscriptions/list-subscriptions",
@@ -99,7 +106,85 @@
         ]
       },
       {
-        "tab": "Storefront API (Headless)",
+        "tab": "MCP",
+        "groups": [
+          {
+            "group": "Start",
+            "pages": [
+              "mcp/overview",
+              "mcp/connect",
+              "mcp/permissions",
+              "mcp/manage-connections",
+              "mcp/example-prompts",
+              "mcp/troubleshooting"
+            ]
+          },
+          {
+            "group": "Work with a store",
+            "pages": [
+              "mcp/reading-data",
+              "mcp/managing-your-store",
+              "mcp/design-and-themes",
+              "mcp/uploads",
+              "mcp/safe-writes",
+              "mcp/errors-and-limits"
+            ]
+          },
+          {
+            "group": "Tools",
+            "pages": [
+              "mcp/tools/overview",
+              "mcp/tools/read",
+              "mcp/tools/products",
+              "mcp/tools/orders-and-customers",
+              "mcp/tools/settings",
+              "mcp/tools/design"
+            ]
+          },
+          {
+            "group": "Build an app",
+            "pages": [
+              "mcp/oauth"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "Embed & webhooks",
+        "groups": [
+          {
+            "group": "Embed",
+            "pages": [
+              "embed-api/overview",
+              "embed-api/attributes",
+              "embed-api/javascript",
+              "embed-api/security"
+            ]
+          },
+          {
+            "group": "Embed HTTP API",
+            "pages": [
+              "embed-api/product-info",
+              "embed-api/coupons",
+              "embed-api/authentication",
+              "embed-api/checkout",
+              "embed-api/payment-status"
+            ]
+          },
+          {
+            "group": "Webhooks",
+            "pages": [
+              "webhooks/overview",
+              "webhooks/events",
+              "webhooks/payload-format",
+              "webhooks/signature-verification",
+              "webhooks/reliability"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "Storefront",
         "groups": [
           {
             "group": "Overview",
@@ -110,6 +195,7 @@
           {
             "group": "Authentication",
             "pages": [
+              "storefront-api/authentication/request-signing",
               "storefront-api/authentication/otp-flow",
               "storefront-api/authentication/guest-cart",
               "storefront-api/authentication/customer-profile"
@@ -151,64 +237,7 @@
               "storefront-api/custom-tokens",
               "storefront-api/analytics"
             ]
-          }
-        ]
-      },
-      {
-        "tab": "Embed & Webhooks",
-        "groups": [
-          {
-            "group": "Embed API",
-            "pages": [
-              "embed-api/overview",
-              "embed-api/product-info",
-              "embed-api/coupons",
-              "embed-api/authentication",
-              "embed-api/checkout",
-              "embed-api/payment-status"
-            ]
           },
-          {
-            "group": "Webhooks",
-            "pages": [
-              "webhooks/overview",
-              "webhooks/events",
-              "webhooks/payload-format",
-              "webhooks/signature-verification",
-              "webhooks/reliability"
-            ]
-          }
-        ]
-      },
-      {
-        "tab": "Licensing",
-        "groups": [
-          {
-            "group": "License Verification",
-            "pages": [
-              "licensing/overview",
-              "licensing/verification",
-              "licensing/lock-types",
-              "licensing/activations",
-              "licensing/plans-and-duration",
-              "licensing/e2ee",
-              "licensing/error-codes"
-            ]
-          },
-          {
-            "group": "Code Examples",
-            "pages": [
-              "licensing/examples/javascript",
-              "licensing/examples/python",
-              "licensing/examples/php",
-              "licensing/examples/lua-fivem"
-            ]
-          }
-        ]
-      },
-      {
-        "tab": "SDKs & Integrations",
-        "groups": [
           {
             "group": "Storefront SDK",
             "pages": [
@@ -235,6 +264,32 @@
               "storefront-sdk/frameworks/angular",
               "storefront-sdk/frameworks/vanilla-js"
             ]
+          }
+        ]
+      },
+      {
+        "tab": "Licensing & FiveM",
+        "groups": [
+          {
+            "group": "License Verification",
+            "pages": [
+              "licensing/overview",
+              "licensing/verification",
+              "licensing/lock-types",
+              "licensing/activations",
+              "licensing/plans-and-duration",
+              "licensing/e2ee",
+              "licensing/error-codes"
+            ]
+          },
+          {
+            "group": "Code Examples",
+            "pages": [
+              "licensing/examples/javascript",
+              "licensing/examples/python",
+              "licensing/examples/php",
+              "licensing/examples/lua-fivem"
+            ]
           },
           {
             "group": "FiveM Integration",
@@ -243,7 +298,8 @@
               "fivem/installation",
               "fivem/configuration",
               "fivem/product-setup",
-              "fivem/troubleshooting"
+              "fivem/troubleshooting",
+              "fivem/api-reference"
             ]
           }
         ]
@@ -266,8 +322,8 @@
     ],
     "primary": {
       "type": "button",
-      "label": "Get API Key",
-      "href": "https://app.rmz.gg/store/settings"
+      "label": "Get an API key",
+      "href": "https://app.rmz.gg/settings?section=webhooks"
     }
   },
   "contextual": {

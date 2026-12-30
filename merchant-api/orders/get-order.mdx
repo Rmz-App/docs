@@ -1,22 +1,33 @@
 ---
-title: Get Order
-description: Retrieve detailed information for a specific order.
+title: Get order
+description: Read one order with its items, payment, customer and what the customer received.
 ---
 
-# Get Order
+import AuthBearerHeader from "/snippets/auth-bearer-header.mdx";
+import RmzPlusRequired from "/snippets/rmz-plus-required.mdx";
 
 <div className="flex items-center gap-2 mb-4">
   <span className="px-2 py-1 bg-green-100 text-green-800 rounded text-sm font-mono font-bold">GET</span>
   <code>/orders/{"{id}"}</code>
 </div>
 
-Returns full details for a single order, including line items, transaction data, subscription info, and customer details.
+Returns one order with its items, payment and customer. With the right permission, each item also shows what the customer received: codes, license keys, files and instructions.
 
-<Snippet file="rmz-plus-required.mdx" />
+<RmzPlusRequired />
+
+## Permission
+
+| Permission in the dashboard | Scope | What you get |
+|-----------------------------|-------|--------------|
+| **Orders: Read** | `orders:read` | The order, without `delivery` |
+| **Orders: Read** and **Sensitive order details** | `orders:read` and `orders:sensitive` | The order, with `delivery` in every item |
+| **All permissions** | `*` | The order, with `delivery` in every item |
+
+**Orders: Read & write** works in place of **Orders: Read**. Without **Sensitive order details**, the request still succeeds and the `delivery` field is missing. Keys with specific permissions do not get it unless you ticked **Sensitive order details** when you created them. See [API key permissions](/merchant-api/overview#api-key-permissions).
 
 ## Authentication
 
-<Snippet file="auth-bearer-header.mdx" />
+<AuthBearerHeader />
 
 ## Headers
 
@@ -25,179 +36,367 @@ Returns full details for a single order, including line items, transaction data,
 | `Authorization` | `Bearer YOUR_API_TOKEN` | Yes |
 | `Accept` | `application/json` | Recommended |
 
-## Path Parameters
+## Path parameters
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| `id` | integer | Yes | The order ID |
+| `id` | integer | Yes | Order ID |
 
-## Example Request
+## Example request
 
 <CodeGroup>
 ```bash cURL
-curl -X GET "https://merchant-api.rmz.gg/shawarma/orders/78901" \
-  -H "Authorization: Bearer YOUR_API_TOKEN"
+curl "https://merchant-api.rmz.gg/shawarma/orders/84" \
+  -H "Authorization: Bearer YOUR_API_TOKEN" \
+  -H "Accept: application/json"
 ```
 
 ```javascript JavaScript
-const response = await fetch("https://merchant-api.rmz.gg/shawarma/orders/78901", {
-  headers: { "Authorization": "Bearer YOUR_API_TOKEN" }
+const response = await fetch("https://merchant-api.rmz.gg/shawarma/orders/84", {
+  headers: {
+    "Authorization": "Bearer YOUR_API_TOKEN",
+    "Accept": "application/json"
+  }
 });
-const order = await response.json();
+const result = await response.json();
+
+console.log(response.status, result);
 ```
 
 ```python Python
 import requests
 
 response = requests.get(
-    "https://merchant-api.rmz.gg/shawarma/orders/78901",
-    headers={"Authorization": "Bearer YOUR_API_TOKEN"}
+    "https://merchant-api.rmz.gg/shawarma/orders/84",
+    headers={
+        "Authorization": "Bearer YOUR_API_TOKEN",
+        "Accept": "application/json"
+    }
 )
-order = response.json()
+result = response.json()
+
+print(response.status_code, result)
 ```
 
 ```php PHP
-$ch = curl_init("https://merchant-api.rmz.gg/shawarma/orders/78901");
-curl_setopt($ch, CURLOPT_HTTPHEADER, [
-    "Authorization: Bearer YOUR_API_TOKEN"
-]);
+<?php
+
+$ch = curl_init("https://merchant-api.rmz.gg/shawarma/orders/84");
 curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-$response = json_decode(curl_exec($ch), true);
+curl_setopt($ch, CURLOPT_HTTPHEADER, [
+    "Authorization: Bearer YOUR_API_TOKEN",
+    "Accept: application/json"
+]);
+
+$result = json_decode(curl_exec($ch), true);
+$status = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+
+print_r([$status, $result]);
 ```
 </CodeGroup>
 
-## Success Response
+## Success response
+
+This key has the **Sensitive order details** permission. The example leaves out `item_type` of each item, an internal name that can change.
 
 ```json
 {
   "message": null,
   "data": {
-    "id": 78901,
-    "store_id": 1,
-    "customer_id": 123,
-    "coupon_id": null,
-    "total": 299.99,
-    "checkout_id": 55001,
-    "current_status": 4,
-    "seen_at": null,
-    "order_review_notification_sent_at": null,
-    "tax_rate": null,
-    "tax_amount": null,
-    "prices_include_tax": false,
+    "id": 84,
+    "total": "224.10",
+    "tax_rate": "0.00",
+    "tax_amount": "0.00",
+    "prices_include_tax": true,
     "tax_country_code": null,
     "tax_registration_number": null,
-    "created_at": "2024-01-15T14:30:00.000000Z",
-    "updated_at": "2024-01-15T15:00:00.000000Z",
+    "discount_amount": "24.90",
+    "balance_paid": "0.00",
+    "cost": "0.00",
+    "current_status": 4,
+    "source": "checkout",
+    "customer_note": null,
+    "meta": null,
+    "coupon_id": 6,
+    "customer_id": 29,
+    "store_id": 18,
+    "auto_send_review_notification": 0,
+    "created_at": "2026-12-30T04:00:28.000000Z",
+    "updated_at": "2026-12-30T04:00:28.000000Z",
+    "seen_at": null,
+    "order_review_notification_sent_at": null,
+    "shipping_amount": "0.00",
+    "shipping_method": null,
+    "purchase_tracked_at": null,
     "human_format": {
-      "date_human": "منذ شهرين",
-      "date_normal": "Mon, Jan 15, 2024 2:30 PM"
+      "date_human": "منذ 9 دقائق",
+      "date_normal": "Wed, Dec 30, 2026 7:00 AM"
     },
     "transaction": {
       "payment_method": "dokanpay",
-      "deserved": 280.00,
-      "id": 5001,
-      "store_balance_credited_at": "2024-01-22T00:00:00.000000Z",
-      "platform_fees": 19.99,
+      "deserved": "218.62",
+      "id": 5,
+      "store_balance_credited_at": null,
+      "platform_fees": "5.48",
       "payment_data": null,
-      "payment_id": "ch_abc123",
-      "total": 299.99,
-      "is_refunded": false,
-      "is_hold": false,
-      "is_by_platform": false,
-      "order_id": 78901,
+      "payment_id": "pay_nova26",
+      "total": "224.10",
+      "is_refunded": 0,
+      "is_hold": 0,
+      "is_by_platform": 1,
+      "order_id": 84,
       "human_format": {
         "payment.method": "البطائق الإئتمانية",
-        "created_at": "15 يناير 2024، 2:30 م",
-        "created_at_text": "منذ شهرين",
-        "store_balance_scheduled_at_text": "منذ شهر",
-        "store_balance_scheduled_at": "22 يناير 2024، 12:00 ص"
+        "created_at": null,
+        "created_at_text": null,
+        "store_balance_scheduled_at_text": null,
+        "store_balance_scheduled_at": null
       }
     },
     "items": [
       {
-        "id": 1001,
-        "order_id": 78901,
-        "item_type": "App\\Models\\StoreProduct",
-        "item_id": 101,
+        "id": 83,
         "quantity": 2,
-        "price": 149.99,
+        "item_id": 106725,
+        "variant_id": null,
+        "price": "100.00",
         "fields": [],
-        "notice": null,
-        "created_at": "2024-01-15T14:30:00.000000Z",
-        "updated_at": "2024-01-15T14:30:00.000000Z",
-        "item": {
-          "id": 101,
-          "name": "Premium Product",
-          "price": 149.99,
-          "type": "product"
+        "notes": null,
+        "order_id": 84,
+        "created_at": "2026-12-30T04:00:28.000000Z",
+        "updated_at": "2026-12-30T04:00:28.000000Z",
+        "product_snapshot": {
+          "sku": null,
+          "name": "Game Card 100",
+          "type": "code",
+          "source": "purchase",
+          "version": 1
         },
-        "subscription": null
+        "delivery": {
+          "delivered_at": "2026-12-30T07:00:28+03:00",
+          "codes": [
+            "NOVA-8ZBC-L4NE",
+            "NOVA-5VYU-J1GS"
+          ],
+          "licenses": [],
+          "files": [],
+          "instructions": "<p>Open the game store and choose Redeem code.</p>"
+        },
+        "variant_options": null,
+        "variant_sku": null,
+        "custom_fields": [],
+        "product_name": "Game Card 100",
+        "product_sku": null,
+        "product_snapshot_source": "purchase",
+        "subscription": null,
+        "item": {
+          "id": 106725,
+          "price": "100.00",
+          "name": "Game Card 100",
+          "type": "code",
+          "actual_price": "100.00",
+          "current_stock": 44,
+          "is_new": false,
+          "is_discounted": false,
+          "is_discount_expired": false,
+          "show_discount_countdown": false,
+          "show_discount_savings": false,
+          "discount_savings_amount": 0
+        }
+      },
+      {
+        "id": 84,
+        "quantity": 1,
+        "item_id": 106726,
+        "variant_id": null,
+        "price": "49.00",
+        "fields": [],
+        "notes": null,
+        "order_id": 84,
+        "created_at": "2026-12-30T04:00:28.000000Z",
+        "updated_at": "2026-12-30T04:00:28.000000Z",
+        "product_snapshot": {
+          "sku": null,
+          "name": "Photo Presets Pack",
+          "type": "product",
+          "source": "purchase",
+          "version": 1
+        },
+        "delivery": {
+          "delivered_at": "2026-12-30T07:00:28+03:00",
+          "codes": [],
+          "licenses": [],
+          "files": [
+            {
+              "name": "presets.zip",
+              "size": 1843200
+            }
+          ],
+          "instructions": null
+        },
+        "variant_options": null,
+        "variant_sku": null,
+        "custom_fields": [],
+        "product_name": "Photo Presets Pack",
+        "product_sku": null,
+        "product_snapshot_source": "purchase",
+        "subscription": null,
+        "item": {
+          "id": 106726,
+          "price": "49.00",
+          "name": "Photo Presets Pack",
+          "type": "product",
+          "actual_price": "49.00",
+          "current_stock": 10000,
+          "is_new": false,
+          "is_discounted": false,
+          "is_discount_expired": false,
+          "show_discount_countdown": false,
+          "show_discount_savings": false,
+          "discount_savings_amount": 0
+        }
       }
     ],
     "customer": {
-      "id": 123,
-      "firstName": "Ahmed",
-      "lastName": "Ali",
-      "country_code": "966",
-      "phone": "501234567",
-      "email": "ahmed@example.com"
+      "id": 29,
+      "firstName": "Sara",
+      "lastName": "Ahmed",
+      "country_code": 966,
+      "phone": "500000001",
+      "email": "sara@example.com"
     }
   },
   "api": "rmz.shawarma",
-  "timestamp": 1699999999
+  "timestamp": 1798603805
 }
 ```
 
-## Response Fields
+## Response fields
 
 | Field | Type | Description |
 |-------|------|-------------|
 | `id` | integer | Order ID |
-| `store_id` | integer | Store ID |
-| `customer_id` | integer | Customer ID |
-| `coupon_id` | integer/null | Coupon ID if a coupon was applied |
-| `total` | float | Order total amount |
-| `checkout_id` | integer | Checkout session ID |
-| `current_status` | integer | Order status code (see [Overview](/merchant-api/overview#order-statuses)) |
-| `seen_at` | string/null | When the order was seen by the store owner |
-| `tax_rate` | string/null | Tax rate percentage applied |
-| `tax_amount` | string/null | Tax amount |
-| `prices_include_tax` | boolean | Whether prices include tax |
-| `human_format` | object | Human-readable date information (in Arabic) |
-| `human_format.date_human` | string | Relative date (e.g., "منذ شهرين") |
-| `human_format.date_normal` | string | Formatted date string |
-| `transaction.payment_method` | string | Payment method used (e.g., `dokanpay`, `bank`, `free`) |
-| `transaction.deserved` | float | Amount deserved by merchant after fees |
-| `transaction.is_refunded` | boolean | Whether the order was refunded |
-| `transaction.platform_fees` | float | Platform fees deducted |
-| `transaction.payment_data` | object/null | Bank transfer data (only for `bank` payment method, `null` for other methods) |
-| `transaction.payment_id` | string | Payment provider transaction ID |
-| `transaction.is_hold` | boolean | Whether the transaction is on hold |
-| `transaction.is_by_platform` | boolean | Whether the transaction was processed via the platform |
-| `transaction.store_balance_credited_at` | string/null | When the balance was credited to the store |
-| `transaction.order_id` | integer | The order ID this transaction belongs to |
-| `transaction.human_format` | object | Human-readable transaction info (in Arabic) |
-| `transaction.human_format.payment.method` | string | Arabic translation of the payment method |
-| `transaction.human_format.created_at` | string/null | Formatted creation date |
-| `transaction.human_format.created_at_text` | string/null | Relative creation date |
-| `transaction.human_format.store_balance_scheduled_at` | string/null | Formatted balance schedule date |
-| `transaction.human_format.store_balance_scheduled_at_text` | string/null | Relative balance schedule date |
-| `items` | array | Line items in the order |
+| `total` | string | Amount of the order in SAR, after the discount, with VAT and delivery |
+| `tax_rate`, `tax_amount` | string/null | VAT percentage and amount |
+| `prices_include_tax` | boolean | `true` when VAT is inside the prices, `false` when it was added on top |
+| `tax_country_code`, `tax_registration_number` | string/null | VAT country and the store's VAT number at the time of the order |
+| `discount_amount` | string/null | Discount given by the coupon |
+| `balance_paid` | string | Part paid from the customer's store balance |
+| `cost` | string | Cost of the products to the merchant, if the merchant entered it |
+| `current_status` | integer/null | The [order status](/merchant-api/overview#order-statuses) |
+| `source` | string | Where the order came from: `checkout` (your store, or a checkout link made by this API), `embed` or `manual` (added in the dashboard). Orders made by an automatic subscription renewal also show `checkout` |
+| `customer_note` | string/null | Note the customer left |
+| `meta` | object/null | Extra data, such as `shipping_address` for a delivered order |
+| `coupon_id` | integer/null | Coupon used |
+| `customer_id`, `store_id` | integer | Customer and store |
+| `seen_at` | string/null | When the merchant first opened the order |
+| `shipping_amount` | string | Delivery fee |
+| `shipping_method` | object/null | Delivery or pickup option the customer chose |
+| `created_at`, `updated_at` | string | Dates in UTC |
+| `human_format` | object | `date_human` is the age of the order in Arabic. `date_normal` is the date in Riyadh time |
+| `transaction` | object/null | The payment. `null` when the order has no payment record |
+| `items` | array | The products in the order |
+| `customer` | object | The customer: `id`, `firstName`, `lastName`, `country_code` (integer), `phone` and `email` |
+
+### Payment
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `transaction.payment_method` | string | See [Payment methods](#payment-methods) |
+| `transaction.total` | string | Amount of the payment |
+| `transaction.platform_fees` | string/null | RMZ fees |
+| `transaction.deserved` | string | Amount the store receives after fees |
+| `transaction.payment_id` | string/null | Reference of the payment |
+| `transaction.payment_data` | object/null | `bank_name` and `sender` for a bank transfer. `null` for every other method |
+| `transaction.is_refunded` | integer | `1` when the payment was returned to the customer or a card refund is in progress, else `0` |
+| `transaction.is_hold` | integer | `1` when the amount is on hold, else `0` |
+| `transaction.is_by_platform` | integer | `1` when RMZ collected the payment for the store, else `0` |
+| `transaction.store_balance_credited_at` | string/null | When the amount was added to the store's balance |
+| `transaction.human_format` | object | `payment.method` is the payment method in Arabic, or `null`. The dates in it are always `null` here |
+
+### Payment methods
+
+| Value | Payment method |
+|-------|----------------|
+| `dokanpay` | Card |
+| `bank`, `bank_transfer` | Bank transfer |
+| `paypal` | PayPal |
+| `coinbase`, `hash` | Cryptocurrency |
+| `tabby`, `tamara` | Buy now, pay later |
+| `balance` | Customer's store balance |
+| `free` | Nothing to pay |
+| `manual` | Recorded by the merchant |
+
+### Items
+
+| Field | Type | Description |
+|-------|------|-------------|
 | `items[].id` | integer | Order item ID |
-| `items[].order_id` | integer | Parent order ID |
-| `items[].item_type` | string | Product model class |
+| `items[].quantity` | integer | Quantity |
 | `items[].item_id` | integer | Product ID |
-| `items[].quantity` | integer | Quantity ordered |
-| `items[].price` | float | Unit price at time of purchase |
-| `items[].fields` | array | Selected product options/fields |
-| `items[].notice` | string/null | Customer note for this item |
-| `items[].item` | object | Product details (id, name, price, type) |
-| `items[].subscription` | object/null | Subscription details if applicable |
-| `customer` | object | Customer information |
+| `items[].variant_id` | integer/null | Chosen variant, for physical products with variants |
+| `items[].price` | string | Unit price paid, with options and plan |
+| `items[].custom_fields` | array | The customer's answers to the product's options. Each has `name`, `type`, `value` and `price` |
+| `items[].fields` | array/object/null | The same answers as they are stored. Use `custom_fields` |
+| `items[].notes` | string/null | Note on the item. It is the `notice` you sent to [Create order](/merchant-api/orders/create-order) |
+| `items[].variant_options`, `variant_sku` | object/null, string/null | Options and SKU of the chosen variant |
+| `items[].product_name`, `product_sku` | string/null | Name and SKU when the order was made |
+| `items[].product_snapshot` | object/null | Product details when the order was made. `null` on old orders |
+| `items[].product_snapshot_source` | string | `purchase`, or `legacy_current_product` when an old order shows today's product |
+| `items[].subscription` | object/null | The subscription this item started, for `subscription` and `license` products. See [Get subscription](/merchant-api/subscriptions/get-subscription) |
+| `items[].item` | object | The product today. Rely only on `id`, `name`, `price` and `type`. Read stock and discounts from [Get product](/merchant-api/products/get-product) |
+| `items[].delivery` | object/null | What the customer received. See below |
 
-## Error Responses
+### What the customer received
 
-| Code | Description |
-|------|-------------|
-| `401` | Unauthorized — invalid or missing token |
-| `404` | Order not found |
+`delivery` is in every item when the key has the **Sensitive order details** permission. It is `null` until the item is delivered.
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `delivery.delivered_at` | string | When the item was delivered, in Riyadh time (`+03:00`) |
+| `delivery.codes` | array of strings | Digital codes given to the customer, for `code` products. A code can be a link |
+| `delivery.licenses` | array | License keys, for `license` products |
+| `delivery.licenses[].key` | string | License key |
+| `delivery.licenses[].status` | string | `active`, `expired`, `suspended` or `revoked` |
+| `delivery.licenses[].expires_at` | string/null | End date. `null` when the license has none |
+| `delivery.files` | array | Files the customer can download. Each has `name` and `size` in bytes. The API does not return a download link |
+| `delivery.instructions` | string/null | The product's activation instructions, as HTML |
+
+The `delivery` of a license looks like this:
+
+```json
+{
+  "delivered_at": "2026-12-30T07:01:02+03:00",
+  "codes": [],
+  "licenses": [
+    {
+      "key": "LIC-XGNH-LC0I-GXSC-IVL2",
+      "status": "active",
+      "expires_at": "2027-12-30T07:00:28+03:00"
+    }
+  ],
+  "files": [],
+  "instructions": null
+}
+```
+
+How it changes with the order:
+
+- An order that was never set to processing or completed has `delivery: null`.
+- An item is delivered when the order is first set to processing (`3`) or completed (`4`). An item sold as codes waits until all its codes are given.
+- After the order is canceled or refunded, `codes` and `licenses` stay, so you still know what was given. `files` becomes an empty list and `instructions` becomes `null`.
+- `files` and `instructions` are the product's current ones, not a copy from the day of the order.
+
+<Warning>
+  Codes and license keys are worth money. Give the **Sensitive order details** permission only to a system that needs them, and do not write them to logs. Responses with `delivery` carry `Cache-Control: no-store`.
+</Warning>
+
+## Error responses
+
+| Code | Message | Cause |
+|------|---------|-------|
+| `400` | Your plan does not have the API Feature, please upgrade through https://app.rmz.gg/platform/pricing | The store is not on a plan with API access |
+| `401` | Unauthenticated. | The key is missing, wrong or revoked |
+| `403` | مفتاح الـ API لا يملك صلاحية read لهذا المورد | The key lacks a permission. `data.required_scope` is `orders:read` |
+| `404` | Names the missing record | No order with this ID in your store |
+| `429` | Too Many Attempts. | You passed a [rate limit](/merchant-api/overview#rate-limits). Wait a minute, then retry |

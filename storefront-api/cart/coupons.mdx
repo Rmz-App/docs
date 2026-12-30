@@ -1,185 +1,239 @@
 ---
 title: "Coupons"
-description: "Apply and remove coupon codes from the shopping cart."
+description: "Apply a coupon to the cart and remove it."
 ---
 
-## POST /cart/coupon
+A cart holds one coupon. A new coupon replaces the old one, and a coupon that is refused leaves it in place. You can send a cart token for a visitor or a customer token for a signed-in customer.
 
-Apply a coupon code to the cart.
+<Note>
+The JavaScript samples run in the browser with the public key only. The cURL, Python and PHP samples run on your server with the secret key. Never put the secret key in a browser.
+</Note>
 
-### Authentication
+## Apply a coupon
 
-Optional. Use `X-Cart-Token` for guest carts.
+<div className="flex items-center gap-2 mb-4">
+  <span className="px-2 py-1 bg-blue-100 text-blue-800 rounded text-sm font-mono font-bold">POST</span>
+  <code>/cart/coupon</code>
+</div>
 
 ### Headers
 
 | Header | Value | Required |
 |--------|-------|----------|
-| X-Cart-Token | {cart_token} | Yes (guest) |
-| Content-Type | application/json | Yes |
+| X-Public-Key | Your public key | Yes |
+| X-Timestamp | Current Unix time in seconds | Yes |
+| X-Secret-Key | Your secret key | Server calls |
+| Origin | A domain allowed for your key. Browsers add it. | Browser calls |
+| Authorization | Bearer `YOUR_CUSTOMER_TOKEN` | Signed-in customers |
+| X-Cart-Token | The cart token | Guest carts |
+| Content-Type | `application/json` | Yes |
+| Accept | `application/json` | Yes |
 
-### Body Parameters
+### Body parameters
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| coupon | string | Yes | Coupon code to apply |
+| `coupon` | string | Yes | The code. Capital and small letters are the same. |
 
-### Example Request
+### Example request
 
 <CodeGroup>
 ```bash cURL
 curl -X POST "https://front.rmz.gg/api/cart/coupon" \
+  -H "Accept: application/json" \
   -H "Content-Type: application/json" \
-  -H "X-Cart-Token: cart_abc123" \
-  -d '{"coupon": "SAVE10"}'
+  -H "X-Cart-Token: YOUR_CART_TOKEN" \
+  -H "X-Public-Key: YOUR_PUBLIC_KEY" \
+  -H "X-Secret-Key: YOUR_SECRET_KEY" \
+  -H "X-Timestamp: $(date +%s)" \
+  -d '{
+    "coupon": "SAVE10"
+  }'
 ```
 
 ```javascript JavaScript
 const response = await fetch("https://front.rmz.gg/api/cart/coupon", {
   method: "POST",
   headers: {
+    "Accept": "application/json",
     "Content-Type": "application/json",
-    "X-Cart-Token": "cart_abc123"
+    "X-Cart-Token": "YOUR_CART_TOKEN",
+    "X-Public-Key": "YOUR_PUBLIC_KEY",
+    "X-Timestamp": Math.floor(Date.now() / 1000).toString()
   },
-  body: JSON.stringify({ coupon: "SAVE10" })
+  body: JSON.stringify({
+    "coupon": "SAVE10"
+  })
 });
 const data = await response.json();
 ```
 
 ```python Python
-response = requests.post("https://front.rmz.gg/api/cart/coupon",
-    headers={"X-Cart-Token": "cart_abc123"},
-    json={"coupon": "SAVE10"}
+import time
+import requests
+
+response = requests.post(
+    "https://front.rmz.gg/api/cart/coupon",
+    headers={
+        "Accept": "application/json",
+        "X-Cart-Token": "YOUR_CART_TOKEN",
+        "X-Public-Key": "YOUR_PUBLIC_KEY",
+        "X-Secret-Key": "YOUR_SECRET_KEY",
+        "X-Timestamp": str(int(time.time())),
+    },
+    json={
+        "coupon": "SAVE10"
+    },
 )
 data = response.json()
 ```
 
-```php PHP
-$response = Http::withHeaders(["X-Cart-Token" => "cart_abc123"])
-    ->post("https://front.rmz.gg/api/cart/coupon", ["coupon" => "SAVE10"]);
+```php PHP (Laravel)
+use Illuminate\Support\Facades\Http;
+
+$response = Http::withHeaders([
+    "Accept" => "application/json",
+    "X-Cart-Token" => "YOUR_CART_TOKEN",
+    "X-Public-Key" => "YOUR_PUBLIC_KEY",
+    "X-Secret-Key" => "YOUR_SECRET_KEY",
+    "X-Timestamp" => (string) time(),
+])->post("https://front.rmz.gg/api/cart/coupon", [
+    "coupon" => "SAVE10",
+]);
 $data = $response->json();
 ```
 </CodeGroup>
 
 ### Response
 
-#### Success (200)
-
-Returns the full cart contents with the discount applied.
+The full cart, with the same fields as [Get the cart](/storefront-api/cart/manage-cart#get-the-cart). The `coupon` object looks like this:
 
 ```json
 {
-  "success": true,
-  "data": {
-    "cart_token": "cart_abc123",
-    "items": [...],
-    "count": 2,
-    "subtotal": 399.98,
-    "discount_amount": 40.00,
-    "total": 359.98,
-    "total_before_tax": 359.98,
-    "coupon": { ... },
-    "currency": "SAR",
-    "tax": {
-      "enabled": false,
-      "rate": 0,
-      "rate_formatted": "0%",
-      "amount": 0,
-      "amount_formatted": "0.00 ر.س",
-      "country_code": null,
-      "country_name": null
-    }
-  },
-  "message": "Coupon applied successfully"
+  "id": 6,
+  "code": "SAVE10",
+  "type": "percent",
+  "value": "10.00",
+  "max_uses": null,
+  "uses": 0,
+  "max_discount_amount": "50.00",
+  "product_eligibility_type": "all",
+  "exclude_discounted_products": false,
+  "calculated_discount": 50,
+  "eligible_amount": 638,
+  "eligible_products": [
+    106732
+  ]
 }
 ```
 
-#### Error Responses
+| Field | Type | Description |
+|-------|------|-------------|
+| `type` | string | `percent` takes off a percentage. `fixed` takes off an amount in SAR. |
+| `value` | string | The size of the discount |
+| `max_discount_amount` | string or null | The most a percentage coupon can take off |
+| `calculated_discount` | number | What the coupon takes off this cart |
+| `eligible_amount` | number | The part of the cart that the coupon applies to |
+| `eligible_products` | array | The product ids that the coupon applies to |
 
-| Status | Description |
-|--------|-------------|
-| 400 | Invalid coupon, expired, usage limit reached, minimum order not met, or coupon not applicable to cart items |
-| 422 | Validation error (missing coupon code) |
+The coupon stays only while the cart fits its rules. If a change breaks a rule, the next response has `coupon: null`. Read `coupon` and `discount_amount` after every cart change.
 
----
+### Errors
 
-## DELETE /cart/coupon
+Coupon messages are in Arabic. Show them to the customer or replace them with your own text.
 
-Remove the applied coupon from the cart.
+| Status | Message | Meaning |
+|--------|---------|---------|
+| 400 | `الكوبون المدخل غير صالح` | The code does not exist |
+| 400 | `الكوبون غير مفعل` | The merchant turned the coupon off |
+| 400 | `الكوبون لم يبدأ بعد` | The coupon has not started |
+| 400 | `الكوبون منتهي الصلاحية` | The coupon has ended |
+| 400 | `تم استنفاذ عدد استخدامات الكوبون` | All uses are spent |
+| 400 | `لقد استخدمت هذا الكوبون الحد الأقصى من المرات` | This customer used it as often as allowed |
+| 400 | `الحد الأدنى لتطبيق هذا الكوبون هو 1,000.00 ر.س` | The cart is below the coupon's minimum, here SAR 1,000 |
+| 400 | `لا توجد منتجات مؤهلة للخصم في السلة` | No product in the cart fits the coupon |
+| 400 | `يجب تسجيل الدخول لاستخدام هذا الكوبون` | The customer must sign in first |
+| 400 | `الكوبون غير متاح في منطقتك` | The coupon is not for the customer's country |
+| 422 | A message in `errors` | `coupon` is missing |
+| 429 | `Too Many Attempts.` | More than 10 tries in a minute |
 
-### Authentication
+A coupon can have more rules, such as new customers only. Their messages also come with status `400`.
 
-Optional. Use `X-Cart-Token` for guest carts.
+## Remove the coupon
+
+<div className="flex items-center gap-2 mb-4">
+  <span className="px-2 py-1 bg-red-100 text-red-800 rounded text-sm font-mono font-bold">DELETE</span>
+  <code>/cart/coupon</code>
+</div>
 
 ### Headers
 
 | Header | Value | Required |
 |--------|-------|----------|
-| X-Cart-Token | {cart_token} | Yes (guest) |
+| X-Public-Key | Your public key | Yes |
+| X-Timestamp | Current Unix time in seconds | Yes |
+| X-Secret-Key | Your secret key | Server calls |
+| Origin | A domain allowed for your key. Browsers add it. | Browser calls |
+| Authorization | Bearer `YOUR_CUSTOMER_TOKEN` | Signed-in customers |
+| X-Cart-Token | The cart token | Guest carts |
+| Accept | `application/json` | Yes |
 
-### Example Request
+### Example request
 
 <CodeGroup>
 ```bash cURL
 curl -X DELETE "https://front.rmz.gg/api/cart/coupon" \
-  -H "X-Cart-Token: cart_abc123"
+  -H "Accept: application/json" \
+  -H "X-Cart-Token: YOUR_CART_TOKEN" \
+  -H "X-Public-Key: YOUR_PUBLIC_KEY" \
+  -H "X-Secret-Key: YOUR_SECRET_KEY" \
+  -H "X-Timestamp: $(date +%s)"
 ```
 
 ```javascript JavaScript
 const response = await fetch("https://front.rmz.gg/api/cart/coupon", {
   method: "DELETE",
-  headers: { "X-Cart-Token": "cart_abc123" }
+  headers: {
+    "Accept": "application/json",
+    "X-Cart-Token": "YOUR_CART_TOKEN",
+    "X-Public-Key": "YOUR_PUBLIC_KEY",
+    "X-Timestamp": Math.floor(Date.now() / 1000).toString()
+  }
 });
 const data = await response.json();
 ```
 
 ```python Python
-response = requests.delete("https://front.rmz.gg/api/cart/coupon", headers={
-    "X-Cart-Token": "cart_abc123"
-})
+import time
+import requests
+
+response = requests.delete(
+    "https://front.rmz.gg/api/cart/coupon",
+    headers={
+        "Accept": "application/json",
+        "X-Cart-Token": "YOUR_CART_TOKEN",
+        "X-Public-Key": "YOUR_PUBLIC_KEY",
+        "X-Secret-Key": "YOUR_SECRET_KEY",
+        "X-Timestamp": str(int(time.time())),
+    },
+)
 data = response.json()
 ```
 
-```php PHP
-$response = Http::withHeaders(["X-Cart-Token" => "cart_abc123"])
-    ->delete("https://front.rmz.gg/api/cart/coupon");
+```php PHP (Laravel)
+use Illuminate\Support\Facades\Http;
+
+$response = Http::withHeaders([
+    "Accept" => "application/json",
+    "X-Cart-Token" => "YOUR_CART_TOKEN",
+    "X-Public-Key" => "YOUR_PUBLIC_KEY",
+    "X-Secret-Key" => "YOUR_SECRET_KEY",
+    "X-Timestamp" => (string) time(),
+])->delete("https://front.rmz.gg/api/cart/coupon");
 $data = $response->json();
 ```
 </CodeGroup>
 
 ### Response
 
-#### Success (200)
-
-Returns the full cart contents with the discount removed.
-
-```json
-{
-  "success": true,
-  "data": {
-    "cart_token": "cart_abc123",
-    "items": [...],
-    "count": 2,
-    "subtotal": 399.98,
-    "discount_amount": 0,
-    "total": 399.98,
-    "total_before_tax": 399.98,
-    "coupon": null,
-    "currency": "SAR",
-    "tax": {
-      "enabled": false,
-      "rate": 0,
-      "rate_formatted": "0%",
-      "amount": 0,
-      "amount_formatted": "0.00 ر.س",
-      "country_code": null,
-      "country_name": null
-    }
-  },
-  "message": "Coupon removed successfully"
-}
-```
-
-<Tip>
-Coupons are re-validated at checkout time. If a coupon becomes invalid between cart and checkout (e.g., it expires or reaches its usage limit), the checkout will fail with a message indicating the coupon was removed.
-</Tip>
+The full cart with `coupon: null` and the message `Coupon removed successfully`. You get the same answer when the cart has no coupon.

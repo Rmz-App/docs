@@ -1,61 +1,65 @@
 ---
 title: RMZ Developer Docs
-description: Build on the leading digital products platform for the MENA region.
+description: APIs, SDKs, webhooks and AI connections for RMZ stores.
 ---
 
-# RMZ Developer Documentation
+RMZ is an e-commerce platform for stores in the MENA region. Merchants sell digital codes, files, software licenses, subscriptions, courses, services and shipped products, with payments and a storefront built in.
 
-RMZ is a multi-tenant e-commerce platform purpose-built for digital products in the MENA region. Merchants use RMZ to sell digital codes, software licenses, subscriptions, online courses, and services — with built-in payment processing, customer management, and storefront hosting.
+These docs cover everything you can build with it.
 
-These docs cover every API and SDK you need to integrate with the platform, build custom storefronts, verify software licenses, and automate your store operations.
-
-## APIs and SDKs
+## Choose what to build
 
 <CardGroup cols={2}>
   <Card title="Merchant API" icon="key" href="/merchant-api/overview">
-    Manage your store programmatically — orders, products, categories, subscriptions, and statistics. Authenticated with Bearer tokens.
+    Manage a store from your own system: orders, products, customers' balances and subscriptions.
+  </Card>
+  <Card title="Connect an AI app (MCP)" icon="robot" href="/mcp/overview">
+    Let Claude, ChatGPT, Cursor and other AI apps work with a store, with the permissions you approve.
+  </Card>
+  <Card title="Embedded checkout" icon="code" href="/embed-api/overview">
+    Sell a product on any website with one script or a link.
+  </Card>
+  <Card title="Webhooks" icon="bell" href="/webhooks/overview">
+    Get told about orders and subscriptions as they happen.
   </Card>
   <Card title="Storefront API" icon="store" href="/storefront-api/overview">
-    Build fully custom storefronts. Browse products, manage carts, handle checkout, and authenticate customers with OTP.
-  </Card>
-  <Card title="Embed API" icon="code" href="/embed-api/overview">
-    Embed a quick-purchase checkout widget for any product on external websites via iframe.
-  </Card>
-  <Card title="License Verification" icon="shield-check" href="/licensing/overview">
-    Verify software license keys from your applications. Supports HWID lock, IP lock, activation limits, and E2EE.
+    Build your own storefront: products, cart, sign-in and checkout. In beta.
   </Card>
   <Card title="Storefront SDK" icon="npm" href="/storefront-sdk/overview">
-    TypeScript SDK for the Storefront API. Use it with React, Vue, Angular, or vanilla JS.
+    Use the Storefront API from TypeScript, with guides for React, Vue and Angular.
   </Card>
-  <Card title="FiveM Integration" icon="gamepad" href="/fivem/overview">
-    Sell and verify FiveM scripts with built-in license enforcement and IP locking.
+  <Card title="License verification" icon="shield-check" href="/licensing/overview">
+    Check license keys from your software, with device locks and encrypted responses.
+  </Card>
+  <Card title="FiveM" icon="gamepad" href="/fivem/overview">
+    Run commands on your game server when a customer buys.
   </Card>
 </CardGroup>
 
-## Quick Links
+## Start here
 
 <CardGroup cols={2}>
   <Card title="Quickstart" icon="rocket" href="/getting-started/quickstart">
-    Make your first Merchant API call in under 5 minutes.
+    Make your first Merchant API call.
   </Card>
   <Card title="Authentication" icon="lock" href="/getting-started/authentication">
-    Learn how auth works across all RMZ APIs.
+    See which key each API needs.
   </Card>
 </CardGroup>
 
-## Open Source
+## Open source
 
 <CardGroup cols={2}>
   <Card title="Storefront SDK" icon="github" href="https://github.com/Dokan-E-Commerce/rmz-storefront-sdk">
-    TypeScript SDK for building headless storefronts.
+    The TypeScript SDK.
   </Card>
-  <Card title="Next.js Example" icon="github" href="https://github.com/Dokan-E-Commerce/rmz-storefront-nextjs">
-    Full example storefront built with Next.js and the Storefront SDK.
+  <Card title="Next.js starter" icon="github" href="https://github.com/Dokan-E-Commerce/rmz-storefront-nextjs">
+    An example storefront built with the SDK.
   </Card>
-  <Card title="FiveM Resource" icon="github" href="https://github.com/Rmz-App/rmz-fivem">
-    FiveM server resource for license verification.
+  <Card title="FiveM resource" icon="github" href="https://github.com/rmz-app/rmz-fivem">
+    The resource you install on your game server.
   </Card>
-  <Card title="License Examples" icon="github" href="https://github.com/Rmz-App/rmz-license-examples">
-    License verification examples in Python, PHP, Node.js, and Lua.
+  <Card title="License examples" icon="github" href="https://github.com/rmz-app/rmz-license-examples">
+    License checks in Python, PHP, Node.js and Lua.
   </Card>
 </CardGroup>

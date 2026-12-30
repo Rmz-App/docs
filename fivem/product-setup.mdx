@@ -1,98 +1,157 @@
 ---
-title: "Product Setup"
-description: "Create products with FiveM benefits, configure commands with variables, and set up revoke actions."
+title: "Product setup"
+description: "Choose the commands a product runs on your FiveM server, and the ones that take things back."
 ---
 
-To deliver items, ranks, or currency to players when they purchase from your store, you need to set up a product with a custom field for the player's FiveM ID and attach a FiveM benefit with the commands to execute.
+A product needs two things: a field where the customer enters their player ID, and a benefit with your commands.
 
-## Step 1: Add a Custom Field
+## Step 1: Ask for the player ID
 
-When creating or editing a product in your RMZ dashboard, add a custom field that asks the customer for their FiveM identifier.
+Edit your product in the dashboard. Under **Fields the customer fills**, select **Add field**:
 
-| Field Setting | Example Value |
-|---------------|---------------|
-| Field name | `FiveM ID` or `Steam ID` |
-| Field type | Text input |
-| Required | Yes |
+| Setting | Value |
+|---------|-------|
+| **Field name** | For example `Player ID` |
+| **Field type** | Text |
+| **Placeholder** | An example of the ID you expect, such as `license:8a1f4c2e9b7d6053` |
+| **Required** | On |
 
-The customer fills this in at checkout. The value is available in your commands as the `{player_id}` variable.
+Ask for the kind of ID your command understands. Use a permanent one, such as `license:`, `steam:`, `discord:` or `fivem:`, or the character ID of your framework. Don't ask for the number a player gets when they join, because it changes every time.
 
-## Step 2: Create a FiveM Benefit
+The ID can have up to 128 characters: English letters, digits, and `:` `_` `.` `-`. If the customer enters anything else, such as a space, the ID is dropped. Commands that run right away still run, with nothing in place of `{player_id}`. Commands that wait for the player to be online never run.
 
-1. In your dashboard, go to **Benefits** > **Create Benefit**
-2. Select type **FiveM Commands**
-3. Select the target server(s) where commands should execute
-4. Enter the commands to run when a purchase is completed
+## Step 2: Create the benefit
 
-## Command Variables
+Go to **Benefits**, select **New benefit**, and choose **FiveM command**.
 
-Use these variables in your commands -- they are replaced automatically with the actual values at execution time:
+| Setting | Description |
+|---------|-------------|
+| **Benefit name** | For example `VIP rank` |
+| **Servers** | One or more of your connected servers. The commands run on each of them. |
+| **Command on purchase** | One command per line, up to 500 characters each. |
+| **Command on revoke** | Optional. The commands that take back what was given. |
+| **What the buyer enters** | Which of the product's fields has the player ID, from the first to the fourth. |
+| **Run** | Now, or only when the player is online. |
+| **Revoke when the order is refunded** | Lists the order for you after a refund, so you can take things back. |
 
-| Variable | Description | Example Value |
-|----------|-------------|---------------|
-| `{player_id}` | Player identifier from the custom field | `steam:110000xxxxxxxxx` |
-| `{order_id}` | RMZ order ID | `1234` |
-| `{product_id}` | Product ID | `56` |
-| `{product_name}` | Product name | `VIP Package` |
-| `{quantity}` | Purchased quantity | `1` |
+### Write the commands
 
-## Command Examples
+Write each command as you type it in the server console, without a slash at the start:
 
-```
-/give_vip {player_id}
-/add_cash {player_id} 5000
-/add_car {player_id} adder
-/set_rank {player_id} vip {quantity}
+```text
+givevip {player_id} 30
+addcash {player_id} 5000
 ```
 
-<Tip>
-  You can add multiple commands per benefit. They execute in order. Each command is run via the server console, so use the same syntax you would type into the server console manually.
-</Tip>
+These names are examples. Use commands that exist on your server.
 
-## Revoke Commands (Optional)
+You can use these variables. RMZ replaces them with the order's details:
 
-Define commands that execute automatically when an order is **refunded** or **cancelled**. This lets you undo the benefits that were given.
+| Variable | Value | Example |
+|----------|-------|---------|
+| `{player_id}` | What the customer entered in the field you chose | `license:8a1f4c2e9b7d6053` |
+| `{order_id}` | The order number | `10245` |
+| `{product_id}` | The product's ID | `4821` |
+| `{product_name}` | The product's name | `VIP 30 days` |
+| `{quantity}` | How many the customer bought | `1` |
 
-```
-/remove_vip {player_id}
-/remove_cash {player_id} 5000
-```
+RMZ removes these characters from the values: `;` `&` `|` `` ` `` `$` `"` `'` `\` `<` `>` `(` `)` `{` `}` `[` `]` and line breaks. A product named `VIP (30 days)` becomes `VIP 30 days`.
 
 <Note>
-  Revoke commands use the same variables as regular commands. They are executed on the same server(s) configured in the benefit.
+  The commands run once for each product line in the order, not once for each unit. If customers can buy more than one, use `{quantity}` in the command.
 </Note>
 
-## Step 3: Attach the Benefit to Your Product
+### Choose when to run
 
-After creating the FiveM benefit:
+| Option | What happens |
+|--------|--------------|
+| **Right away, even if the player isn't online** | The commands run the next time your server asks for new ones. |
+| **Only when the player is online** | The commands wait until the player joins your server. |
 
-1. Go to the product settings
-2. In the **Benefits** section, attach the FiveM benefit you created
-3. Save the product
+Choose the first option when your command can find a player who is offline. It is the more reliable one.
 
-When a customer purchases this product and the order is completed, the commands will be queued and executed on your FiveM server.
+The second option needs the player's full identifier, such as `license:8a1f4c2e9b7d6053`. It doesn't work with an ID that has a `.` in it, such as `ip:192.0.2.10`. The resource checks about 10 seconds after the player starts to connect. If the player is already online when they buy, the commands run the next time they join.
 
-## Full Example
+## Step 3: Add the benefit to the product
 
-A "VIP Package" product setup:
+Edit the product. Under **Quantity & benefits**, add your benefit in **Benefits granted on purchase**, then save.
 
-| Configuration | Value |
-|---------------|-------|
-| **Product name** | VIP Package |
-| **Custom field** | "FiveM ID" (required text field) |
-| **Benefit type** | FiveM Commands |
-| **Target server** | My FiveM Server |
-| **Commands** | `/give_vip {player_id}` and `/add_cash {player_id} 10000` |
-| **Revoke commands** | `/remove_vip {player_id}` and `/remove_cash {player_id} 10000` |
+## Step 4: Test it
 
-When a customer enters their Steam ID at checkout and completes the purchase, your server runs:
-```
-/give_vip steam:110000xxxxxxxxx
-/add_cash steam:110000xxxxxxxxx 10000
+1. Use this as the only command: `rmz_echo Order {order_id} for {player_id}`
+2. Buy the product, or create a manual order for it, and complete the order.
+3. Within about 10 seconds, the server console shows a line like this:
+
+```text
+[RMZ-ECHO] Order 10245 for license:8a1f4c2e9b7d6053
 ```
 
-If the order is later refunded:
+Then replace it with your real commands.
+
+## Follow the commands
+
+Open the benefit to see its latest grants. Each one shows how many commands ran, such as "2 of 2 commands ran". Select **View commands** to see each command and its status:
+
+| Status | Meaning |
+|--------|---------|
+| **pending** | Waiting for your server. |
+| **delivering** | RMZ sent it, but your server didn't confirm that it ran. Check in the game. |
+| **executed** | Your server confirmed it. |
+| **failed** | Stopped before it was sent, for example because the order was cancelled. |
+
+"Executed" means the server ran the command. If the command itself has a mistake, FiveM prints it in the console, and the status still shows as executed.
+
+## Revoke commands
+
+Revoke commands take back what a purchase gave. They use the same variables:
+
+```text
+removevip {player_id}
+removecash {player_id} 5000
 ```
-/remove_vip steam:110000xxxxxxxxx
-/remove_cash steam:110000xxxxxxxxx 10000
+
+RMZ saves them with each purchase. If you change the benefit later, older purchases keep the commands they had.
+
+**They don't run on their own.** You decide when:
+
+<AccordionGroup>
+  <Accordion title="After a refund">
+    When the refund is final, the order appears under **Access to remove after refunds** on the **Benefits** page. This needs **Revoke when the order is refunded** to be on. Select **Remove access** to send the revoke commands.
+  </Accordion>
+  <Accordion title="At any other time">
+    Open the benefit, find the customer's grant and select **Revoke**. The revoke commands are sent.
+  </Accordion>
+  <Accordion title="When you cancel an order">
+    Commands that were not sent yet are stopped. If you complete the order again, they go back to waiting. Commands that already ran are not taken back, and the order doesn't appear in the list. To take things back, select **Revoke** on the grant before you cancel the order.
+  </Accordion>
+</AccordionGroup>
+
+RMZ sends revoke commands only when your server confirmed every command of the purchase. In these cases, take things back in the game yourself, then select **I removed it myself**:
+
+- RMZ sent the commands but your server never confirmed them.
+- Only some of the commands ran.
+- The benefit had no revoke commands when the customer bought.
+- The server was deleted from your store.
+
+## Full example
+
+| Setting | Value |
+|---------|-------|
+| Product | VIP (30 days) |
+| Field | `Player ID`, text, required |
+| Benefit type | FiveM command |
+| Command on purchase | `givevip {player_id} 30` |
+| Command on revoke | `removevip {player_id}` |
+| Run | Right away, even if the player isn't online |
+
+The customer enters `license:8a1f4c2e9b7d6053`. When the order completes, your server runs:
+
+```text
+givevip license:8a1f4c2e9b7d6053 30
+```
+
+If you refund the order and select **Remove access**, it runs:
+
+```text
+removevip license:8a1f4c2e9b7d6053
 ```

@@ -1,95 +1,127 @@
 ---
-title: "Lock Types"
-description: "Control how license keys are bound to devices. Choose between no binding, hardware ID locking, or IP address locking."
+title: "Lock types"
+description: "Tie a license key to a device, to an IP address, or to nothing."
 ---
 
-When creating a license product, you choose a **lock type** that determines how keys are bound to devices. There are three options.
+The lock type decides what a key is tied to. Choose it under **Lock key to** in the product's license settings.
 
-## `none` -- No Device Binding
+| In the dashboard | In the API | A key is tied to | Good for |
+|------------------|------------|------------------|----------|
+| **No lock** | `none` | Nothing | Simple products where sharing is not a concern |
+| **Device ID (HWID)** | `hwid` | A device ID that your software sends | Desktop apps and scripts |
+| **IP address** | `ip` | The IP address the request comes from | Software that runs on a server |
 
-Any device can verify the key. No `hwid` field is needed in the request. This is the simplest option for software that does not need device-level restrictions.
+## No lock
+
+The key works on any device. Nothing is counted, so **Max activations** has no effect.
 
 ```json
 {
   "product_id": 123,
-  "license_key": "MYAPP-XXXX-XXXX-XXXX-XXXX"
+  "license_key": "NOVA-7K2M-QX4D-9RTB-H5WC"
 }
 ```
 
-<Tip>
-  Use `none` when you only care about whether the key is valid, not which device is using it. Activations still apply -- each unique verification counts as an activation if `max_activations` is set.
-</Tip>
+## Device ID
 
-## `hwid` -- Hardware ID Lock
-
-Each device sends a machine fingerprint (hardware ID). The key auto-binds to the HWID on the first verification call. Subsequent calls from the same HWID are idempotent. A new HWID consumes an activation slot.
+Your software sends a value that identifies the device in `hwid`. The first time RMZ sees a value, it takes one of the key's [activations](/licensing/activations). The same value never takes a second one.
 
 ```json
 {
   "product_id": 123,
-  "license_key": "MYAPP-XXXX-XXXX-XXXX-XXXX",
+  "license_key": "NOVA-7K2M-QX4D-9RTB-H5WC",
   "hwid": "a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4"
 }
 ```
 
-<Warning>
-  If the lock type is `hwid` and the request does not include an `hwid` field, the API returns the `HWID_REQUIRED` error (HTTP 403).
-</Warning>
+Without `hwid`, the answer is HTTP 403:
 
-### Generating a Hardware ID
+```json
+{
+  "success": false,
+  "error": "HWID_REQUIRED",
+  "message": "HWID is required for this license"
+}
+```
 
-Combine machine-specific values and hash them to produce a consistent, unique identifier. The goal is a string that stays the same across reboots but differs between machines.
+### Choose a device ID
+
+The value must stay the same after a restart and be different on each device. It can be up to 255 characters. Letter case doesn't matter.
+
+A common way is to join a few details of the machine and hash them:
 
 <CodeGroup>
 
 ```javascript Node.js
 const crypto = require("crypto");
 const os = require("os");
-const raw = `${os.hostname()}-${os.arch()}-${os.platform()}`;
-const hwid = crypto.createHash("sha256").update(raw).digest("hex").slice(0, 32);
+
+function getHwid() {
+  const raw = `${os.hostname()}-${os.arch()}-${os.platform()}`;
+  return crypto.createHash("sha256").update(raw).digest("hex").slice(0, 32);
+}
 ```
 
 ```python Python
-import hashlib, platform, uuid
-raw = f"{platform.node()}-{platform.machine()}-{uuid.getnode()}"
-hwid = hashlib.sha256(raw.encode()).hexdigest()[:32]
+import hashlib
+import platform
+import uuid
+
+
+def get_hwid():
+    raw = f"{platform.node()}-{platform.machine()}-{uuid.getnode()}"
+    return hashlib.sha256(raw.encode()).hexdigest()[:32]
 ```
 
 ```php PHP
-$raw = php_uname('n') . '-' . php_uname('m') . '-' . php_uname('s');
-$hwid = substr(hash('sha256', $raw), 0, 32);
+<?php
+
+function get_hwid(): string
+{
+    $raw = php_uname('n') . '-' . php_uname('m') . '-' . php_uname('s');
+
+    return substr(hash('sha256', $raw), 0, 32);
+}
 ```
 
-```lua FiveM Lua
-local hwid = GetConvar("sv_hostname", "unknown") .. "-" .. GetConvar("sv_maxclients", "0")
+```lua FiveM (Lua)
+local function getHwid()
+    local id = GetResourceKvpString("license_hwid")
+
+    if not id then
+        math.randomseed(os.time())
+        id = ""
+        for _ = 1, 32 do
+            id = id .. string.format("%x", math.random(0, 15))
+        end
+        SetResourceKvp("license_hwid", id)
+    end
+
+    return id
+end
 ```
 
 </CodeGroup>
 
-<Tip>
-  For stronger HWIDs, include additional hardware identifiers like MAC address, CPU ID, or disk serial number. The more inputs you combine, the harder it is to spoof.
-</Tip>
+Don't use values that change, such as free memory or running time. If the value changes, the device counts as a new one and takes another place.
 
-## `ip` -- IP Address Lock
+<Note>
+  These examples include the machine's name. If the customer renames the machine, it counts as a new device. The FiveM example creates its own value once and keeps it, so renaming the server is safe.
+</Note>
 
-The API auto-detects the caller's IP address and binds it to the key. No `hwid` field is needed in the request. Each unique IP uses an activation slot.
+## IP address
+
+RMZ uses the address the request comes from. You don't send anything extra.
 
 ```json
 {
   "product_id": 123,
-  "license_key": "MYAPP-XXXX-XXXX-XXXX-XXXX"
+  "license_key": "NOVA-7K2M-QX4D-9RTB-H5WC"
 }
 ```
 
-<Note>
-  IP locking is useful for server-side software (e.g. FiveM resources, web apps, bots) where the IP is stable. It is not recommended for end-user desktop software because consumer IPs change frequently.
-</Note>
+Use it for servers that keep the same address, such as a website, a bot or a game server. Don't use it for software that people run at home, because home addresses change often.
 
-## Comparison
-
-| Feature | `none` | `hwid` | `ip` |
-|---------|--------|--------|------|
-| Device binding | No | Yes (machine fingerprint) | Yes (IP address) |
-| `hwid` field required | No | Yes | No |
-| Best for | Simple key-only checks | Desktop software | Server-side software |
-| Spoofing difficulty | N/A | Medium-High | Low (VPN/proxy) |
+<Warning>
+  The request must come from the customer's server. If your own server checks keys for all your customers, every check comes from the same address.
+</Warning>

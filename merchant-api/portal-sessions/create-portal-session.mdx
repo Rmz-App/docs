@@ -1,22 +1,35 @@
 ---
-title: Create Portal Session
-description: Generate a customer billing portal session URL for subscription self-service.
+title: "Create portal session"
+description: "Create a link to the hosted billing portal, where a customer manages their subscriptions."
 ---
 
-# Create Portal Session
+import AuthBearerHeader from "/snippets/auth-bearer-header.mdx";
+import RmzPlusRequired from "/snippets/rmz-plus-required.mdx";
 
 <div className="flex items-center gap-2 mb-4">
   <span className="px-2 py-1 bg-blue-100 text-blue-800 rounded text-sm font-mono font-bold">POST</span>
   <code>/portal-sessions</code>
 </div>
 
-Creates a billing portal session for a customer. The portal allows customers to view their subscriptions, update payment methods, cancel subscriptions, and change plans — all without requiring you to build a subscription management UI.
+Creates a private link to the billing portal for one customer. In the portal they manage subscriptions, cards and invoices, so you do not build those pages yourself.
 
-<Snippet file="rmz-plus-required.mdx" />
+<RmzPlusRequired />
+
+## Permission
+
+The API key needs the **Subscriptions: Read & write** permission (`subscriptions:write`) or **All permissions**. See [API key permissions](/merchant-api/overview#api-key-permissions).
 
 ## Authentication
 
-<Snippet file="auth-bearer-header.mdx" />
+<AuthBearerHeader />
+
+<Warning>
+  RMZ turns on subscription billing for a store on request. Until it is on for yours, this endpoint returns `403` with `Subscription billing is not enabled for this store`. Contact support to ask for it.
+</Warning>
+
+<Note>
+  This endpoint allows 30 requests a minute per store. Lookup, checkout sessions, portal sessions, cancel, pause, unpause, extend and the two customer balance endpoints share one counter: ten lookups in a minute are enough for a cancel request to be refused. Cache your lookup results.
+</Note>
 
 ## Headers
 
@@ -26,33 +39,33 @@ Creates a billing portal session for a customer. The portal allows customers to 
 | `Content-Type` | `application/json` | Yes |
 | `Accept` | `application/json` | Recommended |
 
-## Request Body
+## Request body
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| `customer.id` | integer | Conditional | Existing customer ID. If provided, other customer fields are ignored. |
-| `customer.country_code` | string | Conditional | Customer's country dial code (e.g. `"966"` for Saudi Arabia, `"971"` for UAE). Required if `customer.id` is not provided. |
-| `customer.phone` | string | Conditional | Customer's phone number, 5-15 digits (e.g. `"512345678"`). Required if `customer.id` is not provided. |
-| `return_url` | string | No | URL to redirect to when the customer exits the portal |
-| `expires_in` | integer | No | Session lifetime in seconds (300-86400, default: 3600) |
+| `customer.id` | integer | Or dial code and phone | A customer of your store |
+| `customer.country_code` | string | Without `customer.id` | Dial code without `+`, such as `966` |
+| `customer.phone` | string | Without `customer.id` | Phone number without the dial code |
+| `return_url` | string | No | URL of your site. It is saved with the session, but the portal does not show a link back to it at the moment |
+| `expires_in` | integer | No | Lifetime of the link in seconds, `300` to `86400`. Default: `3600` |
 
-<Info>
-  You must provide either `customer.id` (to reference an existing customer) **or** `customer.country_code` + `customer.phone` (to look up the customer by phone).
-</Info>
+The customer must already exist in your store. This endpoint does not create customers.
 
-## Example Request (By Phone)
+## Example request
 
 <CodeGroup>
 ```bash cURL
 curl -X POST "https://merchant-api.rmz.gg/shawarma/portal-sessions" \
   -H "Authorization: Bearer YOUR_API_TOKEN" \
   -H "Content-Type: application/json" \
+  -H "Accept: application/json" \
   -d '{
     "customer": {
       "country_code": "966",
-      "phone": "512345678"
+      "phone": "500000001"
     },
-    "return_url": "https://yourapp.com/account"
+    "return_url": "https://example.com/account",
+    "expires_in": 3600
   }'
 ```
 
@@ -62,20 +75,23 @@ const response = await fetch(
   {
     method: "POST",
     headers: {
-      "Authorization": "Bearer YOUR_API_TOKEN",
-      "Content-Type": "application/json"
+      Authorization: "Bearer YOUR_API_TOKEN",
+      "Content-Type": "application/json",
+      Accept: "application/json"
     },
     body: JSON.stringify({
       customer: {
         country_code: "966",
-        phone: "512345678"
+        phone: "500000001"
       },
-      return_url: "https://yourapp.com/account"
+      return_url: "https://example.com/account",
+      expires_in: 3600
     })
   }
 );
-const session = await response.json();
-// Redirect customer to session.data.url
+const result = await response.json();
+
+console.log(response.status, result);
 ```
 
 ```python Python
@@ -85,164 +101,99 @@ response = requests.post(
     "https://merchant-api.rmz.gg/shawarma/portal-sessions",
     headers={
         "Authorization": "Bearer YOUR_API_TOKEN",
-        "Content-Type": "application/json"
+        "Content-Type": "application/json",
+        "Accept": "application/json"
     },
     json={
         "customer": {
             "country_code": "966",
-            "phone": "512345678"
+            "phone": "500000001"
         },
-        "return_url": "https://yourapp.com/account"
+        "return_url": "https://example.com/account",
+        "expires_in": 3600
     }
 )
-session = response.json()
-# Redirect customer to session["data"]["url"]
+result = response.json()
+
+print(response.status_code, result)
 ```
 
 ```php PHP
+<?php
+
 $ch = curl_init("https://merchant-api.rmz.gg/shawarma/portal-sessions");
+curl_setopt($ch, CURLOPT_POST, true);
 curl_setopt($ch, CURLOPT_HTTPHEADER, [
     "Authorization: Bearer YOUR_API_TOKEN",
-    "Content-Type: application/json"
+    "Content-Type: application/json",
+    "Accept: application/json"
 ]);
-curl_setopt($ch, CURLOPT_POST, true);
 curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode([
     "customer" => [
         "country_code" => "966",
-        "phone" => "512345678"
+        "phone" => "500000001"
     ],
-    "return_url" => "https://yourapp.com/account"
+    "return_url" => "https://example.com/account",
+    "expires_in" => 3600
 ]));
 curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-$response = json_decode(curl_exec($ch), true);
-// Redirect customer to $response["data"]["url"]
+$result = json_decode(curl_exec($ch), true);
+$status = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+
+print_r([$status, $result]);
 ```
 </CodeGroup>
 
-## Example Request (By Customer ID)
-
-<CodeGroup>
-```bash cURL
-curl -X POST "https://merchant-api.rmz.gg/shawarma/portal-sessions" \
-  -H "Authorization: Bearer YOUR_API_TOKEN" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "customer": {
-      "id": 4501
-    },
-    "return_url": "https://yourapp.com/account"
-  }'
-```
-
-```javascript JavaScript
-const response = await fetch(
-  "https://merchant-api.rmz.gg/shawarma/portal-sessions",
-  {
-    method: "POST",
-    headers: {
-      "Authorization": "Bearer YOUR_API_TOKEN",
-      "Content-Type": "application/json"
-    },
-    body: JSON.stringify({
-      customer: { id: 4501 },
-      return_url: "https://yourapp.com/account"
-    })
-  }
-);
-const session = await response.json();
-// Redirect customer to session.data.url
-```
-
-```python Python
-import requests
-
-response = requests.post(
-    "https://merchant-api.rmz.gg/shawarma/portal-sessions",
-    headers={
-        "Authorization": "Bearer YOUR_API_TOKEN",
-        "Content-Type": "application/json"
-    },
-    json={
-        "customer": {"id": 4501},
-        "return_url": "https://yourapp.com/account"
-    }
-)
-session = response.json()
-# Redirect customer to session["data"]["url"]
-```
-
-```php PHP
-$ch = curl_init("https://merchant-api.rmz.gg/shawarma/portal-sessions");
-curl_setopt($ch, CURLOPT_HTTPHEADER, [
-    "Authorization: Bearer YOUR_API_TOKEN",
-    "Content-Type: application/json"
-]);
-curl_setopt($ch, CURLOPT_POST, true);
-curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode([
-    "customer" => ["id" => 4501],
-    "return_url" => "https://yourapp.com/account"
-]));
-curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-$response = json_decode(curl_exec($ch), true);
-// Redirect customer to $response["data"]["url"]
-```
-</CodeGroup>
-
-## Success Response
+## Success response
 
 ```json
 {
   "message": "Portal session created successfully",
   "data": {
-    "url": "https://billing.rmz.gg/s/aB3xK9mP...",
-    "expires_at": "2025-06-01T01:00:00.000000Z"
+    "url": "https://billing.rmz.gg/s/3exZtpaaR9ee76r2mOwjGr87C9lZ5TeP6WTKX35oJMFwFHQUFrYcKePRH2idbmQx",
+    "expires_at": "2026-12-30T08:08:09+03:00"
   },
   "api": "rmz.shawarma",
-  "timestamp": 1699999999
+  "timestamp": 1798603689
 }
 ```
 
-## Response Fields
+## Response fields
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `url` | string | URL to redirect the customer to (`https://billing.rmz.gg/s/{token}`) |
-| `expires_at` | string | ISO 8601 timestamp when the session expires (default: 1 hour, configurable via `expires_in`) |
-
-## Portal Capabilities
-
-The customer billing portal allows customers to:
-
-| Capability | Description |
-|------------|-------------|
-| **View subscriptions** | See all active, past due, and canceled subscriptions |
-| **Cancel subscription** | Cancel at end of period or immediately |
-| **Change plan** | Upgrade or downgrade to a different subscription variant |
-| **Update payment method** | Add or change the saved card for auto-renewal |
-| **View invoices** | See payment history and invoice details |
-
-## Authentication Flow
-
-The portal uses OTP (one-time password) verification to authenticate the customer:
-
-1. Your server creates a portal session via this endpoint
-2. Redirect the customer to the `url`
-3. The customer verifies their identity via OTP sent to their phone
-4. After verification, the customer can manage their subscriptions
-5. When done, the customer is redirected to your `return_url`
+| `url` | string | Send the customer to this URL. It works until it expires and can be opened more than once |
+| `expires_at` | string | When the link stops working |
 
 <Warning>
-  Portal session URLs are single-use and expire based on the `expires_in` parameter (default: 1 hour). Generate a new session each time the customer needs to access the portal.
+  Create the link when the customer asks for it, and give it only to that customer. Do not store it or send it to a shared channel.
 </Warning>
 
-<Tip>
-  The portal is fully hosted by RMZ and styled to match your store theme. You do not need to build any subscription management UI on your end.
-</Tip>
+## What the customer can do
 
-## Error Responses
+First they confirm their phone with a one-time code. Then they can:
 
-| Code | Description |
-|------|-------------|
-| `401` | Unauthorized — invalid or missing token |
-| `404` | Customer not found |
-| `422` | Validation error — missing or invalid parameters |
+- See all their subscriptions with your store, with status, price and days left.
+- Cancel an active, trialing or past due subscription at the end of its period, and give a reason.
+- Resume a canceled subscription while its paid period lasts.
+- Pause an active subscription and unpause it.
+- Renew by hand when three days or less are left, or when the subscription is past due or expired.
+- Retry a failed renewal payment with the saved card.
+- Add a card, choose the default card and delete cards.
+- See invoices and download paid ones as PDF.
+
+Customers cannot change plan in the portal. To move someone to another plan, cancel the current subscription and create a new [checkout session](/merchant-api/subscriptions/create-checkout-session).
+
+Your webhooks tell you about these changes: `subscription.canceled`, `subscription.resumed`, `subscription.paused`, `subscription.unpaused` and `subscription.renewed`.
+
+## Error responses
+
+| Code | Message | Cause |
+|------|---------|-------|
+| `400` | Your plan does not have the API Feature, please upgrade through https://app.rmz.gg/platform/pricing | The store is not on a plan with API access |
+| `401` | Unauthenticated. | The key is missing, wrong or revoked |
+| `403` | مفتاح الـ API لا يملك صلاحية write لهذا المورد | "The API key does not have the write permission for this resource". `data.required_scope` is `subscriptions:write` |
+| `403` | Subscription billing is not enabled for this store | Subscription billing is not on for your store |
+| `404` | Customer not found | No customer of your store has this dial code and phone |
+| `422` | The first invalid field | A field is missing or wrong, `expires_in` is outside its limits, or `customer.id` is not a customer of your store |
+| `429` | Too Many Attempts. | Your store's counter reached 30 requests in a minute. See the note above, wait a minute, then retry |

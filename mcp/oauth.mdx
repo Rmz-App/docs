@@ -1,0 +1,671 @@
+---
+title: "OAuth for app developers"
+description: "Connect your own MCP app to RMZ stores with OAuth 2.1, dynamic registration and PKCE."
+---
+
+Most AI apps connect without any code. Read this page if you build your own MCP client. RMZ follows the [MCP authorization specification](https://modelcontextprotocol.io/specification/2025-11-25/basic/authorization), so most MCP libraries do these steps for you.
+
+| Item | Value |
+|---|---|
+| MCP server and `resource` | `https://mcp.rmz.gg/mcp` |
+| Protected resource metadata | `https://mcp.rmz.gg/.well-known/oauth-protected-resource/mcp` |
+| Authorization server metadata | `https://app.rmz.gg/.well-known/oauth-authorization-server` |
+| Registration | `POST https://app.rmz.gg/oauth/register` |
+| Authorization | `GET https://app.rmz.gg/oauth/authorize` |
+| Token | `POST https://app.rmz.gg/oauth/token` |
+| Grant types | `authorization_code`, `refresh_token` |
+| PKCE | Required, `S256` only |
+| Access token | 30 minutes |
+| Refresh token | 30 days, replaced on every use |
+| Owner approval | 180 days |
+
+There is no client credentials grant and no API key for MCP. A store owner approves every connection in a browser.
+
+## 1. Discover the server
+
+A call without a token returns `401` and tells your app where to start:
+
+```bash
+curl -i -X POST https://mcp.rmz.gg/mcp \
+  -H "Content-Type: application/json" \
+  -H "Accept: application/json, text/event-stream" \
+  -d '{"jsonrpc":"2.0","id":1,"method":"ping"}'
+```
+
+```http
+HTTP/1.1 401 Unauthorized
+WWW-Authenticate: Bearer realm="mcp", resource_metadata="https://mcp.rmz.gg/.well-known/oauth-protected-resource/mcp"
+Content-Type: application/json
+
+{"error":"invalid_token"}
+```
+
+Read the authorization server metadata to get the endpoints and every scope:
+
+```bash
+curl https://app.rmz.gg/.well-known/oauth-authorization-server
+```
+
+The response below keeps 3 of the 72 scopes:
+
+```json
+{
+  "issuer": "https://app.rmz.gg",
+  "authorization_endpoint": "https://app.rmz.gg/oauth/authorize",
+  "token_endpoint": "https://app.rmz.gg/oauth/token",
+  "registration_endpoint": "https://app.rmz.gg/oauth/register",
+  "response_types_supported": [
+    "code"
+  ],
+  "grant_types_supported": [
+    "authorization_code",
+    "refresh_token"
+  ],
+  "scopes_supported": [
+    "mcp:read",
+    "mcp:products:update",
+    "mcp:orders:fulfill"
+  ],
+  "code_challenge_methods_supported": [
+    "S256"
+  ],
+  "token_endpoint_auth_methods_supported": [
+    "none",
+    "client_secret_post",
+    "client_secret_basic"
+  ]
+}
+```
+
+See [Permissions](/mcp/permissions) for what each scope opens.
+
+## 2. Register your app
+
+Register once and keep the `client_id`. The body must be JSON.
+
+<CodeGroup>
+
+```bash cURL
+curl -X POST https://app.rmz.gg/oauth/register \
+  -H "Content-Type: application/json" \
+  -d '{
+    "client_name": "Example app",
+    "redirect_uris": ["http://127.0.0.1:8787/callback"],
+    "grant_types": ["authorization_code", "refresh_token"],
+    "response_types": ["code"],
+    "token_endpoint_auth_method": "none",
+    "scope": "mcp:read mcp:products:update"
+  }'
+```
+
+```javascript JavaScript
+const response = await fetch('https://app.rmz.gg/oauth/register', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({
+    client_name: 'Example app',
+    redirect_uris: ['http://127.0.0.1:8787/callback'],
+    grant_types: ['authorization_code', 'refresh_token'],
+    response_types: ['code'],
+    token_endpoint_auth_method: 'none',
+    scope: 'mcp:read mcp:products:update',
+  }),
+});
+console.log(await response.json());
+```
+
+```python Python
+import requests
+
+response = requests.post(
+    "https://app.rmz.gg/oauth/register",
+    json={
+        "client_name": "Example app",
+        "redirect_uris": ["http://127.0.0.1:8787/callback"],
+        "grant_types": ["authorization_code", "refresh_token"],
+        "response_types": ["code"],
+        "token_endpoint_auth_method": "none",
+        "scope": "mcp:read mcp:products:update",
+    },
+)
+print(response.json())
+```
+
+```php PHP
+<?php
+$ch = curl_init('https://app.rmz.gg/oauth/register');
+curl_setopt_array($ch, [
+    CURLOPT_RETURNTRANSFER => true,
+    CURLOPT_POST => true,
+    CURLOPT_HTTPHEADER => ['Content-Type: application/json'],
+    CURLOPT_POSTFIELDS => json_encode([
+        'client_name' => 'Example app',
+        'redirect_uris' => ['http://127.0.0.1:8787/callback'],
+        'grant_types' => ['authorization_code', 'refresh_token'],
+        'response_types' => ['code'],
+        'token_endpoint_auth_method' => 'none',
+        'scope' => 'mcp:read mcp:products:update',
+    ]),
+]);
+print_r(json_decode(curl_exec($ch), true));
+```
+
+</CodeGroup>
+
+The response has status `201`:
+
+```json
+{
+  "client_id": "YOUR_CLIENT_ID",
+  "client_id_issued_at": 1798603607,
+  "client_name": "Example app",
+  "redirect_uris": [
+    "http://127.0.0.1:8787/callback"
+  ],
+  "grant_types": [
+    "authorization_code",
+    "refresh_token"
+  ],
+  "response_types": [
+    "code"
+  ],
+  "scope": "mcp:read mcp:products:update",
+  "token_endpoint_auth_method": "none"
+}
+```
+
+| Field | Rules |
+|---|---|
+| `client_name` | Up to 100 characters. The owner sees it on the approval page. |
+| `redirect_uris` | 1 to 5 different addresses, up to 2048 characters each. HTTPS, or HTTP on `127.0.0.1`, `[::1]` or `localhost`. No fragment, sign-in details or wildcards. |
+| `grant_types` | Must include `authorization_code`. Add `refresh_token` to stay connected for more than 30 minutes. Default: `["authorization_code"]`. |
+| `response_types` | `["code"]` |
+| `token_endpoint_auth_method` | `none` for apps on a user's device, or `client_secret_post` or `client_secret_basic` for a server. Default: `client_secret_basic`. |
+| `scope` | Space-separated. Must include `mcp:read`. Default: every scope. |
+
+With a `client_secret_*` method, the response also has `client_secret` and `client_secret_expires_at` (`0`, it does not expire). Keep the secret on your server.
+
+<Note>
+  Any app can register, so the owner sees **تطبيق غير موثّق** (unverified app) on the approval page. This is normal. Custom URL schemes such as `myapp://` are refused: use a local address or HTTPS.
+</Note>
+
+## 3. Send the owner to approve
+
+Create a PKCE verifier and a `state`, then open the address in the owner's browser.
+
+<CodeGroup>
+
+```bash cURL
+CODE_VERIFIER=$(openssl rand -base64 48 | tr '+/' '-_' | tr -d '=\n')
+CODE_CHALLENGE=$(printf '%s' "$CODE_VERIFIER" | openssl dgst -sha256 -binary | openssl base64 | tr '+/' '-_' | tr -d '=\n')
+STATE=$(openssl rand -hex 16)
+
+echo "code_verifier: $CODE_VERIFIER"
+echo "state: $STATE"
+echo "https://app.rmz.gg/oauth/authorize?response_type=code&client_id=YOUR_CLIENT_ID&redirect_uri=http%3A%2F%2F127.0.0.1%3A8787%2Fcallback&scope=mcp%3Aread%20mcp%3Aproducts%3Aupdate&resource=https%3A%2F%2Fmcp.rmz.gg%2Fmcp&state=$STATE&code_challenge=$CODE_CHALLENGE&code_challenge_method=S256"
+```
+
+```javascript JavaScript
+import { createHash, randomBytes } from 'node:crypto';
+
+const codeVerifier = randomBytes(48).toString('base64url');
+const state = randomBytes(16).toString('hex');
+
+const url = new URL('https://app.rmz.gg/oauth/authorize');
+url.search = new URLSearchParams({
+  response_type: 'code',
+  client_id: 'YOUR_CLIENT_ID',
+  redirect_uri: 'http://127.0.0.1:8787/callback',
+  scope: 'mcp:read mcp:products:update',
+  resource: 'https://mcp.rmz.gg/mcp',
+  state,
+  code_challenge: createHash('sha256').update(codeVerifier).digest('base64url'),
+  code_challenge_method: 'S256',
+});
+
+console.log('code_verifier:', codeVerifier);
+console.log('state:', state);
+console.log(url.href);
+```
+
+```python Python
+import base64
+import hashlib
+import secrets
+from urllib.parse import urlencode
+
+code_verifier = secrets.token_urlsafe(48)
+digest = hashlib.sha256(code_verifier.encode()).digest()
+state = secrets.token_hex(16)
+
+query = urlencode({
+    "response_type": "code",
+    "client_id": "YOUR_CLIENT_ID",
+    "redirect_uri": "http://127.0.0.1:8787/callback",
+    "scope": "mcp:read mcp:products:update",
+    "resource": "https://mcp.rmz.gg/mcp",
+    "state": state,
+    "code_challenge": base64.urlsafe_b64encode(digest).rstrip(b"=").decode(),
+    "code_challenge_method": "S256",
+})
+
+print("code_verifier:", code_verifier)
+print("state:", state)
+print("https://app.rmz.gg/oauth/authorize?" + query)
+```
+
+```php PHP
+<?php
+$base64url = fn (string $bytes) => rtrim(strtr(base64_encode($bytes), '+/', '-_'), '=');
+$codeVerifier = $base64url(random_bytes(48));
+$state = bin2hex(random_bytes(16));
+
+$query = http_build_query([
+    'response_type' => 'code',
+    'client_id' => 'YOUR_CLIENT_ID',
+    'redirect_uri' => 'http://127.0.0.1:8787/callback',
+    'scope' => 'mcp:read mcp:products:update',
+    'resource' => 'https://mcp.rmz.gg/mcp',
+    'state' => $state,
+    'code_challenge' => $base64url(hash('sha256', $codeVerifier, true)),
+    'code_challenge_method' => 'S256',
+]);
+
+echo "code_verifier: $codeVerifier\n";
+echo "state: $state\n";
+echo "https://app.rmz.gg/oauth/authorize?$query\n";
+```
+
+</CodeGroup>
+
+All these parameters are required except `state`, which you should always send. `scope` must include `mcp:read` and only scopes from the metadata.
+
+The owner signs in, chooses stores and chooses which of your requested permissions to allow. `mcp:read` is always included. Every other permission starts off. The page works for 10 minutes. When the owner allows access, RMZ sends the browser back at once:
+
+```text
+http://127.0.0.1:8787/callback?code=YOUR_CODE&state=YOUR_STATE
+```
+
+Check that `state` is the value you sent. If the owner refuses, the address has `error=access_denied` instead of `code`.
+
+<Tip>
+  On `127.0.0.1` and `[::1]`, the port may differ from the one you registered. On `localhost`, the whole address must match exactly.
+</Tip>
+
+## 4. Exchange the code for tokens
+
+<CodeGroup>
+
+```bash cURL
+curl -X POST https://app.rmz.gg/oauth/token \
+  -d grant_type=authorization_code \
+  -d client_id=YOUR_CLIENT_ID \
+  -d redirect_uri=http://127.0.0.1:8787/callback \
+  -d code=YOUR_CODE \
+  -d code_verifier=YOUR_CODE_VERIFIER \
+  -d resource=https://mcp.rmz.gg/mcp
+```
+
+```javascript JavaScript
+const response = await fetch('https://app.rmz.gg/oauth/token', {
+  method: 'POST',
+  body: new URLSearchParams({
+    grant_type: 'authorization_code',
+    client_id: 'YOUR_CLIENT_ID',
+    redirect_uri: 'http://127.0.0.1:8787/callback',
+    code: 'YOUR_CODE',
+    code_verifier: 'YOUR_CODE_VERIFIER',
+    resource: 'https://mcp.rmz.gg/mcp',
+  }),
+});
+console.log(await response.json());
+```
+
+```python Python
+import requests
+
+response = requests.post(
+    "https://app.rmz.gg/oauth/token",
+    data={
+        "grant_type": "authorization_code",
+        "client_id": "YOUR_CLIENT_ID",
+        "redirect_uri": "http://127.0.0.1:8787/callback",
+        "code": "YOUR_CODE",
+        "code_verifier": "YOUR_CODE_VERIFIER",
+        "resource": "https://mcp.rmz.gg/mcp",
+    },
+)
+print(response.json())
+```
+
+```php PHP
+<?php
+$ch = curl_init('https://app.rmz.gg/oauth/token');
+curl_setopt_array($ch, [
+    CURLOPT_RETURNTRANSFER => true,
+    CURLOPT_POST => true,
+    CURLOPT_POSTFIELDS => http_build_query([
+        'grant_type' => 'authorization_code',
+        'client_id' => 'YOUR_CLIENT_ID',
+        'redirect_uri' => 'http://127.0.0.1:8787/callback',
+        'code' => 'YOUR_CODE',
+        'code_verifier' => 'YOUR_CODE_VERIFIER',
+        'resource' => 'https://mcp.rmz.gg/mcp',
+    ]),
+]);
+print_r(json_decode(curl_exec($ch), true));
+```
+
+</CodeGroup>
+
+```json
+{
+  "token_type": "Bearer",
+  "expires_in": 1800,
+  "access_token": "YOUR_ACCESS_TOKEN",
+  "refresh_token": "YOUR_REFRESH_TOKEN"
+}
+```
+
+A code works once. `resource` is required here too.
+
+## 5. Call the MCP server
+
+Send JSON-RPC over `POST` with the access token. Every call stands alone: there is no session ID to keep.
+
+<CodeGroup>
+
+```bash cURL
+curl -X POST https://mcp.rmz.gg/mcp \
+  -H "Authorization: Bearer YOUR_ACCESS_TOKEN" \
+  -H "Content-Type: application/json" \
+  -H "Accept: application/json, text/event-stream" \
+  -H "MCP-Protocol-Version: 2025-11-25" \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"list_stores","arguments":{}}}'
+```
+
+```javascript JavaScript
+const response = await fetch('https://mcp.rmz.gg/mcp', {
+  method: 'POST',
+  headers: {
+    Authorization: 'Bearer YOUR_ACCESS_TOKEN',
+    'Content-Type': 'application/json',
+    Accept: 'application/json, text/event-stream',
+    'MCP-Protocol-Version': '2025-11-25',
+  },
+  body: JSON.stringify({
+    jsonrpc: '2.0',
+    id: 1,
+    method: 'tools/call',
+    params: { name: 'list_stores', arguments: {} },
+  }),
+});
+const message = await response.json();
+console.log(JSON.parse(message.result.content[0].text));
+```
+
+```python Python
+import json
+import requests
+
+response = requests.post(
+    "https://mcp.rmz.gg/mcp",
+    headers={
+        "Authorization": "Bearer YOUR_ACCESS_TOKEN",
+        "Accept": "application/json, text/event-stream",
+        "MCP-Protocol-Version": "2025-11-25",
+    },
+    json={
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "tools/call",
+        "params": {"name": "list_stores", "arguments": {}},
+    },
+)
+print(json.loads(response.json()["result"]["content"][0]["text"]))
+```
+
+```php PHP
+<?php
+$ch = curl_init('https://mcp.rmz.gg/mcp');
+curl_setopt_array($ch, [
+    CURLOPT_RETURNTRANSFER => true,
+    CURLOPT_POST => true,
+    CURLOPT_HTTPHEADER => [
+        'Authorization: Bearer YOUR_ACCESS_TOKEN',
+        'Content-Type: application/json',
+        'Accept: application/json, text/event-stream',
+        'MCP-Protocol-Version: 2025-11-25',
+    ],
+    CURLOPT_POSTFIELDS => json_encode([
+        'jsonrpc' => '2.0',
+        'id' => 1,
+        'method' => 'tools/call',
+        'params' => ['name' => 'list_stores', 'arguments' => new stdClass()],
+    ]),
+]);
+$message = json_decode(curl_exec($ch), true);
+print_r(json_decode($message['result']['content'][0]['text'], true));
+```
+
+</CodeGroup>
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": "{\"stores\":[{\"id\":1,\"name\":\"Second Store\",\"subdomain\":\"second-store\",\"plan_id\":2,\"plan_expires_at\":null,\"plan_name\":\"رمز\",\"access\":\"read_only\"},{\"id\":9,\"name\":\"Example Store\",\"subdomain\":\"example-store\",\"plan_id\":3,\"plan_expires_at\":null,\"plan_name\":\"رمز بلس+\",\"access\":\"read_and_actions\"}]}"
+      }
+    ],
+    "isError": false
+  }
+}
+```
+
+Here the owner approved two stores. The result text is itself JSON. Parse it to read the stores.
+
+| Method | Answer |
+|---|---|
+| `initialize` | Protocol `2025-11-25`, server name `RMZ Store MCP`, and instructions for the AI model |
+| `ping` | An empty result |
+| `tools/list` | Every tool the approved permissions open, in one page |
+| `tools/call` | The tool's result |
+| `prompts/list`, `prompts/get` | Four ready design prompts |
+| `resources/list`, `resources/templates/list` | Empty lists |
+
+The server answers with plain JSON. It opens no event stream, so `GET` and `DELETE` on `/mcp` return `405`. Notifications return `202` with no body.
+
+## 6. Refresh the token
+
+Refresh before the 30 minutes end, or after a `401`.
+
+<CodeGroup>
+
+```bash cURL
+curl -X POST https://app.rmz.gg/oauth/token \
+  -d grant_type=refresh_token \
+  -d client_id=YOUR_CLIENT_ID \
+  -d refresh_token=YOUR_REFRESH_TOKEN \
+  -d resource=https://mcp.rmz.gg/mcp
+```
+
+```javascript JavaScript
+const response = await fetch('https://app.rmz.gg/oauth/token', {
+  method: 'POST',
+  body: new URLSearchParams({
+    grant_type: 'refresh_token',
+    client_id: 'YOUR_CLIENT_ID',
+    refresh_token: 'YOUR_REFRESH_TOKEN',
+    resource: 'https://mcp.rmz.gg/mcp',
+  }),
+});
+console.log(await response.json());
+```
+
+```python Python
+import requests
+
+response = requests.post(
+    "https://app.rmz.gg/oauth/token",
+    data={
+        "grant_type": "refresh_token",
+        "client_id": "YOUR_CLIENT_ID",
+        "refresh_token": "YOUR_REFRESH_TOKEN",
+        "resource": "https://mcp.rmz.gg/mcp",
+    },
+)
+print(response.json())
+```
+
+```php PHP
+<?php
+$ch = curl_init('https://app.rmz.gg/oauth/token');
+curl_setopt_array($ch, [
+    CURLOPT_RETURNTRANSFER => true,
+    CURLOPT_POST => true,
+    CURLOPT_POSTFIELDS => http_build_query([
+        'grant_type' => 'refresh_token',
+        'client_id' => 'YOUR_CLIENT_ID',
+        'refresh_token' => 'YOUR_REFRESH_TOKEN',
+        'resource' => 'https://mcp.rmz.gg/mcp',
+    ]),
+]);
+print_r(json_decode(curl_exec($ch), true));
+```
+
+</CodeGroup>
+
+The response has the same shape as in step 4, with a new refresh token.
+
+<Warning>
+  Save the new refresh token at once. The old one stops working, and using it again returns `invalid_grant`. Do not refresh the same token from two places at the same time.
+</Warning>
+
+A refresh keeps the permissions the owner approved. To ask for more, send the owner through step 3 again. That creates a new connection.
+
+## Complete example
+
+This Node.js script runs the whole flow with no packages. Save it as `connect.mjs`, run `node connect.mjs` and open the address it prints.
+
+```javascript connect.mjs
+import { createHash, randomBytes } from 'node:crypto';
+import { createServer } from 'node:http';
+
+const MCP = 'https://mcp.rmz.gg/mcp';
+const REDIRECT = 'http://127.0.0.1:8787/callback';
+const SCOPE = 'mcp:read';
+
+const json = async (response) => {
+  const body = await response.json();
+  if (!response.ok) throw new Error(`${response.status} ${JSON.stringify(body)}`);
+  return body;
+};
+
+// Discover the authorization server.
+const resource = await json(await fetch('https://mcp.rmz.gg/.well-known/oauth-protected-resource/mcp'));
+const server = await json(await fetch(`${resource.authorization_servers[0]}/.well-known/oauth-authorization-server`));
+
+// Register. A real app does this once and keeps the client_id.
+const client = await json(await fetch(server.registration_endpoint, {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({
+    client_name: 'Example app',
+    redirect_uris: [REDIRECT],
+    grant_types: ['authorization_code', 'refresh_token'],
+    response_types: ['code'],
+    token_endpoint_auth_method: 'none',
+    scope: SCOPE,
+  }),
+}));
+
+// Ask the owner.
+const verifier = randomBytes(48).toString('base64url');
+const state = randomBytes(16).toString('hex');
+const authorize = new URL(server.authorization_endpoint);
+authorize.search = new URLSearchParams({
+  response_type: 'code',
+  client_id: client.client_id,
+  redirect_uri: REDIRECT,
+  scope: SCOPE,
+  resource: MCP,
+  state,
+  code_challenge: createHash('sha256').update(verifier).digest('base64url'),
+  code_challenge_method: 'S256',
+});
+
+const code = await new Promise((resolve, reject) => {
+  const listener = createServer((request, response) => {
+    const { pathname, searchParams } = new URL(request.url, REDIRECT);
+    if (pathname !== '/callback') return response.writeHead(404).end();
+    response.end('You can close this tab.');
+    listener.close();
+    if (searchParams.get('state') !== state) return reject(new Error('Wrong state'));
+    if (searchParams.has('error')) return reject(new Error(searchParams.get('error')));
+    resolve(searchParams.get('code'));
+  }).listen(8787, '127.0.0.1', () => console.log('Open:', authorize.href));
+});
+
+// Get tokens.
+const tokens = await json(await fetch(server.token_endpoint, {
+  method: 'POST',
+  body: new URLSearchParams({
+    grant_type: 'authorization_code',
+    client_id: client.client_id,
+    redirect_uri: REDIRECT,
+    code,
+    code_verifier: verifier,
+    resource: MCP,
+  }),
+}));
+
+// Call a tool.
+const call = async (name, args = {}) => {
+  const message = await json(await fetch(MCP, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${tokens.access_token}`,
+      'Content-Type': 'application/json',
+      Accept: 'application/json, text/event-stream',
+      'MCP-Protocol-Version': '2025-11-25',
+    },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }),
+  }));
+  const text = message.result.content[0].text;
+  if (message.result.isError) throw new Error(text);
+  return JSON.parse(text);
+};
+
+const { stores } = await call('list_stores');
+console.log(stores);
+```
+
+## End a connection
+
+There is no revocation endpoint. The owner ends a connection in the dashboard, and its tokens stop at once. See [Manage connections](/mcp/manage-connections). When your user signs out of your app, delete the tokens you hold and tell them where to remove the connection.
+
+## OAuth errors
+
+| Endpoint | Status | Error | Cause |
+|---|---|---|---|
+| Register | `400` | `invalid_redirect_uri` | An address breaks the rules above |
+| Register | `400` | `invalid_client_metadata` | Another field is wrong, or `scope` leaves out `mcp:read` |
+| Register | `415` | `invalid_client_metadata` | The body is not JSON |
+| Authorize | `400` | `invalid_request` | Unknown scope, or `mcp:read`, `resource` or the PKCE challenge is missing or wrong |
+| Token | `400` | `invalid_request` | `resource` is missing or wrong, or the grant type is not supported |
+| Token | `400` | `invalid_grant` | The code or refresh token expired or was used, or the owner's approval ended |
+| Token | `503` | `temporarily_unavailable` | The same code or refresh token is being exchanged in another request. Wait for `Retry-After` |
+| MCP | `401` | `invalid_token` | The access token is missing, expired or removed. Refresh it, then reconnect if the refresh fails |
+| MCP | `403` | `insufficient_scope` | The token does not have `mcp:read` |
+
+After 180 days, the MCP server returns `401` with an `error_description` that starts with `consent_expired`. A refresh then returns `invalid_grant`. Ask the owner to connect again.
+
+| Limit | Value |
+|---|---|
+| Registration | 60 a minute per IP address |
+| Authorization page | 20 a minute per IP address |
+| Token requests | 10 a minute per code or refresh token |

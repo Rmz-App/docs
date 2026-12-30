@@ -1,80 +1,92 @@
 ---
-title: Rate Limiting
-description: Understand rate limits across all RMZ APIs.
+title: Rate limiting
+description: How many requests each RMZ API accepts, and what to do when you pass a limit.
 ---
 
-# Rate Limiting
+When you send too many requests, the API answers with HTTP `429`. Wait, then try again.
 
-All RMZ APIs enforce rate limits to ensure fair usage and platform stability. When you exceed a limit, you receive a `429 Too Many Requests` response.
+## Limits
 
-## Limits by API
+| API | Limit | Counted per |
+|-----|-------|-------------|
+| [Merchant API](/merchant-api/overview#rate-limits) | 600 a minute. Some endpoints allow 10 to 120 | Store, all keys together |
+| [MCP](/mcp/errors-and-limits) | 60 calls a minute. Some tools allow less | RMZ account, all connected apps together |
+| [Storefront API](/storefront-api/overview), from a browser | 3,000 a minute | IP address |
+| [Storefront API](/storefront-api/overview), from your server | 30,000 a minute | Key |
+| [License API](/licensing/error-codes) | 60 a minute | IP address |
+| [FiveM API](/fivem/api-reference) | Stay below 30 a minute | Your server |
 
-### Merchant API
+Search, coupons, sign-in codes, checkout and other sensitive actions have lower limits. Each page lists its own.
 
-| Scope | Limit |
-|-------|-------|
-| All endpoints | 60 requests per minute per token |
+## When you pass a limit
 
-### Storefront API
-
-| Scope | Limit |
-|-------|-------|
-| General API calls | 60 requests per minute |
-| Authentication start (`POST /auth/start`) | 50 sessions per day per IP |
-| Phone authentication | 10 attempts per day per phone number |
-| OTP verification (`POST /auth/verify`) | 5 attempts per minute per IP |
-| OTP resend (`POST /auth/resend`) | 3 resends per 10 minutes |
-
-### License Verification API
-
-| Scope | Limit |
-|-------|-------|
-| All endpoints | 60 requests per minute per IP |
-
-## Handling Rate Limits
-
-When rate-limited, the API returns:
+The Merchant API answers in its usual shape:
 
 ```json
 {
-  "message": "Too Many Requests"
+  "message": "Too Many Attempts.",
+  "data": null,
+  "api": "rmz.shawarma",
+  "timestamp": 1798602848,
+  "error": true
 }
 ```
 
-**HTTP Status:** `429`
+The Storefront API usually answers with a message only:
 
-### Best Practices
+```json
+{
+  "message": "Too Many Attempts."
+}
+```
 
-1. **Implement exponential backoff** — wait 1s, then 2s, then 4s before retrying
-2. **Cache responses** — avoid re-fetching data that has not changed
-3. **Batch where possible** — use pagination instead of fetching one item at a time
-4. **Monitor your usage** — track 429 responses in your logs
+It also sends a `Retry-After` header with the seconds to wait. The Merchant API doesn't.
 
-### Retry Example
+<Warning>
+  In the License API, `429` with the error `ACTIVATION_LIMIT` means that the key has reached its device limit. Trying again won't help.
+</Warning>
+
+## Retry the right way
+
+Wait as long as `Retry-After` says. Without it, wait longer after each try. These helpers don't repeat a license check that reached its device limit. When your license answers are encrypted, decrypt them before you decide.
 
 <CodeGroup>
 ```javascript JavaScript
-async function fetchWithRetry(url, options, maxRetries = 3) {
-  for (let i = 0; i < maxRetries; i++) {
+async function fetchWithRetry(url, options = {}, maxRetries = 4) {
+  for (let attempt = 0; ; attempt++) {
     const response = await fetch(url, options);
-    if (response.status !== 429) return response;
-    const waitTime = Math.pow(2, i) * 1000;
-    await new Promise(resolve => setTimeout(resolve, waitTime));
+    if (response.status !== 429 || attempt === maxRetries) return response;
+
+    // License API: the device limit, not a rate limit
+    const text = await response.clone().text();
+    if (text.includes("ACTIVATION_LIMIT")) return response;
+
+    const seconds = Number(response.headers.get("Retry-After")) || 5 * 2 ** attempt;
+    await new Promise((resolve) => setTimeout(resolve, seconds * 1000));
   }
-  throw new Error("Rate limit exceeded after retries");
 }
 ```
 
 ```python Python
 import time
+
 import requests
 
-def fetch_with_retry(url, headers, max_retries=3):
-    for i in range(max_retries):
-        response = requests.get(url, headers=headers)
-        if response.status_code != 429:
+
+def request_with_retry(method, url, max_retries=4, **options):
+    for attempt in range(max_retries + 1):
+        response = requests.request(method, url, timeout=30, **options)
+        if response.status_code != 429 or attempt == max_retries:
             return response
-        time.sleep(2 ** i)
-    raise Exception("Rate limit exceeded after retries")
+        # License API: the device limit, not a rate limit
+        if "ACTIVATION_LIMIT" in response.text:
+            return response
+        time.sleep(int(response.headers.get("Retry-After", 0)) or 5 * 2 ** attempt)
 ```
 </CodeGroup>
+
+## Send fewer requests
+
+- Use [webhooks](/webhooks/overview) instead of asking again and again.
+- Save answers that rarely change, such as products and categories.
+- Spread large jobs over time.

@@ -1,165 +1,315 @@
 ---
-title: "Storefront API Overview"
-description: "Build custom storefronts for RMZ stores using the headless Storefront API."
+title: "Storefront API overview"
+description: "Build your own storefront for an RMZ store with the headless Storefront API."
 ---
 
-The RMZ Storefront API lets you build fully custom storefronts that connect to any RMZ store. It provides endpoints for browsing products, managing carts, processing checkouts, handling customer authentication, and more.
+The Storefront API gives your own website or app the data and actions of an RMZ store. You can list products, keep a cart, sign customers in and open a checkout. The customer pays on the RMZ payment page.
+
+<Note>
+The Storefront API is in beta. Contact RMZ support to turn it on for your store before you create a key.
+</Note>
 
 ## Base URL
 
-```
+```text
 https://front.rmz.gg/api
 ```
 
-The store is identified automatically by the `Origin` or `Referer` header of your request. Your custom storefront domain must be configured in the store's dashboard for requests to be accepted.
+Your public key tells the API which store you are calling. The same URL serves every store.
 
-## Authentication Model
+## Make your first request
 
-The Storefront API uses two authentication mechanisms:
+Create a key in the dashboard, then send your public key and the current time with every request.
 
-### 1. Customer Authentication (Bearer Token)
-
-Customers authenticate via an OTP (one-time password) flow. After verifying their phone number or email, they receive a Bearer token used for authenticated endpoints (orders, profile, wishlist, courses, checkout).
-
-```
-Authorization: Bearer 1|abc123xyz...
-```
-
-### 2. Guest Cart Token
-
-Unauthenticated visitors can still browse products and manage a cart using the `X-Cart-Token` header. A cart token is issued when items are first added to the cart and is also returned upon customer authentication.
-
-```
-X-Cart-Token: cart_abc123
+<CodeGroup>
+```bash cURL
+curl "https://front.rmz.gg/api/store/settings" \
+  -H "Accept: application/json" \
+  -H "X-Public-Key: YOUR_PUBLIC_KEY" \
+  -H "X-Secret-Key: YOUR_SECRET_KEY" \
+  -H "X-Timestamp: $(date +%s)"
 ```
 
-### 3. Management Secret Key
-
-The Management API endpoints use a secret key for server-to-server authentication. This key is configured in the store dashboard.
-
-```
-X-Secret-Key: sk_live_...
-```
-
-### 4. Custom Storefront Token
-
-Store owners can generate custom API tokens for external developers building storefronts. Tokens are scoped by domain, environment, and permissions.
-
-```
-X-Custom-Token: cst_42_abc123...
+```javascript JavaScript
+const response = await fetch("https://front.rmz.gg/api/store/settings", {
+  headers: {
+    "Accept": "application/json",
+    "X-Public-Key": "YOUR_PUBLIC_KEY",
+    "X-Timestamp": Math.floor(Date.now() / 1000).toString()
+  }
+});
+const data = await response.json();
 ```
 
-## Product Types
+```python Python
+import time
+import requests
 
-RMZ stores can sell five types of products:
+response = requests.get(
+    "https://front.rmz.gg/api/store/settings",
+    headers={
+        "Accept": "application/json",
+        "X-Public-Key": "YOUR_PUBLIC_KEY",
+        "X-Secret-Key": "YOUR_SECRET_KEY",
+        "X-Timestamp": str(int(time.time())),
+    },
+)
+data = response.json()
+```
 
-| Type | Description |
-|------|-------------|
-| `product` | Standard digital product |
-| `code` | Digital codes or keys (game keys, license keys, gift cards) |
-| `service` | Service-based product |
-| `subscription` | Recurring subscription with variants and billing periods |
-| `course` | Online course with modules and progress tracking |
+```php PHP (Laravel)
+use Illuminate\Support\Facades\Http;
 
-## Response Format
+$response = Http::withHeaders([
+    "Accept" => "application/json",
+    "X-Public-Key" => "YOUR_PUBLIC_KEY",
+    "X-Secret-Key" => "YOUR_SECRET_KEY",
+    "X-Timestamp" => (string) time(),
+])->get("https://front.rmz.gg/api/store/settings");
+$data = $response->json();
+```
+</CodeGroup>
 
-All responses follow a consistent JSON structure.
-
-### Success Response
-
-```json
+```json Response
 {
   "success": true,
-  "data": { },
-  "message": "Optional success message"
+  "data": {
+    "theme_color": "#3B82F6",
+    "font_family": "Inter",
+    "enable_rtl": false,
+    "enable_reviews": true,
+    "enable_wishlist": true,
+    "social_links": [],
+    "contact_info": {
+      "email": null,
+      "phone": null,
+      "address": null
+    },
+    "seo": {
+      "meta_title": "Example Store",
+      "meta_description": "Digital goods and gear",
+      "meta_keywords": null
+    }
+  }
 }
 ```
 
-### Paginated Response
+<Note>
+The JavaScript samples run in the browser with the public key only. The cURL, Python and PHP samples run on your server with the secret key. Samples marked PHP (Laravel) use the HTTP client of Laravel. Never put the secret key in a browser.
+</Note>
+
+## Credentials
+
+| Credential | Header | What it is for |
+|------------|--------|----------------|
+| Public key | `X-Public-Key` | Names your store. Needed on every request. |
+| Secret key | `X-Secret-Key` or `X-Signature` | Proves that a call comes from your server. |
+| Customer token | `Authorization: Bearer` | Signs a customer in. You get it from the [OTP flow](/storefront-api/authentication/otp-flow). |
+| Cart token | `X-Cart-Token` | Keeps the cart of a visitor who is not signed in. See [Guest cart](/storefront-api/authentication/guest-cart). |
+
+Read [Keys and request signing](/storefront-api/authentication/request-signing) for the exact headers, the signature and the clock rules.
+
+## Product types
+
+| Type | Description |
+|------|-------------|
+| `product` | A standard product |
+| `code` | Digital codes, such as game keys and gift cards. Stock is the number of unsold codes. |
+| `service` | A service |
+| `subscription` | A membership with one or more plans |
+| `course` | An online course with sections and lessons |
+| `license` | A software license with one or more plans |
+| `physical` | A product that ships |
+
+<Warning>
+You cannot sell products with delivery through this API. It has no delivery address, shipping rates or pickup. When the store has shipping zones or active pickup locations, [checkout](/storefront-api/checkout) refuses a cart with a physical product. Send the customer to the store's own checkout page for those products.
+</Warning>
+
+Plans of `license` products are not in the product response yet. Send the customer to the store itself for those products.
+
+## Response format
+
+A successful response has `success`, `data` and sometimes `message`.
 
 ```json
 {
   "success": true,
-  "data": [],
+  "data": {
+    "count": 1,
+    "cart_token": "YOUR_CART_TOKEN"
+  }
+}
+```
+
+### Lists with pages
+
+Paged lists add `pagination` next to `data`. Use `page` to move and `per_page` to set the size.
+
+```json
+{
+  "success": true,
+  "data": [
+    {
+      "id": 101,
+      "rating": 5,
+      "comment": "Fast delivery, thank you",
+      "created_at": "2026-12-26T09:37:29.000000Z",
+      "reviewer": null,
+      "product": null
+    },
+    {
+      "id": 100,
+      "rating": 5,
+      "comment": "Fast delivery, thank you",
+      "created_at": "2026-12-26T09:37:29.000000Z",
+      "reviewer": null,
+      "product": null
+    }
+  ],
   "pagination": {
     "current_page": 1,
     "last_page": 10,
-    "per_page": 12,
-    "total": 120,
+    "per_page": 2,
+    "total": 20,
     "from": 1,
-    "to": 12,
+    "to": 2,
     "has_more_pages": true,
-    "next_page_url": "https://front.rmz.gg/api/products?page=2",
+    "next_page_url": "https://front.rmz.gg/api/reviews?page=2",
     "prev_page_url": null
   }
 }
 ```
 
-### Error Response
+<Warning>
+`next_page_url` and `prev_page_url` hold only the page number. They drop your filters, sorting and `per_page`. Build the next URL yourself: keep your own query and change `page`.
+</Warning>
+
+### Errors
+
+Errors come in three shapes. Check the HTTP status first.
+
+An error from the API:
 
 ```json
 {
   "success": false,
-  "message": "Error description",
-  "data": { }
+  "message": "Cart is empty"
 }
 ```
 
-## Rate Limits
+Some errors add `data` with details. Key and signature errors add `error_code`:
 
-| Endpoint | Limit |
+```json
+{
+  "success": false,
+  "message": "Request timestamp expired",
+  "error_code": "UNAUTHORIZED"
+}
+```
+
+When a field is wrong, a `422` has `errors` by field and no `success`. Other `422` answers, such as those of [checkout](/storefront-api/checkout), look like the errors above. The text is usually in Arabic. This one says that the coupon field is required:
+
+```json
+{
+  "message": "حقل coupon مطلوب.",
+  "errors": {
+    "coupon": [
+      "حقل coupon مطلوب."
+    ]
+  }
+}
+```
+
+Some errors have only `message`, for example a missing customer sign-in (`401`), a record that does not exist (`404`) and too many requests (`429`). Use the status code, not the shape of the body.
+
+```json
+{
+  "message": "Too Many Attempts."
+}
+```
+
+<Tip>
+Always send `Accept: application/json`. Without it, a validation or sign-in error answers with a redirect instead of JSON.
+</Tip>
+
+### Status codes
+
+| Status | Meaning |
+|--------|---------|
+| 200 | Success. New records answer `200` too. |
+| 400 | The action is not possible now. Read `message`. |
+| 401 | The key, signature, domain or customer token is missing or wrong |
+| 403 | The store or the customer is restricted, or the customer may not do this |
+| 404 | The record does not exist in this store |
+| 409 | The record exists already, or prices changed |
+| 422 | A field is wrong, or the cart cannot be checked out here |
+| 429 | Too many requests |
+| 500 | Something failed on our side |
+
+## Rate limits
+
+Calls from a browser count per IP address. Calls that carry a valid secret key or signature count per key and get higher limits.
+
+| Requests | Browser | Server |
+|----------|---------|--------|
+| All requests together | 3,000 per minute | 30,000 per minute |
+| `GET /products/search` | 600 per minute | 12,000 per minute |
+| `POST /cart/coupon` | 10 per minute per cart, 60 per minute per IP | 10 per minute per cart, 1,200 per minute in all |
+| `POST /auth/start` | 50 per day | 50,000 per day |
+| `POST /auth/verify` | 5 per minute | 600 per minute |
+
+These limits count per customer or phone number, for browsers and servers alike:
+
+| Requests | Limit |
 |----------|-------|
-| General API | 60 requests per minute |
-| Auth Start | 50 sessions per day per IP |
-| Phone Auth | 10 attempts per day per phone number |
-| OTP Verification | 5 attempts per minute per IP |
-| OTP Resend | 3 resends per 10 minutes |
-| Management API | Lower rate limit (separate throttle group) |
-| Analytics Collection | 120 events per minute per IP (separate from API rate limit) |
+| New codes for one phone number | 10 per day in each store |
+| Resent codes for one phone number | 3 in 10 minutes, 30 seconds apart |
+| `POST /checkout` | 20 per minute |
+| `PATCH /customer/profile` | 20 per minute |
+| `POST /products/{id}/reviews` | 10 per minute |
 
-When a rate limit is exceeded, you receive a `429 Too Many Requests` response.
+Each response has `X-RateLimit-Limit` and `X-RateLimit-Remaining`. Most `429` responses also have `Retry-After` in seconds. Some sign-in endpoints say how long to wait in `message` instead. JavaScript in a browser cannot read these headers. Wait and try again with a growing delay.
 
-## Error Codes
+## Currency
 
-| HTTP Code | Description |
-|-----------|-------------|
-| 200 | Success |
-| 201 | Created |
-| 400 | Bad Request / Validation Error |
-| 401 | Unauthorized (missing or invalid token) |
-| 403 | Forbidden (access denied) |
-| 404 | Not Found |
-| 409 | Conflict (duplicate resource) |
-| 422 | Validation Error |
-| 429 | Too Many Requests (rate limit exceeded) |
-| 500 | Internal Server Error |
+All prices are in Saudi riyals (`SAR`). The API does not convert them. You can show other currencies with the rates from [`GET /store/currencies`](/storefront-api/store).
 
-## Supported Country Codes
+Some amounts are strings (`"299.00"`) and some are numbers (`299`). Convert them before you calculate. Fields named `formatted` hold the number without a currency sign.
 
-| Code | Country |
-|------|---------|
-| 966 | Saudi Arabia |
-| 973 | Bahrain |
-| 971 | UAE |
-| 974 | Qatar |
-| 968 | Oman |
-| 965 | Kuwait |
+## Languages
+
+The API returns product, category and page text as the merchant wrote it. It does not return translations and does not read `Accept-Language`. Messages are in English or Arabic, depending on the message. Show your own text to customers and use the status to decide what happened.
 
 ## Caching
 
-Responses include cache headers to help optimize your storefront:
+The API caches public data for a short time. A change in the dashboard can take that long to show.
 
-- `X-Cache-Status`: `HIT` or `MISS` indicating whether the response was served from cache
-- `Cache-Control`: `public, max-age=N` with appropriate TTL per resource type
+| Data | Cached for |
+|------|------------|
+| Store | 2 minutes |
+| Products | About 3 minutes |
+| Reviews | 5 minutes |
+| Categories | 30 minutes |
 
-| Resource | Cache TTL |
-|----------|-----------|
-| Store info | ~2 minutes |
-| Categories | ~30 minutes |
-| Products | ~3 minutes |
-| Product details | ~3 minutes |
-| Reviews | ~5 minutes |
+Cached responses have `X-Cache-Status` (`HIT` or `MISS`) and `Cache-Control`.
 
 ## CORS
 
-The API supports cross-origin requests. Your storefront domain must be registered in the store's settings for CORS to allow the request. The `Origin` header is used to identify the store.
+Browsers can call the API from any domain in the allowed domains of your key. Requests from other domains get `401` with `Unauthorized domain`. The API does not use cookies, so do not send `credentials: "include"`.
+
+## Next steps
+
+<CardGroup cols={2}>
+  <Card title="Keys and request signing" icon="key" href="/storefront-api/authentication/request-signing">
+    Create a key and send your first server call.
+  </Card>
+  <Card title="Products" icon="box" href="/storefront-api/products/list-products">
+    List, filter and search products.
+  </Card>
+  <Card title="Cart" icon="cart-shopping" href="/storefront-api/cart/manage-cart">
+    Add products with options, choices and plans.
+  </Card>
+  <Card title="Checkout" icon="credit-card" href="/storefront-api/checkout">
+    Send the customer to pay and read the result.
+  </Card>
+</CardGroup>

@@ -1,97 +1,113 @@
 ---
 title: "Troubleshooting"
-description: "Common errors, debug mode, and connection status indicators for the RMZ FiveM integration."
+description: "Console messages, connection statuses and fixes for the FiveM integration."
 ---
 
-## Common Errors
+## Turn on debug messages
 
-| Console Message | Cause | Fix |
-|-----------------|-------|-----|
-| `ERROR: Secret key not configured!` | The secret key in `config.lua` is empty or still set to the placeholder value | Set your actual secret key from the RMZ dashboard in `config.lua` |
-| `API Error: 401` | The secret key is invalid, or the server has been disabled in the dashboard | Verify the key matches what is shown in **Benefits** > **FiveM Servers** in your RMZ dashboard |
-| `API Error: 403` | The server's IP address does not match the IP whitelist configured in the dashboard | Check the IP restriction setting in your RMZ dashboard, or remove the IP restriction to allow any IP |
-| `API Error: 429` | Rate limit exceeded (30 requests per minute) | Increase `Config.PollInterval` in `config.lua` to a higher value (e.g. 15 or 20 seconds) |
-| `Error executing command: ...` | The command is invalid, or the target resource/script is not running | Test the command manually in your server console to confirm it works |
+The resource hides connection errors until you turn on debug messages. Start here for most problems. In `config.lua`:
 
-## Console Commands
-
-The resource registers two server console commands for testing:
-
-| Command | Description |
-|---------|-------------|
-| `rmz_test` | Tests the connection to the RMZ API and reports the result. Shows the API URL, a preview of the secret key, and the number of pending commands. |
-| `rmz_echo <message>` | Prints a message to the console prefixed with `[RMZ-ECHO]`. Use this as a target command in the RMZ dashboard to verify that command execution is working end-to-end. |
-
-```
-rmz_test
-rmz_echo Hello from RMZ!
-```
-
-## Enable Debug Mode
-
-Debug mode prints detailed information about every API poll and command execution to the server console. Enable it by setting `Config.Debug = true` in `config.lua`:
-
-```lua
+```lua config.lua
 Config.Debug = true
 ```
 
-Then restart the resource:
+Then restart the resource with `restart rmz-fivem`. When everything works, the console shows:
 
+```text
+[RMZ] Polling...
+[RMZ] Received 1 command(s)
+[RMZ] Executed: givevip license:8a1f4c2e9b7d6053 30
+[RMZ] Confirming 1 command(s)
+[RMZ] Confirmed (1)
 ```
-restart rmz-fivem
-```
 
-Check the server console for lines prefixed with `[RMZ]`. These will show:
-- Each poll request and response
-- Commands being executed and their results
-- Confirmation callbacks to the RMZ API
+Turn it off again when you finish.
 
-<Tip>
-  Disable debug mode in production (`Config.Debug = false`) to keep your console clean. Only enable it when actively troubleshooting an issue.
-</Tip>
+## Console messages
 
-## Connection Status
+| Message | Cause | Fix |
+|---------|-------|-----|
+| `ERROR: Secret key not configured!` | `config.lua` still has the sample key, or an empty one. | Add your key and restart the resource. |
+| `API GET /queue -> 401` | The key is wrong or was replaced, or the server is paused in your dashboard. | Check that **Server enabled** is on. If it is, create a **New key** and put it in `config.lua`. |
+| `API GET /queue -> 403` | The request came from an address other than the one saved for the server. | Correct the **Address** in your dashboard, or empty it. |
+| `API GET /queue -> 502` | RMZ couldn't answer right now. | Nothing to do. The resource asks again at the next check. |
+| `API GET /queue -> 0` | The server can't reach RMZ. | Allow connections to `https://fivem.rmz.gg` in your firewall. |
+| `Warning: Poll interval too low, set to 5s` | `Config.PollInterval` is below 5. | Set it to 5 or more. |
+| `Warning: Failed to confirm commands.` | The commands ran, but RMZ wasn't told. | Nothing to run again. They show as delivering in your dashboard. The message says they will be retried, but RMZ doesn't send them again. |
+| `Error executing command: ...` | The command stopped with an error. | Fix the script, then run the command yourself. It isn't sent again. |
+| `No such command givevip.` | The command doesn't exist, or its script isn't running. | Check the name and remove any `/` at the start. Run the command yourself for orders that were missed. |
+| `Access denied for command givevip.` | The resource isn't allowed to run it. | [Allow the command](/fivem/installation#allow-restricted-commands), then run it yourself for orders that were missed. |
 
-On the **FiveM Servers** page in your RMZ dashboard, each server shows a connection indicator:
+The messages with `API` only show when debug messages are on.
 
-| Status | Indicator | Meaning |
-|--------|-----------|---------|
-| **Connected** | Green | The resource is polling successfully. A poll was received within the last 2 minutes. |
-| **Disconnected** | Grey | No poll has been received in the last 2 minutes. The resource may not be running or cannot reach the API. |
+## Connection status
 
-## Resource Not Starting
+The **FiveM servers** page shows a status for each server:
 
-If the resource does not start or you see no `[RMZ]` output in the console:
+| Status | Meaning |
+|--------|---------|
+| **Online** | The server asked for commands in the last 2 minutes. |
+| **Offline** | The server never connected, or its last request was more than 2 minutes ago. |
+| **Paused** | You turned the server off. Its commands wait until you turn it on. |
 
-1. Confirm the resource folder is named `rmz-fivem` and is inside your `resources/` directory
-2. Confirm `ensure rmz-fivem` is in your `server.cfg`
-3. Check that `config.lua` has a valid secret key set
-4. Verify your server can reach `https://fivem.rmz.gg` (check firewall rules)
-
-## Commands Not Executing
-
-If orders are completing but commands are not running on the server:
+## The server stays offline
 
 <Steps>
-  <Step title="Enable debug mode">
-    Set `Config.Debug = true` and restart the resource.
+  <Step title="Check that the resource started">
+    Look for `RMZ FiveM Integration` in the server console. If it isn't there, check that the folder is `resources/rmz-fivem` and that `server.cfg` has `ensure rmz-fivem`.
   </Step>
-  <Step title="Check the console">
-    Look for `[RMZ]` messages. Are polls succeeding? Are commands being received?
+  <Step title="Look for the key error">
+    If you see `Secret key not configured!`, add your key to `config.lua`.
   </Step>
-  <Step title="Verify the benefit is attached">
-    In the RMZ dashboard, confirm the FiveM benefit is attached to the product.
-  </Step>
-  <Step title="Check online-required setting">
-    If "Execute only when player is online" is enabled, commands wait until the player joins. Test with this setting disabled first.
-  </Step>
-  <Step title="Test the command manually">
-    Copy the exact command from the debug output and run it in your server console. If it fails there, the issue is with the command itself, not the RMZ integration.
+  <Step title="Turn on debug messages">
+    Find the number after `API GET /queue ->` and look it up in the table above.
   </Step>
 </Steps>
 
-## Security Tips
+## The order completed, but nothing happened
 
-- Regenerate your secret key immediately if it is ever exposed publicly
-- Use IP whitelisting in the dashboard to restrict which server IPs can poll
-- Do not commit `config.lua` with your real secret key to any public repository
+<Steps>
+  <Step title="Check the server's status">
+    It must be **Online**.
+  </Step>
+  <Step title="Check the product">
+    The benefit must be in **Benefits granted on purchase**.
+  </Step>
+  <Step title="Check the command's status">
+    Open the benefit, find the order and select **View commands**.
+
+    - **pending**: the server hasn't asked for it yet. If the benefit runs only for online players, it waits until the player joins.
+    - **executed**: the server ran it. Look for `No such command` or `Access denied` in the console.
+  </Step>
+  <Step title="Check the player ID">
+    If the command has an empty space where the ID should be, the customer entered an ID that isn't allowed, or the benefit reads the wrong field.
+  </Step>
+  <Step title="Run the command yourself">
+    Copy it from the dashboard and run it in the server console. If it fails there too, the problem is in the script.
+  </Step>
+</Steps>
+
+## Commands for online players don't run
+
+- The ID must be exactly one of the player's identifiers, with its prefix, such as `license:8a1f4c2e9b7d6053`.
+- The resource only checks when a player joins. If they were already online, ask them to join again.
+- If a command needs the player's character to be loaded, it can run too early. Use **Right away, even if the player isn't online** with a command that works for offline players.
+
+## Test commands
+
+| Command | What it does |
+|---------|--------------|
+| `rmz_echo <message>` | Prints the message with `[RMZ-ECHO]` before it. Use it as a benefit's command to [test an order](/fivem/product-setup#step-4-test-it) without changing anything in the game. |
+| `rmz_test` | Asks RMZ for commands once and prints the result. |
+
+<Warning>
+  Don't use `rmz_test` while orders are waiting. It takes the waiting commands without running them, and they are not sent again. If this happens, run them yourself from **View commands**.
+</Warning>
+
+When the connection works, `rmz_test` prints:
+
+```text
+[RMZ] ✓ Connection successful! Pending commands: 0
+```
+
+For any error, including a wrong key, it prints `Connection failed — cannot reach`. Turn on debug messages to see the real reason.

@@ -1,245 +1,270 @@
 ---
 title: "Cart"
-description: "Manage the shopping cart — add items, apply coupons, validate, and get summaries using sdk.cart."
+description: "Add, change and remove cart items, apply coupons and check the cart before payment."
 ---
 
-The `sdk.cart` namespace manages the shopping cart. Cart operations work for both authenticated customers and guest visitors. The SDK automatically handles cart token management — tokens are extracted from API responses and sent with subsequent requests via the `X-Cart-Token` header.
+A guest can fill a cart without signing in. The first cart call creates a cart and the SDK keeps its token. [Save the token](/storefront-sdk/authentication#keep-the-session), or a page reload starts a new cart.
 
-## Methods
+Every method except `getCount()` returns the whole cart, so you can update the page from the result.
 
-### `cart.get()`
+## `cart.get()`
 
-Retrieve the current cart contents.
-
-```typescript
+```javascript
 const cart = await sdk.cart.get();
-console.log(cart.items);   // CartItem[]
-console.log(cart.total);   // number
-console.log(cart.currency); // string
+localStorage.setItem('rmz_cart_token', cart.cart_token);
 ```
 
-**Returns:** `Cart`
+## `cart.addItem(productId, quantity?, options?)`
 
-```typescript
-interface Cart {
-  items: CartItem[];
-  count: number;
-  subtotal: number;
-  total: number;
-  currency: string;
-}
-
-interface CartItem {
-  id: number;
-  product_id: number;
-  product: Product;
-  quantity: number;
-  price: number;
-  total: number;
-}
-```
-
----
-
-### `cart.addItem(productId, quantity?, options?)`
-
-Add a product to the cart.
-
-```typescript
-// Add 1 unit
-const cart = await sdk.cart.addItem(productId);
-
-// Add 2 units with custom fields
-const cart = await sdk.cart.addItem(productId, 2, {
-  fields: { color: 'red', size: 'L' },
-  notice: 'Gift wrap please'
+```javascript
+const cart = await sdk.cart.addItem(10, 1, {
+  fields: { 0: 1, 1: 'Sara' },
+  notice: 'Gift wrap please',
 });
 ```
 
-**Parameters:**
-
-| Field | Type | Default | Description |
-|-------|------|---------|-------------|
-| `productId` | `number` | — | Product ID to add |
-| `quantity` | `number` | `1` | Quantity to add |
-| `options.fields` | `Record<string, any>` | — | Custom product fields (variants, options) |
-| `options.notice` | `string` | — | Special instructions or notes |
-
-**Returns:** `Cart`
-
----
-
-### `cart.updateItem(itemId, quantity)`
-
-Update the quantity of a cart item.
-
-```typescript
-await sdk.cart.updateItem(itemId, 3);
+```json
+{
+  "cart_token": "YOUR_CART_TOKEN",
+  "items": [
+    {
+      "id": 317,
+      "product_id": 10,
+      "variant_id": null,
+      "variant": null,
+      "name": "Smart watch",
+      "slug": "smart-watch",
+      "image": {
+        "url": "/storage/products/smart-watch.jpg",
+        "full_link": "https://app.rmz.gg/storage/products/smart-watch.jpg",
+        "alt_text": "Smart watch"
+      },
+      "quantity": 1,
+      "unit_price": "609.00",
+      "total_price": "609.00",
+      "pricing": {
+        "base_price": "599.00",
+        "addons_price": 10,
+        "subscription_price": 0,
+        "unit_total": "609.00",
+        "formatted": {
+          "base_price": "599.00",
+          "addons_price": 10,
+          "subscription_price": null,
+          "unit_total": "609.00",
+          "total_price": "609.00"
+        }
+      },
+      "custom_fields": [
+        {
+          "name": "Strap color",
+          "type": "select",
+          "field": 0,
+          "price": 10,
+          "value": "Black",
+          "option": 1
+        },
+        {
+          "name": "Name on the box",
+          "type": "text",
+          "price": null,
+          "value": "Sara"
+        }
+      ],
+      "subscription_plan": null,
+      "notice": "Gift wrap please",
+      "product": {
+        "id": 10,
+        "name": "Smart watch",
+        "slug": "smart-watch",
+        "type": "product",
+        "fields": [
+          {
+            "name": "Strap color",
+            "type": "select",
+            "required": true,
+            "options": [
+              {
+                "name": "White",
+                "price": 0
+              },
+              {
+                "name": "Black",
+                "price": 10
+              }
+            ]
+          },
+          {
+            "name": "Name on the box",
+            "type": "text",
+            "required": false
+          }
+        ],
+        "price": {
+          "formatted": "599.00"
+        },
+        "image": {
+          "url": "/storage/products/smart-watch.jpg",
+          "full_link": "https://app.rmz.gg/storage/products/smart-watch.jpg",
+          "alt_text": "Smart watch"
+        }
+      }
+    }
+  ],
+  "count": 1,
+  "subtotal": 609,
+  "discount_amount": 0,
+  "total": 609,
+  "total_before_tax": 609,
+  "coupon": null,
+  "currency": "SAR",
+  "tax": {
+    "enabled": false,
+    "rate": 0,
+    "rate_formatted": "0%",
+    "amount": 0,
+    "amount_formatted": 0,
+    "country_code": null,
+    "country_name": null
+  }
+}
 ```
 
-**Parameters:**
+| Argument | Type | Description |
+|----------|------|-------------|
+| `productId` | `number` | The product `id` |
+| `quantity` | `number` | At least 1. Default 1. |
+| `options.fields` | `object` | Answers to the product's custom fields |
+| `options.notice` | `string` | A note to the store, up to 800 characters |
+| `options.subscription_plan` | `number` | Plan `id`. Required for a subscription. |
+| `options.variant_id` | `number` | Variant `id`. Required for a product with variants. |
 
-| Field | Type | Description |
-|-------|------|-------------|
-| `itemId` | `string` | Cart item ID |
-| `quantity` | `number` | New quantity |
+Adding the same product again raises its quantity.
 
-**Returns:** `Cart`
+### Custom fields
 
----
+The key in `fields` is the position of the field in `product.fields`, starting at 0. For a `select` field, the value is the position of the option. In the example above, field `0` is **Strap color** and `1` picks the second option, **Black**, which adds 10. Field `1` is a text.
 
-### `cart.removeItem(itemId)`
+### Subscriptions and variants
 
-Remove an item from the cart.
+A subscription needs a plan `id` from `product.subscription_variants`. A product with options, such as sizes, needs a variant `id` from `product.variants.items`. The types don't list `subscription_plan` and `variant_id`, but the SDK sends them.
 
-```typescript
-await sdk.cart.removeItem(itemId);
+<CodeGroup>
+```javascript JavaScript
+const cart = await sdk.cart.addItem(23, 1, { subscription_plan: 3 });
 ```
 
-**Returns:** `Cart`
+```typescript TypeScript
+import type { SecureStorefrontSDK } from 'rmz-storefront-sdk';
 
----
+type AddOptions = Parameters<SecureStorefrontSDK['cart']['addItem']>[2] & {
+  subscription_plan?: number;
+  variant_id?: number;
+};
 
-### `cart.clear()`
+const options: AddOptions = { subscription_plan: 3 };
+const cart = await sdk.cart.addItem(23, 1, options);
+```
+</CodeGroup>
 
-Remove all items from the cart and clear the stored cart token.
+### Cart fields
 
-```typescript
+| Field | Description |
+|-------|-------------|
+| `items[].unit_price`, `items[].total_price` | Strings, with the custom fields included |
+| `items[].image.full_link` | Full image address. `url` can be a relative path. |
+| `subtotal`, `discount_amount`, `total` | Numbers. Round them to 2 decimals before you show them. |
+| `count` | Total quantity |
+| `tax` | Tax details. `enabled` is `false` when the store charges no tax. |
+
+## Change and remove items
+
+The first argument is the **product id** as a string, not the `id` of the cart line. This is also true for a subscription. For a variant, use `productId:variantId`.
+
+```javascript
+await sdk.cart.addItem(9, 1);
+await sdk.cart.updateItem('9', 3);
+await sdk.cart.removeItem('9');
+```
+
+`updateItem(id, 0)` also removes the item.
+
+## Count and clear
+
+```javascript
+const count = await sdk.cart.getCount();
 await sdk.cart.clear();
 ```
 
-**Returns:** `void`
+`getCount()` returns a number. `clear()` empties the cart and the SDK forgets its token. A guest's next cart has a new token, so save it again.
 
----
+## Coupons
 
-### `cart.getCount()`
+```javascript
+const cart = await sdk.cart.applyCoupon('SAVE10');
+console.log(cart.discount_amount, cart.total);
 
-Get the number of items in the cart without fetching the full cart.
-
-```typescript
-const count = await sdk.cart.getCount();
-// 3
+await sdk.cart.removeCoupon();
 ```
 
-**Returns:** `number`
+With a coupon, `cart.coupon` is:
 
----
-
-### `cart.applyCoupon(code)`
-
-Apply a discount coupon to the cart.
-
-```typescript
-const cart = await sdk.cart.applyCoupon('DISCOUNT10');
-```
-
-**Parameters:**
-
-| Field | Type | Description |
-|-------|------|-------------|
-| `code` | `string` | Coupon code |
-
-**Returns:** `Cart`
-
-<Note>
-If the coupon is invalid or expired, the API returns an error. Wrap this call in a try/catch to display the error message to the customer.
-</Note>
-
----
-
-### `cart.removeCoupon()`
-
-Remove the currently applied coupon.
-
-```typescript
-const cart = await sdk.cart.removeCoupon();
-```
-
-**Returns:** `Cart`
-
----
-
-### `cart.validate()`
-
-Check whether the current cart contents are valid for checkout (e.g., all items in stock, no conflicts).
-
-```typescript
-const validation = await sdk.cart.validate();
-if (!validation.valid) {
-  console.error('Cart issues:', validation.errors);
-}
-```
-
-**Returns:**
-
-```typescript
-{ valid: boolean; errors?: string[] }
-```
-
----
-
-### `cart.getSummary()`
-
-Get the cart totals breakdown without fetching individual items.
-
-```typescript
-const summary = await sdk.cart.getSummary();
-// { subtotal: 100, tax: 15, shipping: 0, discount: 10, total: 105 }
-```
-
-**Returns:**
-
-```typescript
+```json
 {
-  subtotal: number;
-  tax: number;
-  shipping: number;
-  discount: number;
-  total: number;
+  "id": 6,
+  "code": "SAVE10",
+  "type": "percent",
+  "value": "10.00",
+  "max_uses": null,
+  "uses": 0,
+  "max_discount_amount": null,
+  "product_eligibility_type": "all",
+  "exclude_discounted_products": false,
+  "calculated_discount": 60.9,
+  "eligible_amount": 609,
+  "eligible_products": [
+    10
+  ]
 }
 ```
 
-## Cart Token Management
+A coupon that can't be used gives `400` with the reason.
 
-The SDK manages cart tokens automatically, but you can also control them manually:
+## Check the cart before payment
 
-```typescript
-// Set a cart token (e.g., restored from localStorage)
-sdk.setCartToken('cart_abc123');
+`validate()` returns the cart when everything can be bought. If something can't, it throws `400 Cart validation failed`. The reasons are a list of texts in `error.response.data.data.errors`, such as `Only 1 units of 'Wireless headphones' are available`.
 
-// Read the current cart token
-const token = sdk.getCartToken();
-
-// Clear the cart token
-sdk.setCartToken(null);
-```
-
-<Tip>
-For guest users, persist the cart token in `localStorage` so the cart survives page reloads:
-
-```typescript
-// After any cart operation
-const token = sdk.getCartToken();
-if (token) localStorage.setItem('rmz_cart_token', token);
-
-// On app initialization
-const saved = localStorage.getItem('rmz_cart_token');
-if (saved) sdk.setCartToken(saved);
-```
-</Tip>
-
-## Example: Add to Cart Flow
-
-```typescript
+```javascript
 try {
-  const cart = await sdk.cart.addItem(product.id, quantity, {
-    fields: selectedOptions,
-  });
-
-  // Cart token is automatically stored by the SDK
-  console.log(`Cart now has ${cart.count} items, total: ${cart.total} ${cart.currency}`);
+  await sdk.cart.validate();
 } catch (error) {
-  // Handle errors (out of stock, invalid product, etc.)
-  console.error('Failed to add item:', error.message);
+  console.log(error.message, error.response?.data?.data?.errors);
 }
 ```
+
+The types say it returns `{ valid, errors }`. It doesn't. An empty cart also passes, so check `cart.count` too.
+
+`getSummary()` returns the cart with two more fields, `payment_methods` and `shipping`:
+
+```json
+{
+  "payment_methods": [],
+  "shipping": {
+    "required": false,
+    "cost": 0
+  }
+}
+```
+
+## Errors
+
+| Status | Message | Cause |
+|--------|---------|-------|
+| 400 | `الكمية المطلوبة غير متوفرة` (the quantity isn't available) | Out of stock, or more than the stock |
+| 400 | `يرجى تعبئة جميع الحقول المطلوبة: Strap color` (fill in all required fields) | A required custom field is missing |
+| 400 | `يجب اختيار فئة الاشتراك` (choose a subscription plan) | `subscription_plan` is missing |
+| 400 | `يجب اختيار الخيارات المطلوبة للمنتج` (choose the product's options) | `variant_id` is missing |
+| 400 | `هذا المنتج موجود في سلتك بخيارات أخرى. أكمل ذلك الطلب أو احذفه، ثم أضف هذا.` (this product is in your cart with other options) | Remove the first one, or finish that order |
+| 400 | `الكوبون المدخل غير صالح` (the coupon isn't valid) | Wrong or ended coupon |
+| 400 | `Failed to update cart` | The product isn't in the cart |
+| 422 | A validation message | The product isn't in this store, or the quantity is below 1 in `addItem()` or below 0 in `updateItem()` |

@@ -1,512 +1,470 @@
 ---
-title: "Management API"
-description: "Server-to-server endpoints for analytics, inventory management, order access, customer export, and webhook data."
+title: "Management"
+description: "Read store figures, export customers and poll recent changes from your own server."
 ---
 
-The Management API provides server-to-server access to store data for integrations and automation. All endpoints require authentication via a secret key.
+Management endpoints return data about the whole store, not about one customer. Call them only from your server.
 
 <Warning>
-These endpoints are intended for backend-to-backend communication only. Never expose your secret key in client-side code.
+  To manage a store, use the [Merchant API](/merchant-api/overview): it has orders, products, stock, customers and subscriptions. The management endpoints below are a small addition for custom storefronts.
 </Warning>
 
 ## Authentication
 
-All Management API endpoints require the store's secret key, passed via the `SecretKeyAuthMiddleware`. Include the key in the `X-Secret-Key` header:
+RMZ accepts a management call when it carries the secret key twice: in the storefront headers, and as a Bearer token. The key pair comes from your dashboard. See [storefront keys](/storefront-api/custom-tokens).
 
-```
-X-Secret-Key: sk_live_...
-```
+| Header | Value | Required |
+|---|---|---|
+| `X-Public-Key` | `YOUR_PUBLIC_KEY` | Yes |
+| `X-Secret-Key` | `YOUR_SECRET_KEY` | Yes |
+| `X-Timestamp` | Current Unix time in seconds | Yes |
+| `Accept` | `application/json` | Yes |
+| `Authorization` | `Bearer YOUR_SECRET_KEY` | Yes |
 
-Management endpoints are subject to a separate, lower rate limit (`throttle:management`).
+<Warning>
+  The secret key opens your customers' data. Never send it to a browser or an app, and never put it in public code. If it leaks, [regenerate the key](/storefront-api/custom-tokens#replace-or-delete-a-key) at once.
+</Warning>
+
+### Permissions
+
+The key needs the right permission for each endpoint. You choose permissions when you create the key.
+
+| Endpoint | Permission in the dashboard |
+|---|---|
+| `GET /management/analytics` | **Read analytics** (`read_analytics`) |
+| `GET /management/export/customers` | **Export data** (`export_data`) |
+| `GET /management/webhooks/data` | **Read orders** (`read_orders`) or **Manage orders** (`write_orders`) |
+
+### Limits
+
+You can make 10 management calls a minute. On a `429`, wait a minute and try again. Save the answers on your server instead of calling for every visitor.
+
+### Management errors
+
+| Status | Message | When |
+|---|---|---|
+| `401` | `Missing required headers for secret key auth: X-Public-Key, X-Timestamp` | A storefront key header is missing |
+| `401` | `Invalid public key` or `Invalid secret key` | The key pair is wrong, deleted or expired |
+| `401` | `Request timestamp expired` | `X-Timestamp` is more than 5 minutes off |
+| `401` | `Secret key required for management API access` | The `Authorization` header is missing |
+| `401` | `Invalid or expired secret key` | The Bearer token isn't your secret key |
+| `403` | `Insufficient permissions for management API access` | The key doesn't have the permission for this endpoint |
+| `429` | `Rate limit exceeded. Please slow down your requests.` | Too many calls in a minute |
+
+```json
+{
+  "success": false,
+  "message": "Insufficient permissions for management API access"
+}
+```
 
 ---
 
-## GET /management/analytics
+## Get analytics
 
-Get store analytics and insights for a given time period.
+<div className="flex items-center gap-2 mb-4">
+  <span className="px-2 py-1 bg-green-100 text-green-800 rounded text-sm font-mono font-bold">GET</span>
+  <code>/management/analytics</code>
+</div>
 
-### Headers
+Returns figures for new products and new reviews in a period. The answer can be up to 5 minutes old.
 
-| Header | Value | Required |
-|--------|-------|----------|
-| X-Secret-Key | {secret_key} | Yes |
-
-### Query Parameters
+### Query parameters
 
 | Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| period | string | No | Time period: `today`, `week`, `month`, `quarter`, `year`. Default: `month` |
-| metrics | array | No | Metrics to include: `sales`, `orders`, `customers`, `products`, `reviews`. Default: `["sales", "orders", "customers"]` |
+|---|---|---|---|
+| `period` | string | No | `today`, `week`, `month`, `quarter` or `year`: the current one, not the last 7 or 30 days. Default: `month` |
+| `metrics[]` | array | Yes | Use `products` and `reviews` |
 
-### Example Request
+<Warning>
+  Always send `metrics[]` with `products`, `reviews` or both.
+</Warning>
+
+### Example request
 
 <CodeGroup>
 ```bash cURL
-curl "https://front.rmz.gg/api/management/analytics?period=month&metrics[]=sales&metrics[]=orders" \
-  -H "X-Secret-Key: sk_live_abc123..."
+curl "https://front.rmz.gg/api/management/analytics?period=year&metrics%5B%5D=products&metrics%5B%5D=reviews" \
+  -H "X-Public-Key: YOUR_PUBLIC_KEY" \
+  -H "X-Secret-Key: YOUR_SECRET_KEY" \
+  -H "X-Timestamp: $(date +%s)" \
+  -H "Authorization: Bearer YOUR_SECRET_KEY" \
+  -H "Accept: application/json"
 ```
 
-```javascript JavaScript
-const params = new URLSearchParams({
-  period: "month",
-  "metrics[]": "sales",
+```javascript Node.js
+const response = await fetch("https://front.rmz.gg/api/management/analytics?period=year&metrics%5B%5D=products&metrics%5B%5D=reviews", {
+  headers: {
+    "X-Public-Key": "YOUR_PUBLIC_KEY",
+    "X-Secret-Key": "YOUR_SECRET_KEY",
+    "X-Timestamp": Math.floor(Date.now() / 1000).toString(),
+    "Authorization": "Bearer YOUR_SECRET_KEY",
+    "Accept": "application/json"
+  }
 });
-params.append("metrics[]", "orders");
+const result = await response.json();
 
-const response = await fetch(`https://front.rmz.gg/api/management/analytics?${params}`, {
-  headers: { "X-Secret-Key": "sk_live_abc123..." }
-});
-const data = await response.json();
+console.log(response.status, result);
 ```
 
 ```python Python
-response = requests.get("https://front.rmz.gg/api/management/analytics",
-    headers={"X-Secret-Key": "sk_live_abc123..."},
-    params={"period": "month", "metrics": ["sales", "orders"]}
+import time
+
+import requests
+
+response = requests.get(
+    "https://front.rmz.gg/api/management/analytics",
+    headers={
+        "X-Public-Key": "YOUR_PUBLIC_KEY",
+        "X-Secret-Key": "YOUR_SECRET_KEY",
+        "X-Timestamp": str(int(time.time())),
+        "Authorization": "Bearer YOUR_SECRET_KEY",
+        "Accept": "application/json"
+    },
+    params={
+        "period": "year",
+        "metrics[]": ["products", "reviews"]
+    }
 )
-data = response.json()
+
+print(response.status_code, response.json())
 ```
 
 ```php PHP
-$response = Http::withHeaders(["X-Secret-Key" => "sk_live_abc123..."])
-    ->get("https://front.rmz.gg/api/management/analytics", [
-        "period" => "month",
-        "metrics" => ["sales", "orders"]
-    ]);
-$data = $response->json();
+<?php
+
+$ch = curl_init("https://front.rmz.gg/api/management/analytics?period=year&metrics%5B%5D=products&metrics%5B%5D=reviews");
+curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+curl_setopt($ch, CURLOPT_HTTPHEADER, [
+    "X-Public-Key: YOUR_PUBLIC_KEY",
+    "X-Secret-Key: YOUR_SECRET_KEY",
+    "X-Timestamp: " . time(),
+    "Authorization: Bearer YOUR_SECRET_KEY",
+    "Accept: application/json"
+]);
+
+$result = json_decode(curl_exec($ch), true);
+$status = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+
+print_r([$status, $result]);
 ```
 </CodeGroup>
 
-### Response
-
-#### Success (200)
+### Success response
 
 ```json
 {
   "success": true,
   "data": {
-    "sales": {
-      "total_orders": 150,
-      "total_revenue": 45000.00,
-      "average_order_value": 300.00
-    },
-    "orders": {
-      "total_orders": 180,
-      "pending_orders": 12,
-      "completed_orders": 150,
-      "cancelled_orders": 18
-    },
-    "customers": {
-      "new_customers": 45,
-      "verified_customers": 38
-    },
     "products": {
-      "new_products": 8,
-      "active_products": 120,
-      "featured_products": 15
+      "new_products": 12,
+      "active_products": 9,
+      "featured_products": 0,
+      "actual_price": null,
+      "current_stock": 0,
+      "is_new": false,
+      "is_discounted": false,
+      "is_discount_expired": false,
+      "show_discount_countdown": false,
+      "show_discount_savings": false,
+      "discount_savings_amount": 0
     },
     "reviews": {
-      "total_reviews": 35,
-      "average_rating": 4.6,
-      "published_reviews": 30
+      "total_reviews": 15,
+      "average_rating": "4.1333",
+      "published_reviews": 12
     }
   }
 }
 ```
 
----
+| Field | Type | Description |
+|---|---|---|
+| `products.new_products` | integer | Products created in the period |
+| `products.active_products` | integer | Of those, the ones that are visible |
+| `products.featured_products` | integer | Of those, the ones marked as featured |
+| `reviews.total_reviews` | integer | Product reviews written in the period |
+| `reviews.average_rating` | string or null | Average rating. `null` when there are none |
+| `reviews.published_reviews` | integer | Of those, the published ones |
 
-## POST /management/inventory/update
+Ignore the other fields in `products`, such as `actual_price` and `current_stock`. They don't describe your store.
 
-Bulk update product inventory.
+### Errors
 
-### Headers
-
-| Header | Value | Required |
-|--------|-------|----------|
-| X-Secret-Key | {secret_key} | Yes |
-| Content-Type | application/json | Yes |
-
-### Body Parameters
-
-| Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| updates | array | Yes | Array of inventory update objects |
-| updates[].product_id | integer | Yes | Product ID |
-| updates[].stock_change | integer | Yes | Stock quantity change (positive or negative) |
-| updates[].unlimited_stock | boolean | No | Set to true for unlimited stock |
-
-### Example Request
-
-<CodeGroup>
-```bash cURL
-curl -X POST "https://front.rmz.gg/api/management/inventory/update" \
-  -H "X-Secret-Key: sk_live_abc123..." \
-  -H "Content-Type: application/json" \
-  -d '{
-    "updates": [
-      { "product_id": 101, "stock_change": 50 },
-      { "product_id": 102, "stock_change": -5 },
-      { "product_id": 103, "unlimited_stock": true }
-    ]
-  }'
-```
-
-```javascript JavaScript
-const response = await fetch("https://front.rmz.gg/api/management/inventory/update", {
-  method: "POST",
-  headers: {
-    "X-Secret-Key": "sk_live_abc123...",
-    "Content-Type": "application/json"
-  },
-  body: JSON.stringify({
-    updates: [
-      { product_id: 101, stock_change: 50 },
-      { product_id: 102, stock_change: -5 },
-      { product_id: 103, unlimited_stock: true }
-    ]
-  })
-});
-const data = await response.json();
-```
-
-```python Python
-response = requests.post("https://front.rmz.gg/api/management/inventory/update",
-    headers={"X-Secret-Key": "sk_live_abc123..."},
-    json={
-        "updates": [
-            {"product_id": 101, "stock_change": 50},
-            {"product_id": 102, "stock_change": -5},
-            {"product_id": 103, "unlimited_stock": True}
-        ]
-    }
-)
-data = response.json()
-```
-
-```php PHP
-$response = Http::withHeaders(["X-Secret-Key" => "sk_live_abc123..."])
-    ->post("https://front.rmz.gg/api/management/inventory/update", [
-        "updates" => [
-            ["product_id" => 101, "stock_change" => 50],
-            ["product_id" => 102, "stock_change" => -5],
-            ["product_id" => 103, "unlimited_stock" => true]
-        ]
-    ]);
-$data = $response->json();
-```
-</CodeGroup>
-
-### Response
-
-#### Success (200)
-
-```json
-{
-  "success": true,
-  "data": [],
-  "message": "Inventory updated successfully"
-}
-```
-
-#### Error Responses
-
-| Status | Description |
-|--------|-------------|
-| 422 | Validation error (invalid product_id, missing required fields) |
-| 500 | Update failed |
-
-<Note>
-Inventory updates run within a database transaction. If any single update fails, all changes are rolled back. Product caches are automatically invalidated after updates.
-</Note>
+| Status | Message | When |
+|---|---|---|
+| `401`, `403`, `429` | See [management errors](#management-errors) | The call isn't allowed, or you sent too many |
+| `422` | A message in `errors`, in Arabic | `period` or a metric is not allowed |
 
 ---
 
-## GET /management/orders
+## Export customers
 
-Get store orders with filtering and sorting.
+<div className="flex items-center gap-2 mb-4">
+  <span className="px-2 py-1 bg-green-100 text-green-800 rounded text-sm font-mono font-bold">GET</span>
+  <code>/management/export/customers</code>
+</div>
 
-### Headers
+Returns all customers of the store in one answer, without pages. A large store takes a while: set a long timeout.
 
-| Header | Value | Required |
-|--------|-------|----------|
-| X-Secret-Key | {secret_key} | Yes |
-
-### Query Parameters
+### Query parameters
 
 | Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| status | string | No | Filter by order status |
-| per_page | integer | No | Orders per page (1-100). Default: `20` |
-| sort | string | No | Sort order: `created_desc`, `created_asc`, `amount_desc`, `amount_asc`. Default: `created_desc` |
+|---|---|---|---|
+| `format` | string | No | Use `json`, the default |
 
-### Example Request
+### Example request
 
 <CodeGroup>
 ```bash cURL
-curl "https://front.rmz.gg/api/management/orders?per_page=20&sort=created_desc" \
-  -H "X-Secret-Key: sk_live_abc123..."
-```
-
-```javascript JavaScript
-const response = await fetch("https://front.rmz.gg/api/management/orders?per_page=20", {
-  headers: { "X-Secret-Key": "sk_live_abc123..." }
-});
-const data = await response.json();
-```
-
-```python Python
-response = requests.get("https://front.rmz.gg/api/management/orders",
-    headers={"X-Secret-Key": "sk_live_abc123..."},
-    params={"per_page": 20, "sort": "created_desc"}
-)
-data = response.json()
-```
-
-```php PHP
-$response = Http::withHeaders(["X-Secret-Key" => "sk_live_abc123..."])
-    ->get("https://front.rmz.gg/api/management/orders", [
-        "per_page" => 20, "sort" => "created_desc"
-    ]);
-$data = $response->json();
-```
-</CodeGroup>
-
-### Response
-
-#### Success (200)
-
-Paginated list of orders with customer and item details.
-
-```json
-{
-  "success": true,
-  "data": [
-    {
-      "id": 78901,
-      "total": 399.98,
-      "status": "Completed",
-      "customer": { "id": 123, "first_name": "Ahmed", "last_name": "Ali" },
-      "items": [...],
-      "created_at": "2024-06-15T14:30:00.000000Z"
-    }
-  ],
-  "pagination": { ... }
-}
-```
-
----
-
-## GET /management/export/customers
-
-Export customer data in JSON or CSV format.
-
-### Headers
-
-| Header | Value | Required |
-|--------|-------|----------|
-| X-Secret-Key | {secret_key} | Yes |
-
-### Query Parameters
-
-| Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| format | string | No | Export format: `json` or `csv`. Default: `json` |
-| filters | object | No | Optional filters |
-
-### Example Request
-
-<CodeGroup>
-```bash cURL
-# JSON format
 curl "https://front.rmz.gg/api/management/export/customers?format=json" \
-  -H "X-Secret-Key: sk_live_abc123..."
-
-# CSV format
-curl "https://front.rmz.gg/api/management/export/customers?format=csv" \
-  -H "X-Secret-Key: sk_live_abc123..." \
-  --output customers.csv
+  -H "X-Public-Key: YOUR_PUBLIC_KEY" \
+  -H "X-Secret-Key: YOUR_SECRET_KEY" \
+  -H "X-Timestamp: $(date +%s)" \
+  -H "Authorization: Bearer YOUR_SECRET_KEY" \
+  -H "Accept: application/json"
 ```
 
-```javascript JavaScript
+```javascript Node.js
 const response = await fetch("https://front.rmz.gg/api/management/export/customers?format=json", {
-  headers: { "X-Secret-Key": "sk_live_abc123..." }
+  headers: {
+    "X-Public-Key": "YOUR_PUBLIC_KEY",
+    "X-Secret-Key": "YOUR_SECRET_KEY",
+    "X-Timestamp": Math.floor(Date.now() / 1000).toString(),
+    "Authorization": "Bearer YOUR_SECRET_KEY",
+    "Accept": "application/json"
+  }
 });
-const data = await response.json();
+const result = await response.json();
+
+console.log(response.status, result);
 ```
 
 ```python Python
-# JSON
-response = requests.get("https://front.rmz.gg/api/management/export/customers",
-    headers={"X-Secret-Key": "sk_live_abc123..."},
-    params={"format": "json"}
-)
-data = response.json()
+import time
 
-# CSV
-response = requests.get("https://front.rmz.gg/api/management/export/customers",
-    headers={"X-Secret-Key": "sk_live_abc123..."},
-    params={"format": "csv"}
+import requests
+
+response = requests.get(
+    "https://front.rmz.gg/api/management/export/customers",
+    headers={
+        "X-Public-Key": "YOUR_PUBLIC_KEY",
+        "X-Secret-Key": "YOUR_SECRET_KEY",
+        "X-Timestamp": str(int(time.time())),
+        "Authorization": "Bearer YOUR_SECRET_KEY",
+        "Accept": "application/json"
+    },
+    params={
+        "format": "json"
+    }
 )
-with open("customers.csv", "wb") as f:
-    f.write(response.content)
+
+print(response.status_code, response.json())
 ```
 
 ```php PHP
-$response = Http::withHeaders(["X-Secret-Key" => "sk_live_abc123..."])
-    ->get("https://front.rmz.gg/api/management/export/customers", ["format" => "json"]);
-$data = $response->json();
+<?php
+
+$ch = curl_init("https://front.rmz.gg/api/management/export/customers?format=json");
+curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+curl_setopt($ch, CURLOPT_HTTPHEADER, [
+    "X-Public-Key: YOUR_PUBLIC_KEY",
+    "X-Secret-Key: YOUR_SECRET_KEY",
+    "X-Timestamp: " . time(),
+    "Authorization: Bearer YOUR_SECRET_KEY",
+    "Accept: application/json"
+]);
+
+$result = json_decode(curl_exec($ch), true);
+$status = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+
+print_r([$status, $result]);
 ```
 </CodeGroup>
 
-### Response
+### Success response
 
-#### JSON Format (200)
+The sample shows two customers.
 
 ```json
 {
   "success": true,
   "data": [
     {
-      "id": 123,
-      "first_name": "Ahmed",
-      "last_name": "Ali",
-      "email": "ahmed@example.com",
-      "phone": "501234567",
-      "country_code": "966"
+      "id": 29,
+      "first_name": "Sara",
+      "last_name": "Ahmed",
+      "full_name": "Sara Ahmed",
+      "email": "sara@example.com",
+      "phone": "500000001",
+      "country_code": 966,
+      "full_phone": "+966500000001",
+      "avatar": null,
+      "is_banned": 0,
+      "balance": 0,
+      "created_at": "2026-12-30T03:58:28.000000Z",
+      "updated_at": "2026-12-30T03:58:28.000000Z"
+    },
+    {
+      "id": 30,
+      "first_name": "Omar",
+      "last_name": "Khalid",
+      "full_name": "Omar Khalid",
+      "email": "omar@example.com",
+      "phone": "500000002",
+      "country_code": 966,
+      "full_phone": "+966500000002",
+      "avatar": null,
+      "is_banned": 0,
+      "balance": 0,
+      "created_at": "2026-12-30T03:58:28.000000Z",
+      "updated_at": "2026-12-30T03:58:28.000000Z"
     }
   ],
   "message": "Customer data exported successfully"
 }
 ```
 
-#### CSV Format (200)
+| Field | Type | Description |
+|---|---|---|
+| `phone` | string or null | Number without the country code |
+| `country_code` | integer or null | Country calling code |
+| `full_phone` | string or null | The whole number, with `+` when the country code is known |
+| `is_banned` | integer or boolean | `1` when the merchant blocked the customer |
+| `balance` | number | Store balance of the customer. Present only when the store has customer balance |
 
-Returns a downloadable CSV file with `Content-Type: text/csv`.
+### Errors
+
+| Status | Message | When |
+|---|---|---|
+| `401`, `403`, `429` | See [management errors](#management-errors) | The call isn't allowed, or you sent too many |
+| `422` | format المحدد غير صالح. | The value of `format` isn't accepted. Use `json` |
 
 ---
 
-## GET /management/webhooks/data
+## Get recent changes
 
-Get recent data for webhook-style integrations, filtered by event type.
+<div className="flex items-center gap-2 mb-4">
+  <span className="px-2 py-1 bg-green-100 text-green-800 rounded text-sm font-mono font-bold">GET</span>
+  <code>/management/webhooks/data</code>
+</div>
 
-### Headers
+Returns the latest customers or products. It doesn't send you anything by itself: to be told when something happens, use [webhooks](/webhooks/overview).
 
-| Header | Value | Required |
-|--------|-------|----------|
-| X-Secret-Key | {secret_key} | Yes |
-
-### Query Parameters
+### Query parameters
 
 | Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| event | string | Yes | Event type: `order.created`, `order.updated`, `product.updated`, `customer.created` |
-| limit | integer | No | Number of records (1-100). Default: `50` |
+|---|---|---|---|
+| `event` | string | Yes | `customer.created`: customers, newest first. `product.updated`: products, last changed first |
+| `limit` | integer | No | 1 to 100. Default: `50` |
 
-### Example Request
+### Example request
 
 <CodeGroup>
 ```bash cURL
-curl "https://front.rmz.gg/api/management/webhooks/data?event=order.created&limit=10" \
-  -H "X-Secret-Key: sk_live_abc123..."
+curl "https://front.rmz.gg/api/management/webhooks/data?event=customer.created&limit=1" \
+  -H "X-Public-Key: YOUR_PUBLIC_KEY" \
+  -H "X-Secret-Key: YOUR_SECRET_KEY" \
+  -H "X-Timestamp: $(date +%s)" \
+  -H "Authorization: Bearer YOUR_SECRET_KEY" \
+  -H "Accept: application/json"
 ```
 
-```javascript JavaScript
-const response = await fetch(
-  "https://front.rmz.gg/api/management/webhooks/data?event=order.created&limit=10",
-  { headers: { "X-Secret-Key": "sk_live_abc123..." } }
-);
-const data = await response.json();
+```javascript Node.js
+const response = await fetch("https://front.rmz.gg/api/management/webhooks/data?event=customer.created&limit=1", {
+  headers: {
+    "X-Public-Key": "YOUR_PUBLIC_KEY",
+    "X-Secret-Key": "YOUR_SECRET_KEY",
+    "X-Timestamp": Math.floor(Date.now() / 1000).toString(),
+    "Authorization": "Bearer YOUR_SECRET_KEY",
+    "Accept": "application/json"
+  }
+});
+const result = await response.json();
+
+console.log(response.status, result);
 ```
 
 ```python Python
-response = requests.get("https://front.rmz.gg/api/management/webhooks/data",
-    headers={"X-Secret-Key": "sk_live_abc123..."},
-    params={"event": "order.created", "limit": 10}
+import time
+
+import requests
+
+response = requests.get(
+    "https://front.rmz.gg/api/management/webhooks/data",
+    headers={
+        "X-Public-Key": "YOUR_PUBLIC_KEY",
+        "X-Secret-Key": "YOUR_SECRET_KEY",
+        "X-Timestamp": str(int(time.time())),
+        "Authorization": "Bearer YOUR_SECRET_KEY",
+        "Accept": "application/json"
+    },
+    params={
+        "event": "customer.created",
+        "limit": 1
+    }
 )
-data = response.json()
+
+print(response.status_code, response.json())
 ```
 
 ```php PHP
-$response = Http::withHeaders(["X-Secret-Key" => "sk_live_abc123..."])
-    ->get("https://front.rmz.gg/api/management/webhooks/data", [
-        "event" => "order.created", "limit" => 10
-    ]);
-$data = $response->json();
+<?php
+
+$ch = curl_init("https://front.rmz.gg/api/management/webhooks/data?event=customer.created&limit=1");
+curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+curl_setopt($ch, CURLOPT_HTTPHEADER, [
+    "X-Public-Key: YOUR_PUBLIC_KEY",
+    "X-Secret-Key: YOUR_SECRET_KEY",
+    "X-Timestamp: " . time(),
+    "Authorization: Bearer YOUR_SECRET_KEY",
+    "Accept: application/json"
+]);
+
+$result = json_decode(curl_exec($ch), true);
+$status = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+
+print_r([$status, $result]);
 ```
 </CodeGroup>
 
-### Response
-
-#### Success (200)
-
-The response shape depends on the event type. For `order.created` / `order.updated`:
+### Success response
 
 ```json
 {
   "success": true,
   "data": [
     {
-      "id": 78901,
-      "total": 399.98,
-      "status": "Completed",
-      "customer": { ... },
-      "items": [ ... ],
-      "created_at": "2024-06-15T14:30:00.000000Z"
-    }
-  ],
-  "message": "Webhook data for order.created"
-}
-```
-
-For `product.updated`:
-
-```json
-{
-  "success": true,
-  "data": [
-    {
-      "id": 101,
-      "name": "Premium Game Key",
-      "slug": "premium-game-key",
-      "price": 199.99,
-      "type": "code",
-      "image": { ... },
-      "categories": [ ... ]
-    }
-  ],
-  "message": "Webhook data for product.updated"
-}
-```
-
-For `customer.created`:
-
-```json
-{
-  "success": true,
-  "data": [
-    {
-      "id": 123,
-      "first_name": "Ahmed",
-      "last_name": "Ali",
-      "email": "ahmed@example.com"
+      "id": 30,
+      "first_name": "Omar",
+      "last_name": "Khalid",
+      "full_name": "Omar Khalid",
+      "email": "omar@example.com",
+      "phone": "500000002",
+      "country_code": 966,
+      "full_phone": "+966500000002",
+      "avatar": null,
+      "is_banned": 0,
+      "balance": 0,
+      "created_at": "2026-12-30T03:58:28.000000Z",
+      "updated_at": "2026-12-30T03:58:28.000000Z"
     }
   ],
   "message": "Webhook data for customer.created"
 }
 ```
 
-#### Error Responses
+Customers have the same fields as in [export customers](#export-customers). Products have the same fields as in [list products](/storefront-api/products/list-products), without `course`.
 
-| Status | Description |
-|--------|-------------|
-| 422 | Validation error (missing or invalid event type) |
+### Errors
 
-### Supported Event Types
+| Status | Message | When |
+|---|---|---|
+| `401`, `403`, `429` | See [management errors](#management-errors) | The call isn't allowed, or you sent too many |
+| `422` | A message in `errors`, in Arabic | `event` is missing or not allowed |
 
-| Event | Description |
-|-------|-------------|
-| `order.created` | Recently created orders |
-| `order.updated` | Recently updated orders |
-| `product.updated` | Recently updated products |
-| `customer.created` | Recently created customers |
+---
+
+## Everything else
+
+For orders, stock, products and subscriptions, use the [Merchant API](/merchant-api/overview). To hear about new orders as they happen, use [webhooks](/webhooks/overview).

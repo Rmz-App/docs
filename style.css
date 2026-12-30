@@ -1,0 +1,5 @@
+/* Thin, quiet scrollbars, the same as in the RMZ dashboard. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgb(120 120 130 / 0.35) transparent;
+}

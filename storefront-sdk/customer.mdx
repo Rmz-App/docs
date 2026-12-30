@@ -1,207 +1,87 @@
 ---
-title: "Customer Authentication"
-description: "Handle customer login via OTP, registration, profile management, and logout using sdk.auth."
+title: "Customer profile"
+description: "Read and update the signed-in customer's profile, and sign them out."
 ---
 
-The `sdk.auth` namespace handles the complete customer authentication lifecycle: phone-based OTP login, registration for new customers, profile retrieval and updates, and logout.
+To sign a customer in, see [Authentication](/storefront-sdk/authentication#sign-a-customer-in). The methods on this page need a signed-in customer.
 
-## OTP Authentication Flow
+## `auth.getProfile()`
 
-RMZ uses phone-based OTP (one-time password) authentication. The flow has three steps:
-
-1. **Start authentication** — send an OTP to the customer's phone
-2. **Verify OTP** — confirm the code the customer received
-3. **Complete registration** — (new customers only) provide name and email
-
-### Step 1: Start Phone Auth
-
-```typescript
-const { session_token } = await sdk.auth.startPhoneAuth('50505050', '966');
-// Store session_token for the next step
+```javascript
+const customer = await sdk.auth.getProfile();
+console.log(customer.full_name, customer.balance);
 ```
 
-**Parameters:**
-
-| Field | Type | Description |
-|-------|------|-------------|
-| `phone` | `string` | Phone number (without country code) |
-| `countryCode` | `string` | Country code (e.g., `'966'` for Saudi Arabia) |
-
-**Returns:** `{ session_token: string }`
-
----
-
-### Step 2: Verify OTP
-
-```typescript
-const result = await sdk.auth.verifyOTP('1337', session_token);
-
-if (result.token) {
-  // Existing customer — authentication complete
-  sdk.setAuthToken(result.token);
-  console.log('Welcome back,', result.customer.firstName);
-} else {
-  // New customer — needs to complete registration
+```json
+{
+  "id": 29,
+  "first_name": "Sara",
+  "last_name": "Ali",
+  "full_name": "Sara Ali",
+  "email": "sara@example.com",
+  "phone": "5XXXXXXXX",
+  "country_code": 966,
+  "full_phone": "+9665XXXXXXXX",
+  "avatar": null,
+  "is_banned": 0,
+  "balance": 0,
+  "created_at": "2026-12-30T03:59:57.000000Z",
+  "updated_at": "2026-12-30T03:59:57.000000Z"
 }
 ```
 
-**Parameters:**
+`balance` is the customer's credit in the store. The TypeScript type says `firstName` and `lastName`, but the API returns `first_name` and `last_name`.
 
-| Field | Type | Description |
-|-------|------|-------------|
-| `otp` | `string` | The OTP code entered by the customer |
-| `sessionToken` | `string` | The `session_token` from step 1 |
+## `auth.updateProfile(data)`
 
-**Returns:** `{ token: string; customer: Customer }`
+Send all three fields every time, even when only one changes:
 
----
-
-### Step 2b: Resend OTP
-
-If the customer did not receive the code:
-
-```typescript
-await sdk.auth.resendOTP(session_token);
-```
-
----
-
-### Step 3: Complete Registration (New Customers)
-
-For first-time customers, collect their details and complete registration:
-
-```typescript
-const { token, customer } = await sdk.auth.completeRegistration({
-  firstName: 'Ahmed',
+```javascript
+const updated = await sdk.auth.updateProfile({
+  firstName: 'Sara',
   lastName: 'Ali',
-  email: 'ahmed@example.com',
-  sessionToken: session_token
-});
-
-sdk.setAuthToken(token);
-```
-
-**Parameters:**
-
-| Field | Type | Description |
-|-------|------|-------------|
-| `firstName` | `string` | Customer's first name |
-| `lastName` | `string` | Customer's last name |
-| `email` | `string` | Customer's email address |
-| `sessionToken` | `string` | The `session_token` from step 1 |
-
-**Returns:** `{ token: string; customer: Customer }`
-
-## Profile Management
-
-### `auth.getProfile()`
-
-Retrieve the authenticated customer's profile.
-
-```typescript
-const profile = await sdk.auth.getProfile();
-console.log(profile.firstName, profile.lastName);
-console.log(profile.email, profile.phone);
-```
-
-**Returns:** `Customer`
-
-```typescript
-interface Customer {
-  id: number;
-  firstName: string;
-  lastName: string;
-  email: string;
-  phone?: string;
-}
-```
-
----
-
-### `auth.updateProfile(data)`
-
-Update the authenticated customer's profile.
-
-```typescript
-await sdk.auth.updateProfile({
-  firstName: 'Mohammed',
-  email: 'new-email@example.com'
+  email: 'sara@example.com',
 });
 ```
 
-**Parameters:** `Partial<Customer>` — any subset of profile fields.
+It returns the updated profile. Note that you send `firstName`, but read `first_name`. The phone number can't be changed here.
 
-**Returns:** `Customer`
+If a field is missing or not valid, you get `422`. The messages are in `error.response.data.errors`, one list per field.
 
----
+## `auth.logout()`
 
-### `auth.logout()`
-
-Log out the customer and invalidate the current token.
-
-```typescript
+```javascript
 await sdk.auth.logout();
-sdk.setAuthToken(null); // Clear the local token
-```
-
-**Returns:** `void`
-
-## Token Management
-
-After authentication, manage the Bearer token on the SDK instance:
-
-```typescript
-// Set token (after login)
-sdk.setAuthToken(token);
-
-// Check current token
-const currentToken = sdk.getAuthToken();
-
-// Clear token (after logout)
 sdk.setAuthToken(null);
+sdk.setCartToken(null);
+localStorage.removeItem('rmz_auth_token');
+localStorage.removeItem('rmz_cart_token');
 ```
 
-<Tip>
-Persist the auth token in `localStorage` or a secure cookie so customers stay logged in across page reloads:
+`logout()` ends the session on the server. It doesn't clear the SDK's tokens or the ones that you [saved](/storefront-sdk/authentication#keep-the-session).
 
-```typescript
-// After login
-localStorage.setItem('rmz_auth_token', token);
+## Check if a customer is signed in
 
-// On app init
-const saved = localStorage.getItem('rmz_auth_token');
-if (saved) sdk.setAuthToken(saved);
-```
-</Tip>
+`sdk.getAuthToken()` only tells you that a token is set. To know that it still works, read the profile:
 
-## Complete Login Example
-
-```typescript
-async function loginCustomer(phone: string, countryCode: string) {
-  // Step 1: Request OTP
-  const { session_token } = await sdk.auth.startPhoneAuth(phone, countryCode);
-
-  // Step 2: Prompt user for OTP code (UI dependent)
-  const otpCode = await promptUserForOTP();
-
-  // Step 3: Verify
-  const { token, customer } = await sdk.auth.verifyOTP(otpCode, session_token);
-
-  if (token) {
-    sdk.setAuthToken(token);
-    localStorage.setItem('rmz_auth_token', token);
-    return { customer, isNewUser: false };
+```javascript
+async function currentCustomer() {
+  if (!sdk.getAuthToken()) return null;
+  try {
+    return await sdk.auth.getProfile();
+  } catch (error) {
+    if (error.status !== 401) throw error;
+    sdk.setAuthToken(null);
+    localStorage.removeItem('rmz_auth_token');
+    return null;
   }
-
-  // Step 4: New user — collect details
-  const details = await promptUserForDetails();
-  const result = await sdk.auth.completeRegistration({
-    ...details,
-    sessionToken: session_token,
-  });
-
-  sdk.setAuthToken(result.token);
-  localStorage.setItem('rmz_auth_token', result.token);
-  return { customer: result.customer, isNewUser: true };
 }
 ```
+
+## More customer data
+
+| Data | Page |
+|------|------|
+| Orders and subscriptions | [Orders](/storefront-sdk/orders) |
+| Courses | [Courses](/storefront-sdk/courses) |
+| Saved products | [Wishlist](/storefront-sdk/wishlist) |

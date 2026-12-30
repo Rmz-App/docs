@@ -1,6 +1,6 @@
 ---
-title: تمديد اشتراك
-description: تمديد الفترة الحالية لاشتراك بعدد محدد من الأيام أو الأشهر.
+title: "تمديد اشتراك"
+description: "أضف أيامًا أو أشهرًا مجانية إلى الفترة الحالية."
 ---
 
 # تمديد اشتراك
@@ -10,133 +10,191 @@ description: تمديد الفترة الحالية لاشتراك بعدد مح
   <code>/subscriptions/{"{id}"}/extend</code>
 </div>
 
-يُمدِّد هذا المسار الفترة الفوترة الحالية لاشتراك بعدد محدد من الأيام أو الأشهر. يُستخدم عادةً لتمديدات المجاملة، أو للتعويض عن انقطاعات الخدمة، أو لتقديم عروض ترويجية. يجب تمرير إمّا `days` أو `months` (وليس كليهما معًا).
-
-<Warning>
-  يحتوي هذا المسار على حماية ضدّ التكرار (idempotency guard). إذا أُرسل طلب مكرّر خلال 10 ثوانٍ، فسيُردّ بـ `429 Too Many Requests` بدلًا من تمديد الاشتراك مرتين. هذه الحماية تمنع تكرار التمديد عن طريق الخطأ عند وصول طلبات متزامنة.
-</Warning>
+يضيف وقتًا إلى نهاية الفترة الحالية دون أي خصم. استخدمه للتعويض أو للهدايا.
 
 <Snippet file="rmz-plus-required.mdx" />
+
+## الصلاحية
+
+يحتاج مفتاح الـ API إلى صلاحية `subscriptions:write` أو إلى كل الصلاحيات. راجع [صلاحيات مفاتيح الـ API](/merchant-api/overview#api-key-permissions).
 
 ## المصادقة
 
 <Snippet file="auth-bearer-header.mdx" />
 
-## الترويسات (Headers)
+<Note>
+  حد هذا المسار 10 طلبات في الدقيقة لكل متجر. تشترك مسارات البحث وجلسات الدفع وجلسات البوابة والإلغاء والإيقاف والاستئناف والتمديد في عدّاد واحد: عشرة طلبات بحث في الدقيقة تكفي لرفض طلب إلغاء يليها. احفظ نتائج البحث مؤقتًا لديك.
+</Note>
 
-| Header | القيمة | مطلوب |
-|--------|-------|----------|
+## الترويسات
+
+| الترويسة | القيمة | مطلوبة |
+|----------|--------|--------|
 | `Authorization` | `Bearer YOUR_API_TOKEN` | نعم |
 | `Content-Type` | `application/json` | نعم |
-| `Accept` | `application/json` | مستحسن |
+| `Accept` | `application/json` | مستحسنة |
+| `Idempotency-Key` | نص فريد لكل تمديد | مستحسنة |
 
-## معاملات المسار (Path Parameters)
+## معاملات المسار
 
-| Parameter | النوع | مطلوب | الوصف |
-|-----------|------|----------|-------------|
+| المعامل | النوع | مطلوب | الوصف |
+|---------|-------|-------|-------|
 | `id` | integer | نعم | معرّف الاشتراك |
 
-## جسم الطلب (Request Body)
+## جسم الطلب
 
-| Parameter | النوع | مطلوب | الوصف |
-|-----------|------|----------|-------------|
-| `days` | integer | مطلوب في حال عدم تمرير `months` | عدد الأيام المراد تمديد الاشتراك بها (من 1 إلى 365) |
-| `months` | integer | مطلوب في حال عدم تمرير `days` | عدد الأشهر المراد تمديد الاشتراك بها (من 1 إلى 24). يُعامل كل شهر على أنه 30 يومًا. |
+| المعامل | النوع | مطلوب | الوصف |
+|---------|-------|-------|-------|
+| `days` | integer | بلا `months` | من `1` إلى `365` |
+| `months` | integer | بلا `days` | من `1` إلى `24`. الشهر 30 يومًا |
+
+أرسل أحدهما. إذا أرسلت الاثنين يُستخدم `days`.
+
+## إعادة المحاولة بأمان
+
+أرسل `Idempotency-Key` مختلفًا لكل تمديد. تكرار الطلب بالمفتاح نفسه خلال 24 ساعة يعيد الاشتراك الحالي ولا يضيف وقتًا.
+
+بلا مفتاح، يُعد التمديد بالمدة نفسها للاشتراك نفسه خلال 10 دقائق تكرارًا: تكون الاستجابة `200` ولا يُضاف وقت. لتمديده مرتين فعلًا، أرسل مفتاحين مختلفين.
+
+## الأثر حسب الحالة
+
+| الحالة | النتيجة |
+|--------|---------|
+| `active` | تتأخر نهاية الفترة |
+| `trialing` | تتأخر نهاية الفترة التجريبية أيضًا |
+| `paused` | يُضاف الوقت إلى المدة المحفوظة |
+| `past_due` | يعود الاشتراك إلى `active` |
+| `canceled`, `expired` | مرفوض، `422` |
 
 ## مثال على الطلب
 
 <CodeGroup>
 ```bash cURL
-curl -X POST "https://merchant-api.rmz.gg/shawarma/subscriptions/501/extend" \
+curl -X POST "https://merchant-api.rmz.gg/shawarma/subscriptions/5201/extend" \
   -H "Authorization: Bearer YOUR_API_TOKEN" \
   -H "Content-Type: application/json" \
-  -d '{"days": 7}'
+  -H "Accept: application/json" \
+  -H "Idempotency-Key: goodwill-2026-12-30-5201" \
+  -d '{ "days": 7 }'
 ```
 
 ```javascript JavaScript
 const response = await fetch(
-  "https://merchant-api.rmz.gg/shawarma/subscriptions/501/extend",
+  "https://merchant-api.rmz.gg/shawarma/subscriptions/5201/extend",
   {
     method: "POST",
     headers: {
-      "Authorization": "Bearer YOUR_API_TOKEN",
-      "Content-Type": "application/json"
+      Authorization: "Bearer YOUR_API_TOKEN",
+      "Content-Type": "application/json",
+      Accept: "application/json",
+      "Idempotency-Key": "goodwill-2026-12-30-5201"
     },
     body: JSON.stringify({ days: 7 })
   }
 );
-const result = await response.json();
+const { data } = await response.json();
 ```
 
 ```python Python
 import requests
 
 response = requests.post(
-    "https://merchant-api.rmz.gg/shawarma/subscriptions/501/extend",
+    "https://merchant-api.rmz.gg/shawarma/subscriptions/5201/extend",
     headers={
         "Authorization": "Bearer YOUR_API_TOKEN",
-        "Content-Type": "application/json"
+        "Content-Type": "application/json",
+        "Accept": "application/json",
+        "Idempotency-Key": "goodwill-2026-12-30-5201"
     },
     json={"days": 7}
 )
-result = response.json()
+data = response.json()["data"]
 ```
 
 ```php PHP
-$ch = curl_init("https://merchant-api.rmz.gg/shawarma/subscriptions/501/extend");
+$ch = curl_init("https://merchant-api.rmz.gg/shawarma/subscriptions/5201/extend");
+curl_setopt($ch, CURLOPT_POST, true);
 curl_setopt($ch, CURLOPT_HTTPHEADER, [
     "Authorization: Bearer YOUR_API_TOKEN",
-    "Content-Type: application/json"
+    "Content-Type: application/json",
+    "Accept: application/json",
+    "Idempotency-Key: goodwill-2026-12-30-5201"
 ]);
-curl_setopt($ch, CURLOPT_POST, true);
 curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode(["days" => 7]));
 curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-$response = json_decode(curl_exec($ch), true);
+$data = json_decode(curl_exec($ch), true)["data"];
 ```
 </CodeGroup>
 
 ## استجابة النجاح
 
-يعيد المسار كائن الاشتراك الكامل بالشكل القياسي `SubscriptionResource` — وهو مطابق لما تعيده مسارات [عرض اشتراك](./get-subscription) و[قائمة الاشتراكات](./list-subscriptions) و[البحث عن اشتراكات](./lookup-subscriptions). فيما يلي الحقول الأكثر صلةً بعملية التمديد — راجع [عرض اشتراك](./get-subscription) للاطلاع على القائمة الكاملة للحقول.
+تعيد الاستجابة كائن الاشتراك كاملًا بعد التغيير. راجع [عرض اشتراك](./get-subscription) لمعنى كل حقل.
 
 ```json
 {
   "message": "Subscription extended successfully",
   "data": {
-    "id": 501,
+    "id": 5201,
     "status": "active",
-    "external_customer_id": "usr_abc123",
-    "current_period_start": "2025-06-01T00:00:00.000000Z",
-    "current_period_end": "2025-07-08T00:00:00.000000Z",
-    "end_date": "2025-07-08T00:00:00.000000Z"
+    "external_customer_id": "user_1024",
+    "starts_at": "2026-12-30 07:07:58",
+    "ends_at": "2027-02-06 07:07:58",
+    "start_date": "2026-12-30 07:07:58",
+    "end_date": "2027-02-06 07:07:58",
+    "current_period_start": "2026-12-30T04:07:58.000000Z",
+    "current_period_end": "2027-02-06T04:07:58.000000Z",
+    "trial_ends_at": null,
+    "cancel_at_period_end": false,
+    "canceled_at": null,
+    "duration": "monthly",
+    "order_id": 78901,
+    "auto_renew": true,
+    "price": {
+      "amount": "59.00",
+      "formatted": "59.00",
+      "currency": "SAR"
+    },
+    "product": {
+      "id": 106804,
+      "name": "Pro plan",
+      "slug": "pro-plan",
+      "type": "subscription"
+    },
+    "variant": {
+      "id": 1501,
+      "duration": "monthly",
+      "duration_text": "شهر",
+      "price": "59.00"
+    },
+    "payment_method": {
+      "last_four": "4242",
+      "scheme": "visa"
+    },
+    "metadata": { "plan": "pro" },
+    "features": null,
+    "is_active": true,
+    "is_expired": false,
+    "days_remaining": 37,
+    "created_at": "2026-12-30T04:07:58.000000Z",
+    "updated_at": "2026-12-30T04:08:08.000000Z"
   },
   "api": "rmz.shawarma",
-  "timestamp": 1699999999
+  "timestamp": 1798603688
 }
 ```
 
-## حقول الاستجابة
-
-الاستجابة هي كائن `SubscriptionResource` الكامل. راجع [عرض اشتراك](./get-subscription) للاطلاع على القائمة الكاملة. الحقول الأكثر صلةً بالتمديد:
-
-| Field | النوع | الوصف |
-|-------|------|-------------|
-| `id` | integer | معرّف الاشتراك |
-| `status` | string | الحالة الحالية للاشتراك |
-| `external_customer_id` | string/null | المعرّف الثابت الذي زوّده التاجر عند إنشاء جلسة الدفع. استخدمه لربط اشتراكات RMZ بسجلات المستخدمين لديك. يكون `null` إن لم يُمرَّر. |
-| `current_period_start` | string | بداية فترة الفوترة الحالية |
-| `current_period_end` | string | نهاية فترة الفوترة الحالية بعد التمديد |
-| `end_date` | string | تاريخ انتهاء الاشتراك بعد التحديث |
-
-<Tip>
-  يُطلَق حدث الـ webhook `subscription.updated` عند تمديد الاشتراك، ويتضمن عدد الأيام المضافة وتاريخ الانتهاء الجديد.
-</Tip>
+يُرسل webhook الحدث `subscription.updated`، وفيه `extended_days` و`new_end_date`.
 
 ## استجابات الأخطاء
 
-| Code | الوصف |
-|------|-------------|
-| `401` | غير مصرّح — الرمز (token) غير صالح أو مفقود |
-| `404` | الاشتراك غير موجود |
-| `409` | الاشتراك ملغى أو منتهٍ ولا يمكن تمديده |
-| `422` | خطأ في التحقق — يجب تمرير `days` (من 1 إلى 365) أو `months` (من 1 إلى 24) |
+| الرمز | الرسالة | السبب |
+|-------|---------|-------|
+| `400` | Your plan does not have the API Feature, please upgrade through https://app.rmz.gg/platform/pricing | باقة المتجر لا تشمل الوصول إلى الـ API |
+| `401` | Unauthenticated. | المفتاح مفقود أو خاطئ أو ملغى |
+| `403` | مفتاح الـ API لا يملك صلاحية write لهذا المورد | المفتاح لا يملك الصلاحية المطلوبة. قيمة `data.required_scope` هي `subscriptions:write` |
+| `404` | تذكر السجل غير الموجود | لا يوجد اشتراك بهذا المعرّف في متجرك |
+| `409` | يجري تأكيد دفعة تجديد لهذا الاشتراك. حاول مرة أخرى بعد قليل. | انتظر حتى تتأكد دفعة التجديد |
+| `422` | لا يمكن تمديد اشتراك ملغى أو منتهٍ. | الاشتراك ملغى أو منتهٍ |
+| `422` | أول حقل غير صالح | لم ترسل `days` ولا `months`، أو القيمة خارج الحدود |
+| `429` | Extension already in progress, please wait | طلب تمديد آخر للاشتراك نفسه قيد التنفيذ |
+| `429` | Too Many Attempts. | بلغ عدّاد المتجر 10 طلبات في الدقيقة. راجع الملاحظة أعلاه، وانتظر دقيقة ثم أعد المحاولة |

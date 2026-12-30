@@ -1,0 +1,102 @@
+---
+title: "Design, email and theme tools"
+description: "Tools for the store design, home page, pages, customer emails and custom themes."
+---
+
+Every tool takes `store_id`, and every write also takes `idempotency_key`, so the tables leave them out. "Arguments" lists required arguments first. All tools here need the **RMZ+** plan except `get_email_design`, which also works on **RMZ**.
+
+## Basic design, home page and pages
+
+These change the live store at once. A store that uses the design editor or a custom theme refuses `update_store_design` and the home page tools, and names the tools to use instead.
+
+| Tool | What it does | Type | Permission | Arguments |
+|---|---|---|---|---|
+| `prepare_store_media_upload` | Returns a 15-minute upload link for a logo, favicon, banner or another store file. | Write | `mcp:media:manage` | `filename`, `size_bytes`, `sha256`, `kind` (`logo`, `favicon`, `banner`, `link`, `complaint`, `broadcast`, `vat_certificate`, `requirement_document`) |
+| `create_homepage_component` | Adds an element to the home page. Live at once. | Write | `mcp:layout:write` | `data.type` (`banner`, `features`, `products`, `reviews`, `faq`, `links_grid`), `data.config` |
+| `update_homepage_component` | Replaces the settings of a home page element. Live at once. | Write | `mcp:layout:write` | `record_id`, `data.type` (`banner`, `features`, `products`, `reviews`, `faq`, `links_grid`), `data.config` |
+| `delete_homepage_component` | Removes a home page element. Live at once. | Write | `mcp:layout:write` | `record_id`, `data.confirm_delete` |
+| `reorder_homepage_components` | Sets the complete order of the home page. Live at once. | Write | `mcp:layout:write` | `data.component_ids` |
+| `delete_page` | Deletes a store page. | Write | `mcp:pages:delete` | `record_id`, `data.confirm_delete` |
+| `attach_store_media` | Puts an uploaded file in use. Also needs the permission for that place, such as `mcp:profile:write`. A store that uses the design editor or a custom theme refuses a logo or favicon here. | Write | `mcp:media:manage` | `data.media_id`, `data.confirm`. Sometimes required: `data.target_id` (the draft campaign, for a campaign image) |
+| `create_page` | Creates a store page. | Write | `mcp:pages:write` | `data.title`, `data.slug`, `data.content`. Optional: `data.description`, `data.is_active`, `data.type` (`custom`, `return_policy`, `store_policy`) |
+| `update_page` | Changes a store page. | Write | `mcp:pages:write` | `record_id`. Optional: `data.title`, `data.slug`, `data.description`, `data.content`, `data.is_active`, `data.type` (`custom`, `return_policy`, `store_policy`) |
+| `update_store_design` | Changes the color, font, theme or theme settings. Live at once. | Write | `mcp:design:write` | Optional: `data.color`, `data.font`, `data.theme_id`, `data.settings` |
+| `update_checkout_design` | Changes how the payment page looks. No draft: live at once. Needs a plan with the payment page feature. | Write | `mcp:design:publish` | `revision`, `confirm`. Optional: `look` (`rmz`, `calm`, `bold`, `soft`, `night`, `sharp`), `design.layout` (`sides`, `cards`, `column`), `design.side` (`start`, `end`), `design.summary` (`calm`, `white`, `store`), `design.theme` (`light`, `dark`, `auto`), `design.corners` (`sharp`, `medium`, `round`), `design.methods` (`list`, `tiles`), `design.color`, `design.button` |
+
+## Customer emails
+
+Changes stay in a draft until `publish_email_design`.
+
+| Tool | What it does | Type | Permission | Arguments |
+|---|---|---|---|---|
+| `get_email_design` | The design of customer emails: version, look, colors, header, footer and messages. | Read | `mcp:emails:read` or `mcp:emails:draft` or `mcp:emails:publish` | Optional: `custom_block` |
+| `get_email_message` | One email as it can be edited, with its texts and variables. Needs RMZ+. | Read | `mcp:emails:read` or `mcp:emails:draft` or `mcp:emails:publish` | `message`. Optional: `full_source` |
+| `preview_email_message` | One email drawn with sample data. Needs RMZ+. | Read | `mcp:emails:read` or `mcp:emails:draft` or `mcp:emails:publish` | `message`. Optional: `version_id` |
+| `edit_email_design` | Up to 20 changes to up to 5 messages in one step. Draft only. | Write | `mcp:emails:draft` | `expected_version`, `operations[]` (`op`, `message`, `preset`, `settings`, `subject`, `id`, `text`, `styles`, `area`, `blocks`, `html`, `replace` and more) |
+| `send_email_design_test` | Sends one draft message with sample data to the owner's own email. | Write | `mcp:emails:draft` | `expected_version`, `message` |
+| `restore_email_design_version` | Brings a published version back into the draft. | Write | `mcp:emails:draft` | `expected_version`, `version_id` |
+| `publish_email_design` | Publishes the email draft. Customers get it from the next message on. | Write | `mcp:emails:publish` | `expected_version`, `confirm` |
+
+## Design editor
+
+<Warning>
+  The design editor is **not open to every store yet**. In a store without it, these tools return `design_editor_unavailable`. Use the basic design tools above instead.
+</Warning>
+
+Changes stay in a draft until `publish_design`.
+
+| Tool | What it does | Type | Permission | Arguments |
+|---|---|---|---|---|
+| `get_design_draft` | The design draft: its `version`, theme, colors, sections and unpublished changes. | Read | `mcp:design:read` or `mcp:design:draft` or `mcp:design:publish` | Optional: `section_ids` |
+| `get_design_page_tree` | The editable elements of one page type, in order. | Read | `mcp:design:read` or `mcp:design:draft` or `mcp:design:publish` | Optional: `page` (`home`, `products`, `product`, `category`, `page`, `cart`, `layout`, `product_card`), `file`, `cursor`, `limit`, `include_styles` |
+| `get_theme_file` | One file of the draft: a template, CSS or JavaScript. | Read | `mcp:design:read` or `mcp:design:draft` or `mcp:design:publish` | Optional: `path`, `theme`, `from_line`, `max_lines` |
+| `list_design_revisions` | Kept versions of the draft and earlier published designs. | Read | `mcp:design:read` or `mcp:design:draft` or `mcp:design:publish` | None |
+| `preview_design` | A single-use preview link of the draft, valid for 10 minutes. | Read | `mcp:design:read` or `mcp:design:draft` or `mcp:design:publish` | Optional: `path`, `render_check`, `window` (`auth`, `cart`, `checkout`, `account`, `search`, `locale`, `toast`) |
+| `edit_design_element` | Changes one element: text, link, image, style, visibility or position. | Write | `mcp:design:draft` | `expected_version`, `node`, `action`. Optional: `tag`, `text`, `segment`, `href`, `new_tab`, `media_id`, `alt`, `device` (`desktop`, `tablet`, `phone`, `hover`), `styles`, `devices`, `target_node`, `place` (`before`, `after`), `direction` (`up`, `down`) |
+| `edit_design_sections` | Up to 20 changes to sections and overall look in one step. | Write | `mcp:design:draft` | `expected_version`, `operations[]` (`op`, `page`, `section_id`, `type`, `data`, `position`, `shared_key`, `name`, `theme`, `color`, `font`, `font_roles` and more) |
+| `edit_theme_file` | Changes a template, CSS or JavaScript file of the draft. Send one of `content`, `replacements`, `reset` or `media_id`. | Write | `mcp:design:draft` | `expected_version`, `path`. Sometimes required: `content` (or one of the next three), `replacements[]` (`find`, `replace`), `reset`, `media_id`. Optional: `theme` |
+| `restore_design_revision` | Brings a kept version back into the draft. | Write | `mcp:design:draft` | `expected_version`, `revision_id` |
+| `reset_design_draft` | Drops all unpublished changes and starts from the live design. | Write | `mcp:design:draft` | `expected_version` |
+| `publish_design` | Publishes the draft to the live store. | Write | `mcp:design:publish` | `expected_version`, `confirm` |
+| `rollback_design` | Puts the previously published design back live. | Write | `mcp:design:publish` | `expected_version`, `confirm` |
+| `prepare_design_font_upload` | Returns a 15-minute upload link for the store's own font, 2 MiB at most. | Write | `mcp:design:draft` | `family`, `format` (`woff2`, `woff`, `ttf`, `otf`), `size_bytes`, `sha256` |
+| `crop_store_image` | Crops or rotates a store image into a new image. | Write | `mcp:design:draft` | `image_id`, `crop.x`, `crop.y`, `crop.w`, `crop.h`. Optional: `rotate` (`0`, `90`, `180`, `270`), `focal.x`, `focal.y` |
+| `get_theme_update` | What an RMZ update changes in a theme file you had edited, with the conflicts. | Read | `mcp:design:read` or `mcp:design:draft` or `mcp:design:publish` | `path`. Optional: `theme` |
+| `apply_theme_update` | Merges an RMZ update into an edited theme file. | Write | `mcp:design:draft` | `expected_version`, `path`, `update_hash`. Optional: `theme`, `resolutions[]` (`use`, `text`), `keep_mine` |
+
+## Custom themes
+
+<Warning>
+  Custom themes are **not open to every store yet**. In a store without them, these tools return `theme_platform_unavailable`.
+</Warning>
+
+| Tool | What it does | Type | Permission | Arguments |
+|---|---|---|---|---|
+| `get_theme_authoring_guide` | The guide to building a theme package: an overview and a list of sections. Send `section` to read one. Read it first. | Read | `mcp:themes:draft` or `mcp:themes:publish` | Optional: `section` |
+| `list_theme_packages` | The store's private themes, with `draft_version` and check results. | Read | `mcp:themes:draft` or `mcp:themes:publish` | None |
+| `get_theme_package` | One theme: summary, manifest, files or the content of a file. | Read | `mcp:themes:draft` or `mcp:themes:publish` | `package_id`. Optional: `paths`, `from_line`, `from_char`, `max_lines` |
+| `create_theme_package` | Creates a private theme from scratch, from an RMZ theme or from another of your themes. | Write | `mcp:themes:draft` | `name`. Optional: `description`, `key`, `from_starter` (`default`, `obsidian`), `copy_of` |
+| `write_theme_files` | Writes, changes and deletes text files of a theme in one step. | Write | `mcp:themes:draft` | `package_id`, `expected_version`, `changes[]` (`path`, `content`, `replacements`, `delete`) |
+| `prepare_theme_asset_upload` | Returns a 15-minute upload link for one image or font of a theme, 2 MiB at most. | Write | `mcp:themes:draft` | `package_id`, `path`, `size_bytes`, `sha256` |
+| `validate_theme_package` | Runs every check on a theme. Changes nothing. | Read | `mcp:themes:draft` or `mcp:themes:publish` | `package_id` |
+| `preview_theme_package` | Preview links for the pages of a theme. | Read | `mcp:themes:draft` or `mcp:themes:publish` | `package_id`. Optional: `page`, `locale`, `dry_run`, `reusable`, `scripts`, `signed_in`, `cart_count` |
+| `diff_theme_package` | What changed between two versions of a theme. | Read | `mcp:themes:draft` or `mcp:themes:publish` | `package_id`. Optional: `from`, `to` |
+| `export_theme_package` | A single-use link to download a theme as a ZIP, valid for 10 minutes. | Read | `mcp:themes:draft` or `mcp:themes:publish` | `package_id`. Optional: `version` |
+| `screenshot_theme_page` | Pictures of a theme page on desktop and phone. | Read | `mcp:themes:draft` or `mcp:themes:publish` | Optional: `package_id`, `saved_theme_id`, `page`, `locale`, `device` (`desktop`, `mobile`, `both`), `full_page`, `signed_in`, `cart_count`, `scripts`, `product_state` (`default`, `sale`, `low_stock`, `sold_out`), `search_state` (`results`, `empty`), `country` |
+| `install_theme_package` | Puts a theme into the store's theme draft. Not live. | Write | `mcp:themes:draft` | `package_id`, `expected_version`. Sometimes required: `workspace_version` (when the store already has a theme draft). Optional: `bump_version` |
+| `get_theme_draft` | The store's theme draft: version, settings, sections, texts and colors. | Read | `mcp:themes:draft` or `mcp:themes:publish` | Optional: `parts` |
+| `edit_theme_draft` | Changes settings, sections, texts and colors of the theme draft. | Write | `mcp:themes:draft` | `expected_version`. Optional: `configuration.settings`, `configuration.core_ui`, `configuration.texts`, `configuration.translations`, `configuration.color_schemes`, `configuration.assignments`, `configuration.styles`, `configuration.app_embeds`, `configuration.templates`, `configuration.groups` |
+| `preview_theme_draft` | Preview links of the theme draft as customized. | Read | `mcp:themes:draft` or `mcp:themes:publish` | Optional: `page`, `locale`, `visitor` (`guest`, `customer`), `cart_count`, `product_state` (`default`, `sale`, `low_stock`, `sold_out`), `search_state` (`results`, `empty`), `country`, `check` |
+| `list_theme_draft_revisions` | Saved versions of the theme draft, with what each changed. | Read | `mcp:themes:draft` or `mcp:themes:publish` | Optional: `compare_revision_id` |
+| `restore_theme_draft_revision` | Brings a saved version back into the draft. | Write | `mcp:themes:draft` | `expected_version`, `revision_id` |
+| `get_theme_draft_update` | A waiting update of the theme in the draft, with its conflicts. | Read | `mcp:themes:draft` or `mcp:themes:publish` | None |
+| `apply_theme_draft_update` | Merges a waiting update into the draft. | Write | `mcp:themes:draft` | `expected_version`, `update_hash`. Optional: `choices[]` (`path`, `use`, `text`, `resolutions`) |
+| `list_saved_themes` | Custom themes saved in the store's theme library. | Read | `mcp:themes:draft` or `mcp:themes:publish` | None |
+| `manage_saved_theme` | Copies, renames, opens or deletes a saved theme. Nothing goes live. | Write | `mcp:themes:draft` | `action` (`duplicate`, `rename`, `open`, `delete`). Sometimes required: `theme_id` (for all but `duplicate`), `name` (for `rename`), `workspace_version` (for `open`), `confirm` (`true`, for `delete`) |
+| `delete_theme_package` | Deletes a theme the store does not use, for good. | Write | `mcp:themes:draft` | `package_id`, `confirm` |
+| `publish_theme_package` | Publishes the theme draft to the live store. | Write | `mcp:themes:publish` | `workspace_version`, `confirm`. Optional: `package_id` |
+| `rollback_theme` | Puts the previously published theme back live. | Write | `mcp:themes:publish` | `workspace_version`, `confirm` |
+| `schedule_theme_publish` | Sets a later time, up to 90 days ahead, for the draft to go live. | Write | `mcp:themes:publish` | `workspace_version`, `at`, `confirm` |
+| `cancel_scheduled_theme_publish` | Cancels a scheduled publish. | Write | `mcp:themes:publish` | `confirm` |
+| `unpublish_theme` | Takes the custom theme off the live store and returns to the RMZ theme. | Write | `mcp:themes:publish` | `workspace_version`, `confirm` |
+| `publish_saved_theme` | Puts a saved theme live as it is. | Write | `mcp:themes:publish` | `theme_id`, `workspace_version`, `confirm` |

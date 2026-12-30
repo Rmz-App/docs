@@ -1,0 +1,76 @@
+---
+title: "Read tools"
+description: "Tools that read stores, records, reports and settings with the read permission."
+---
+
+These 43 tools need only the `mcp:read` permission, which every connection has. They never change the store. They work on the **RMZ** and **RMZ+** plans, except the ones for webhooks and custom domains, which RMZ does not include.
+
+Every tool except `list_stores` takes `store_id`, so the tables leave it out. "Arguments" lists required arguments first. See [Read store data](/mcp/reading-data) for filters, dates and paging.
+
+## Stores and records
+
+| Tool | What it does | Arguments |
+|---|---|---|
+| `list_stores` | Lists the stores this connection can reach, with their plan and access (`read_only` or `read_and_actions`). Call it first: the `id` of a store is the `store_id` of every other tool. | None |
+| `get_store_profile` | Store identity, plan name, plan features and public settings. | None |
+| `list_store_resources` | Every record type you can read, with its fields, filters, date fields and sort fields. | None |
+| `describe_store_resource` | One record type in detail: what each field means, its status values, filters and links to other records. | `resource` |
+| `list_store_records` | A page of records of one type, with filters, ranges, search, dates and sorting. | `resource`. Optional: `filters`, `ranges`, `search`, `date_field`, `date_from`, `date_to`, `created_from`, `created_to`, `limit`, `after`, `cursor`, `sort_by`, `sort_direction` (`asc`, `desc`) |
+| `get_store_record` | One record by its ID. | `resource`, `record_id` |
+| `aggregate_store_records` | Counts records and calculates sums, averages, minimums and maximums over all matches, grouped by up to 3 fields. | `resource`. Optional: `filters`, `ranges`, `search`, `date_field`, `date_from`, `date_to`, `created_from`, `created_to`, `group_by`, `metrics[]` (`field`, `operation`) |
+
+## Reports and analytics
+
+| Tool | What it does | Arguments |
+|---|---|---|
+| `get_store_report` | Sales, orders, customers, products, payments, VAT and withdrawals for a date range of up to 366 days. | `from`, `to`. Optional: `withdrawal_date_field` (`created_at`, `processed_at`) |
+| `get_store_sales_summary` | Sales total, order count and a daily series for a date range of up to 366 days. | `from`, `to` |
+| `export_store_report` | One section of the store report as CSV text. | `from`, `to`, `section` (`daily_sales`, `top_products`, `payments`, `order_statuses`, `tax_by_country`, `withdrawals`). Optional: `withdrawal_date_field` (`created_at`, `processed_at`) |
+| `get_store_insights` | Structured business insights for a date range. | `from`, `to` |
+| `get_store_analytics` | Visit and event analytics. Send `period`, or both dates. The dates must end before today. Needs a plan with advanced analytics. | `topic`. Sometimes required: `period` (`today`, `yesterday`, `last_7_days`, `last_30_days`, `last_90_days`; or both dates), `date_from` (with `date_to`), `date_to` (with `date_from`). Optional: `limit` |
+| `get_store_events` | Event counts grouped by event, day, country or device. | `from`, `to`. Optional: `event_name`, `group_by` (`event`, `day`, `country`, `device`) |
+| `get_store_attribution` | Visit sources by first touch, last touch or a linear split. These are visits, not sales. | `from`, `to`. Optional: `model` (`first_touch`, `last_touch`, `linear`), `dimension` (`utm_source`, `utm_medium`, `utm_campaign`) |
+| `get_top_customers` | Ranks customers by sales, order count or wallet balance. | Optional: `rank_by` (`revenue`, `orders`, `balance`), `limit`, `date_from`, `date_to` |
+| `get_store_wallet` | The store's current RMZ balance in SAR. Does not withdraw or change it. | None |
+| `get_store_tier` | The store's achievement level and the revenue left to the next one. | None |
+| `get_store_milestones` | Achievement tiers and progress to the next milestone. | None |
+| `list_store_occasions` | Upcoming occasions in the next 60 days. | None |
+| `get_staff_activity` | A paged summary of staff activity for a date range. | `from`, `to`. Optional: `after_id`, `staff_id`, `event` (`created`, `updated`, `deleted`, `restored`, `login`) |
+
+## Products, media and campaigns
+
+| Tool | What it does | Arguments |
+|---|---|---|
+| `list_product_media` | Product images and unattached uploads, with their `image_id`. | Optional: `after` |
+| `list_product_delivery_content` | Delivery file details and unused code IDs of a product. Never returns files or codes. | `product_id`. Optional: `code_after` |
+| `list_store_media` | Uploaded images and documents that are not product images. | Optional: `after_id` |
+| `list_raffle_orders` | Orders that qualify for a raffle, by date, amount or product. Does not draw winners. | `from`, `to`. Optional: `after_id`, `product_id`, `min_amount`, `max_amount`, `statuses` |
+| `get_broadcast_audience` | How many customers a campaign would reach and what it would cost in SAR. Sends nothing. | `channel` (`email`, `whatsapp`, `push`). Optional: `recipient_limit`, `audience_filters.audience` (`all`, `with_orders`, `without_orders`), `audience_filters.min_orders`, `audience_filters.min_spent`, `audience_filters.countries`, `audience_filters.has_abandoned_cart`, `audience_filters.min_cart_value` |
+| `get_cart_reminder_batch` | Up to 20 abandoned carts that can get a reminder, with the cost. Sends nothing. | `channel` (`email`, `whatsapp`). Optional: `after_id` |
+| `get_page_seo` | Search engine and sharing texts of one product, category or page. Send its `id` or its `slug`. | `type` (`product`, `category`, `page`). Sometimes required: `id` (or `slug`), `slug` (or `id`) |
+
+## Design and languages
+
+| Tool | What it does | Arguments |
+|---|---|---|
+| `get_store_design` | Basic design settings: color, font, logo, available themes and home page elements. | None |
+| `get_store_homepage` | Home page elements in order, with the fields each type accepts. | Optional: `after_id` |
+| `get_checkout_design` | How the payment page looks, the ready-made looks and every allowed choice. | None |
+| `preview_checkout_design` | Pictures of the payment page with a sample order, before you change it. | Optional: `look` (`rmz`, `calm`, `bold`, `soft`, `night`, `sharp`), `design.layout` (`sides`, `cards`, `column`), `design.side` (`start`, `end`), `design.summary` (`calm`, `white`, `store`), `design.theme` (`light`, `dark`, `auto`), `design.corners` (`sharp`, `medium`, `round`), `design.methods` (`list`, `tiles`), `design.color`, `design.button`, `device` (`desktop`, `mobile`, `both`), `locale` |
+| `get_store_languages` | Languages the store sells in, which are hidden, and the languages you can add. | None |
+| `list_store_translations` | Store content next to its translation into one language. | `resource` (`product`, `category`, `page`, `blog_post`, `store`, `section`, `announcement`), `locale`. Optional: `page`, `limit`, `search` |
+
+## Settings and integrations
+
+| Tool | What it does | Arguments |
+|---|---|---|
+| `get_store_management_options` | Current store controls, social links, delivery countries, shipping carriers and allowed fulfillment steps. | None |
+| `get_store_connection_options` | Role permissions, goal types, tax countries, banner images and connected benefit references. | None |
+| `get_store_requirements` | Information the platform asked the store for, with the fields to send. Submitted values are not returned. | Optional: `after_id` |
+| `list_store_notifications` | Dashboard notifications of the store. | Optional: `before_id` |
+| `get_store_domain_setup` | The exact DNS records needed to connect an external domain, and its last known state. | `record_id` |
+| `list_domain_dns_records` | DNS records of a domain bought through RMZ. Needs a plan with custom domains. | `record_id` |
+| `get_embed_code` | Ready code that sells the store's products on another website: a button, a card, a grid or the checkout. A grid takes several products or one category. The other types take one product. | `type` (`button`, `card`, `grid`, `checkout`). Sometimes required: `product_ids` (or `category_id` for a grid), `category_id` (grid only). Optional: `color`, `theme` (`auto`, `light`, `dark`), `corners` (`round`, `medium`, `sharp`), `text`, `language` (`store`, `ar`, `en`), `style` (`filled`, `outline`, `soft`), `show`, `layout` (`column`, `row`), `columns` (`2`, `3`, `4`), `quantity`, `hide_quantity`, `hide_coupon`, `coupon` |
+| `list_webhook_logs` | Webhook delivery logs. The last 7 days by default, at most 90 days. Needs a plan with webhooks. | Optional: `status` (`success`, `failed`, `pending`), `event`, `webhook_id`, `date_from`, `date_to`, `limit`, `page` |
+| `list_fivem_servers` | FiveM servers of the store, without their keys. Needs a plan with FiveM. | Optional: `after_id` |
+| `get_mcp_operation` | The state of a queued operation started by this connection. | `operation_id` |

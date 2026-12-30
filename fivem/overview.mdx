@@ -1,70 +1,79 @@
 ---
-title: "FiveM Integration Overview"
-description: "Automatically execute server commands when customers purchase products from your RMZ store. Deliver VIP, cash, vehicles, and more to players instantly."
+title: "FiveM integration overview"
+description: "Run commands on your FiveM server when a customer buys from your store."
 ---
 
-The RMZ FiveM integration is a server resource that connects your FiveM game server to your RMZ store. When a customer buys a product, the configured commands are automatically executed on your server -- delivering items, ranks, currency, or anything else your server supports.
+Connect your FiveM server to your store. When a customer buys a product, RMZ sends your commands to the server, and the server runs them. Use it to give ranks, money, vehicles, items, or anything else your server has a command for.
 
-## How It Works
+<Note>
+  The FiveM integration needs the **RMZ** or **RMZ+** plan. You can upgrade from your [dashboard](https://app.rmz.gg).
+</Note>
+
+## How it works
 
 <Steps>
-  <Step title="Customer purchases a product">
-    A customer buys a product from your RMZ store and enters their FiveM ID (Steam ID, license, etc.) at checkout via a custom field.
+  <Step title="A customer buys a product">
+    They enter their player ID in a field you added to the product.
   </Step>
-  <Step title="RMZ queues the commands">
-    Based on the FiveM benefit attached to the product, RMZ queues the configured server commands with the customer's details.
+  <Step title="RMZ prepares the commands">
+    When the order completes, RMZ fills in the order's details, and the commands wait for your server.
   </Step>
-  <Step title="Resource polls for commands">
-    The `rmz-fivem` resource running on your server polls the RMZ API every few seconds for pending commands.
+  <Step title="Your server picks them up">
+    The free `rmz-fivem` resource asks RMZ for new commands every 10 seconds.
   </Step>
-  <Step title="Commands execute on your server">
-    Pending commands are executed via the server console, and the player receives an in-game notification.
+  <Step title="The commands run">
+    The resource runs each command, tells RMZ that it ran, and shows the player a notification.
   </Step>
 </Steps>
 
-## Requirements
+## What you need
 
 | Requirement | Details |
 |-------------|---------|
-| **RMZ Plan** | Plus+ subscription or higher |
-| **FiveM Server** | Running a recent build |
-| **Internet Access** | Server must be able to reach `https://fivem.rmz.gg` |
+| Plan | RMZ or RMZ+ |
+| Server | A FiveM server where you can add resources and edit `server.cfg` |
+| Connection | The server can reach `https://fivem.rmz.gg` |
+| Commands | Scripts on your server that already have the commands you want to run |
 
-## What You Can Do
+You can connect up to 3 servers to one store.
 
-- Deliver VIP ranks, in-game currency, vehicles, items, or any custom command
-- Automatically revoke benefits when orders are refunded or cancelled
-- Queue commands for offline players and execute them when they join
-- Monitor connection status from your RMZ dashboard
+## Good to know
 
-## Resources
+- **Each command is sent once.** RMZ never sends the same command twice, so a player can't get the same thing twice. If a command fails on your server, run it again yourself.
+- **Commands wait while your server is off.** They are sent when it connects again.
+- **Taking things back is your decision.** After a refund, you choose when to run the commands that take back what was given. See [Revoke commands](/fivem/product-setup#revoke-commands).
+
+## Get started
 
 <CardGroup cols={2}>
-  <Card title="Installation Guide" icon="download" href="/fivem/installation">
-    Download, configure, and start the resource
+  <Card title="Installation" icon="download" href="/fivem/installation">
+    Add the resource and connect your server
+  </Card>
+  <Card title="Product setup" icon="box" href="/fivem/product-setup">
+    Choose the commands a product runs
   </Card>
   <Card title="Configuration" icon="gear" href="/fivem/configuration">
-    All config.lua settings explained
-  </Card>
-  <Card title="Product Setup" icon="box" href="/fivem/product-setup">
-    Create products with FiveM benefits and commands
+    Every setting in config.lua
   </Card>
   <Card title="Troubleshooting" icon="wrench" href="/fivem/troubleshooting">
-    Common errors and debug mode
+    Messages, statuses and fixes
+  </Card>
+  <Card title="API reference" icon="code" href="/fivem/api-reference">
+    Build your own resource
+  </Card>
+  <Card title="Source code" icon="github" href="https://github.com/Rmz-App/rmz-fivem">
+    The rmz-fivem resource on GitHub
   </Card>
 </CardGroup>
 
-GitHub repository: [github.com/Rmz-App/rmz-fivem](https://github.com/Rmz-App/rmz-fivem)
+## Files in the resource
 
-## File Structure
-
-```
+```text
 rmz-fivem/
-├── fxmanifest.lua      # Resource manifest
-├── config.lua          # Configuration (secret key, API URL, etc.)
+├── fxmanifest.lua    Resource manifest
+├── config.lua        Your settings
 ├── server/
-│   └── main.lua        # Polls API and executes commands
-├── client/
-│   └── main.lua        # In-game player notifications
-└── README.md
+│   └── main.lua      Gets the commands and runs them
+└── client/
+    └── main.lua      Shows the notification to the player
 ```

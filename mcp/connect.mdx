@@ -1,0 +1,177 @@
+---
+title: "Connect an AI app"
+description: "Steps to connect Claude, ChatGPT, Codex, Cursor, VS Code, Gemini CLI, Antigravity and other MCP apps to your store."
+---
+
+Every app needs the same address:
+
+```text
+https://mcp.rmz.gg/mcp
+```
+
+You need the store owner's RMZ account and a store on the **RMZ** or **RMZ+** plan. Leave client ID, client secret and API key fields empty. The app registers itself.
+
+## Claude
+
+Works on claude.ai and in the Claude desktop app. A free Claude account can have one custom connector.
+
+1. Open [claude.ai/customize/connectors](https://claude.ai/customize/connectors).
+2. Click **+ Add**, then **Add custom connector**.
+3. Paste the address and click **Continue**.
+4. Name it `RMZ`. Keep OAuth as the sign-in method.
+5. Click **Add**, then connect and [approve in RMZ](#approve-in-rmz).
+6. In a chat, click **+**, open **Connectors** and turn on RMZ.
+
+On Claude Team and Enterprise, an owner adds the connector first in **Organization settings** > **Connectors**. Each member then clicks **Connect**.
+
+## Claude Code
+
+```bash
+claude mcp add --transport http --scope user rmz https://mcp.rmz.gg/mcp
+claude mcp login rmz
+```
+
+You can also type `/mcp` inside Claude Code, choose `rmz` and sign in there.
+
+## ChatGPT
+
+Use ChatGPT on the web. OpenAI documents full MCP access, including changes, for ChatGPT Business, Enterprise and Edu. On Business, only admins and owners can create one. If you do not see the option, your ChatGPT plan or workspace does not offer it. OpenAI explains the details in [Developer mode](https://developers.openai.com/api/docs/guides/developer-mode).
+
+1. Open [chatgpt.com/plugins](https://chatgpt.com/plugins).
+2. Click the plus button and choose **Add custom MCP server**.
+3. Enter the name `RMZ` and the address. Choose **OAuth** for authentication.
+4. Read the risk warning and confirm, then click **Create as a plugin**.
+5. Install the plugin, sign in and [approve in RMZ](#approve-in-rmz).
+6. Start a new chat, type `@` and choose RMZ.
+
+ChatGPT asks you to confirm actions that change something.
+
+## Codex
+
+```bash
+codex mcp add rmz --url https://mcp.rmz.gg/mcp
+codex mcp login rmz
+```
+
+Or add this to `~/.codex/config.toml`:
+
+```toml
+[mcp_servers.rmz]
+url = "https://mcp.rmz.gg/mcp"
+```
+
+In the desktop app, open **Settings** > **MCP servers** > **Add server**, choose **Streamable HTTP**, save, restart and click **Authenticate**.
+
+## Cursor
+
+Add this to `~/.cursor/mcp.json` for all projects, or to `.cursor/mcp.json` in one project:
+
+```json
+{
+  "mcpServers": {
+    "rmz": {
+      "url": "https://mcp.rmz.gg/mcp"
+    }
+  }
+}
+```
+
+Then open **Customize** in the sidebar, find `rmz` and log in.
+
+## VS Code
+
+1. Open the Command Palette, run **Chat: Open Customizations** and choose **MCP Servers**.
+2. In the **User** group, click **Add Server** (+).
+3. Choose **HTTP (HTTP or Server-Sent Events)** and paste the address.
+4. Enter `rmz` as the server ID.
+5. Choose **Global**, then **Copilot Global**.
+6. Accept the trust request, then sign in when VS Code asks.
+
+To share it with a project, add this to `.mcp.json` in the workspace:
+
+```json
+{
+  "mcpServers": {
+    "rmz": {
+      "type": "http",
+      "url": "https://mcp.rmz.gg/mcp",
+      "tools": ["*"]
+    }
+  }
+}
+```
+
+## Antigravity
+
+Google moved Gemini CLI users to Antigravity CLI in June 2026. In the terminal:
+
+```bash
+agy mcp add rmz https://mcp.rmz.gg/mcp
+```
+
+Then run `agy`, type `/mcp`, choose `rmz` and select **Authenticate**. Approve in the browser, then paste the code it shows into the terminal.
+
+Or add this to `~/.gemini/config/mcp_config.json`:
+
+```json
+{
+  "mcpServers": {
+    "rmz": {
+      "serverUrl": "https://mcp.rmz.gg/mcp"
+    }
+  }
+}
+```
+
+In the Antigravity app, open **Plugins** > **Installed** and click **Authenticate** next to `rmz`. After you approve, paste the code from the browser and click **Submit**.
+
+## Gemini CLI
+
+If you still use Gemini CLI:
+
+```bash
+gemini mcp add --transport http --scope user rmz https://mcp.rmz.gg/mcp
+```
+
+Then type `/mcp auth rmz` inside Gemini CLI.
+
+## Any other app
+
+The app must support:
+
+- A remote MCP server over Streamable HTTP.
+- OAuth with dynamic client registration and PKCE.
+- A return address that uses HTTPS, or HTTP on `127.0.0.1`, `[::1]` or `localhost`.
+
+If you build the app yourself, read [OAuth for app developers](/mcp/oauth).
+
+## Approve in RMZ
+
+After you connect, your browser opens an RMZ page. The page is in Arabic.
+
+1. Sign in with the store owner's account.
+2. Check the app's name and the address you return to.
+3. Choose one store or more under **اختر المتاجر** (choose stores).
+4. Choose what to allow:
+   - **قراءة فقط**: read only.
+   - **أختار بنفسي**: choose permissions one by one. In each area, **فعّل غير الحساسة** turns on everything that is not sensitive.
+   - **كل الصلاحيات**: all permissions.
+5. Allow the access. You return to your app.
+
+The page waits 10 minutes. After that, start again from the app.
+
+<Note>
+  Only Claude is marked as verified today. Every other app shows **تطبيق غير موثّق** (unverified app). This is normal. Approve only if you started the connection yourself.
+</Note>
+
+On the **RMZ** plan, you can allow reading only. To allow changes, move the store to **RMZ+**, then connect again and approve them.
+
+## Check that it works
+
+Ask:
+
+```text
+List my RMZ stores and tell me how sales went this week.
+```
+
+The app should name your store and its sales. If it does not, see [Troubleshooting](/mcp/troubleshooting).

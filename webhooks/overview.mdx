@@ -1,97 +1,121 @@
 ---
-title: "Webhooks Overview"
-description: "Receive real-time notifications when events happen in your RMZ store."
+title: "Webhooks overview"
+description: "Get a request on your server the moment something happens in your store."
 ---
 
-RMZ webhooks send HTTP POST requests to your server whenever specific events occur in your store, such as a new order being created or an order status changing. This lets you build real-time integrations without polling the API.
+A webhook is an address on your server. When an order arrives or a subscription changes, RMZ sends that address an HTTP `POST` with the details as JSON. You don't have to ask the API again and again.
 
 <Note>
-  Webhooks require an **RMZ+** subscription plan. You can manage webhooks from your store dashboard.
+  Webhooks need the **RMZ+** plan. Manage them in your [dashboard](https://app.rmz.gg) under **Settings > API & webhooks**.
 </Note>
 
-## How Webhooks Work
+## Set up a webhook
 
 <Steps>
 
-<Step title="Configure a webhook">
-  In your dashboard, create a webhook by specifying the event type, destination URL, and retry settings.
+<Step title="Add your address">
+  Open **Settings > API & webhooks**, press **Add webhook**, and enter your URL.
 </Step>
 
-<Step title="Event occurs">
-  When a matching event happens (e.g., a customer places an order), RMZ builds the payload and queues the webhook for delivery.
+<Step title="Pick the events">
+  Keep all events, or pick only the ones your server needs.
 </Step>
 
-<Step title="Payload delivered">
-  RMZ sends an HTTP POST request to your URL with the event data as JSON. Custom headers identify the request.
+<Step title="Copy the secret key">
+  RMZ shows the key once. Keep it on your server: you need it to [verify the signature](/webhooks/signature-verification).
 </Step>
 
-<Step title="Your server responds">
-  Return a 2xx status code to acknowledge receipt. Non-2xx responses trigger retries based on your configuration.
+<Step title="Answer with 2xx">
+  Return any `2xx` status within 3 seconds. Anything else counts as a failure and is [tried again](/webhooks/reliability).
 </Step>
 
 </Steps>
 
-## Setting Up a Webhook
+### Settings
 
-Navigate to **Dashboard > Settings > Webhooks** and click **Add Webhook**.
+| Setting | Required | Default | Description |
+|---------|----------|---------|-------------|
+| Name | No | Empty | A label for you, up to 255 characters |
+| URL | Yes | | The full address, such as `https://example.com/webhooks/rmz`. Use `https`, so nobody can read the data on its way |
+| Events | Yes | All events | All events also includes any event RMZ adds later. Or pick at least one. |
+| Attempts | Yes | 3 | How many times to try, from 1 to 5. The first one counts. |
+| Sign requests | No | On | Adds the `Signature` header. Keep it on. |
+| Enabled | No | On | Pause and turn on again at any time |
 
-### Configuration Fields
+A store can have up to 50 webhooks. Each one has its own key and its own events.
 
-| Field | Required | Description |
-|-------|----------|-------------|
-| **Name** | No | A label for your reference (e.g., "Order notifications") |
-| **Event** | Yes | The event type to listen for (e.g., `order.created`) |
-| **URL** | Yes | The HTTPS endpoint that will receive the webhook POST requests |
-| **Tries** | Yes | Number of delivery attempts (1 to 5) |
-| **Enabled** | No | Toggle the webhook on or off (default: off) |
+### Which addresses work
 
-When you create a webhook, a **secret key** is auto-generated (28 random characters). This key can be used to verify webhook authenticity if you implement signature verification on your end.
+- Your address must be reachable from the internet. RMZ refuses `localhost`, private network addresses and its own websites. To test on your computer, use a tunnel that gives you a public address.
+- With `https`, your certificate must be valid.
+- Enter the final address. A redirect can turn the `POST` into a `GET` without a body.
 
-<Note>
-  Webhook payload signing is **not enabled by default**. The secret key is generated and stored, but the `Signature` header is only included when signing is explicitly enabled for the webhook. See [Signature Verification](/webhooks/signature-verification) for details.
-</Note>
+## What you receive
 
-<Warning>
-  Store your webhook secret key securely. If you suspect it has been compromised, delete the webhook and create a new one.
-</Warning>
+```http
+POST /webhooks/rmz HTTP/1.1
+Content-Type: application/json
+X-RMZ-WEBHOOKS: 1.2
+X-RMZ-REQUEST-ID: 41a29d0d-3c5c-488e-b22c-83e119dfe505
+Signature: f525b88917a348ed5ae53b42449d56203471975e0630075a9b9c6a9ea9439a9c
+```
 
-## Managing Webhooks
+```json
+{
+  "event": "subscription.created",
+  "event_id": "230b8079-340c-4dc9-a959-7f0745413ee2",
+  "data": {
+    "subscription": {
+      "id": 18,
+      "status": "active",
+      "external_customer_id": "user_8f2c1a",
+      "product_id": 23,
+      "product_name": "Pro plan",
+      "variant": {
+        "id": 3,
+        "price": "49.00",
+        "duration": "monthly"
+      },
+      "duration": "monthly",
+      "current_period_start": "2026-11-15T14:30:00+03:00",
+      "current_period_end": "2026-12-15T14:30:00+03:00",
+      "auto_renew": true,
+      "metadata": null,
+      "customer": {
+        "id": 29,
+        "email": "sara@example.com",
+        "name": "Sara Ahmed"
+      }
+    }
+  }
+}
+```
 
-From the webhooks settings page, you can:
+Every body has the same three fields: `event`, `event_id` and `data`. See [Payload format](/webhooks/payload-format).
 
-- **Create** new webhooks with different events and URLs
-- **Update** the name, event, URL, tries, or enabled status of existing webhooks
-- **Delete** webhooks you no longer need
-- **Toggle** webhooks on/off without deleting them
+## Secret key
 
-## Discord Integration
+A key starts with `rmz_whsec_`. Older keys look different and keep working. RMZ shows a key in full only when it creates it. After that you see its last 4 characters.
 
-RMZ automatically detects Discord webhook URLs and transforms the payload into a Discord embed format. If your webhook URL contains `discord`, the payload is converted to a rich embed with order details, customer info, and status — no middleware needed on your end.
+If you lose the key or it leaks, choose **Renew secret key**. New events use the new key **at once**, so update your server at the same time. Events already waiting for a retry keep the old signature. See [Change the key](/webhooks/signature-verification#change-the-key).
 
-## Request Headers
+## Send to Discord
 
-Every webhook request includes these headers:
+Paste a Discord webhook URL as the address. RMZ then sends a ready Discord message, in Arabic, in place of the JSON on these pages. Any URL that contains the word `discord` is treated this way, so leave that word out of your own server's address.
 
-| Header | Description |
-|--------|-------------|
-| `Content-Type` | `application/json` |
-| `X-RMZ-WEBHOOKS` | API version (`1.2`) |
-| `X-RMZ-REQUEST-ID` | Unique request ID for tracking and deduplication |
-| `Signature` | HMAC-SHA256 signature (**only present** when signing is enabled for the webhook -- not included by default) |
-
-## Quick Links
+## Next steps
 
 <CardGroup cols={2}>
   <Card title="Events" href="/webhooks/events">
-    See all available webhook event types.
+    All 13 events, when each one is sent, and a real payload.
   </Card>
-  <Card title="Payload Format" href="/webhooks/payload-format">
-    Full payload structure with field descriptions.
+  <Card title="Payload format" href="/webhooks/payload-format">
+    Headers and every field you can rely on.
   </Card>
-  <Card title="Signature Verification" href="/webhooks/signature-verification">
-    Verify webhook authenticity with HMAC signatures.
+  <Card title="Verify the signature" href="/webhooks/signature-verification">
+    Make sure a request came from RMZ.
   </Card>
-  <Card title="Reliability" href="/webhooks/reliability">
-    Retry strategy, timeouts, and delivery guarantees.
+  <Card title="Delivery and retries" href="/webhooks/reliability">
+    Timeouts, retries, duplicates, the log and sending again.
   </Card>
 </CardGroup>

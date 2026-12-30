@@ -1,142 +1,268 @@
 ---
-title: "Store"
-description: "Retrieve store information, currencies, settings, features, and banners using sdk.store."
+title: "Store, pages and homepage"
+description: "Read store details, settings, currencies, content pages and homepage components with the SDK."
 ---
 
-The `sdk.store` namespace provides methods to fetch store metadata, configuration, and display content. All methods are public and do not require authentication.
+These methods need only the public key.
 
-## Methods
+## `store.get()`
 
-### `store.get(params?)`
-
-Retrieve the store's basic information. Optionally include related data.
-
-```typescript
+```javascript
 const store = await sdk.store.get();
-
-// With optional includes
-const storeWithExtras = await sdk.store.get({
-  include: ['categories', 'pages', 'announcements']
-});
+console.log(store.name, store.currency);
 ```
 
-**Parameters:**
+The result, with the category list cut to one:
 
-| Field | Type | Description |
-|-------|------|-------------|
-| `include` | `string[]` | Optional. Related resources to include: `categories`, `pages`, `announcements`. |
-
-**Returns:** `Store`
-
-```typescript
-interface Store {
-  id: number;
-  name: string;
-  description?: string;
-  logo?: string;
-  currency: string;
-  settings?: Record<string, any>;
+```json
+{
+  "id": 9,
+  "name": "Example Store",
+  "description": "Digital products, subscriptions and courses.",
+  "short_description": null,
+  "logo": null,
+  "favicon": null,
+  "cover_url": null,
+  "domain": null,
+  "custom_domain": null,
+  "currency": "SAR",
+  "default_currency": "SAR",
+  "timezone": "UTC",
+  "language": "en",
+  "status": null,
+  "is_maintenance": 0,
+  "maintenance_message": null,
+  "theme": {
+    "color": "#5400db",
+    "font_family": "Inter",
+    "enable_rtl": false,
+    "layout": "default"
+  },
+  "features": {
+    "reviews_enabled": true,
+    "wishlist_enabled": true,
+    "courses_enabled": false,
+    "subscriptions_enabled": true,
+    "coupons_enabled": true
+  },
+  "seo": {
+    "title": "Example Store",
+    "description": "Digital products, subscriptions and courses."
+  },
+  "contact_info": {
+    "email": null,
+    "phone": null,
+    "address": null,
+    "working_hours": null
+  },
+  "social_links": [],
+  "payment_methods": [],
+  "sbc_id": null,
+  "categories": [
+    {
+      "id": 16,
+      "name": "Gift cards",
+      "slug": "gift-cards",
+      "description": null,
+      "image": null,
+      "icon": null,
+      "is_active": true,
+      "sort_order": null,
+      "products_count": 0,
+      "created_at": "2026-12-26T09:34:35.000000Z",
+      "updated_at": "2026-12-30T03:58:51.000000Z"
+    }
+  ],
+  "pages": [
+    {
+      "id": 2,
+      "title": "About us",
+      "url": "about-us",
+      "content": "<p>We sell digital products.</p>",
+      "excerpt": null,
+      "meta_title": null,
+      "meta_description": null,
+      "is_active": 1,
+      "created_at": "2026-12-30T03:59:02.000000Z",
+      "updated_at": "2026-12-30T03:59:02.000000Z"
+    }
+  ],
+  "announcements": [],
+  "stats": {
+    "total_products": 12,
+    "total_categories": 7,
+    "total_reviews": 24,
+    "average_rating": 4.4
+  },
+  "created_at": "2026-12-26 06:39:07",
+  "updated_at": "2026-12-30 06:58:38"
 }
 ```
 
----
+| Field | Description |
+|-------|-------------|
+| `currency` | The currency of all prices |
+| `is_maintenance` | `1` when the store is in maintenance mode, else `0` |
+| `features` | What the store has turned on. Hide the parts that are `false`. |
+| `categories`, `pages` | The same data as their own methods, so one call can build your header and footer |
+| `announcements` | The enabled announcements, each with `id`, `icon`, `content`, `color`, `text_color`, `route`, `href` and `is_enabled`. There is no method of their own |
+| `stats` | Totals and the average rating |
 
-### `store.getCurrencies()`
+The `include` option of this method has no effect. You always get the whole store.
 
-Get the list of currencies supported by the store.
+## `store.getSettings()`
 
-```typescript
-const currencies = await sdk.store.getCurrencies();
-// [{ code: 'SAR', symbol: 'ر.س', name: 'Saudi Riyal' }, ...]
-```
-
-**Returns:** `Array<{ code: string; symbol: string; name: string }>`
-
----
-
-### `store.changeCurrency(currency)`
-
-Switch the active currency for the current session.
-
-```typescript
-await sdk.store.changeCurrency('USD');
-```
-
-**Parameters:**
-
-| Field | Type | Description |
-|-------|------|-------------|
-| `currency` | `string` | Currency code (e.g., `'SAR'`, `'USD'`). |
-
-**Returns:** `void`
-
----
-
-### `store.getSettings()`
-
-Retrieve the store's public settings (theme configuration, social links, contact info, etc.).
-
-```typescript
+```javascript
 const settings = await sdk.store.getSettings();
 ```
 
-**Returns:** `Record<string, any>`
-
----
-
-### `store.getFeatures()`
-
-Get the store's feature highlights, typically displayed on the homepage.
-
-```typescript
-const features = await sdk.store.getFeatures();
-// [{ id: 1, title: 'Fast Delivery', description: '...', icon: '...', sort_order: 0 }]
+```json
+{
+  "theme_color": "#3B82F6",
+  "font_family": "Inter",
+  "enable_rtl": false,
+  "enable_reviews": true,
+  "enable_wishlist": true,
+  "social_links": [],
+  "contact_info": {
+    "email": null,
+    "phone": null,
+    "address": null
+  },
+  "seo": {
+    "meta_title": "Example Store",
+    "meta_description": "Digital products, subscriptions and courses."
+  }
+}
 ```
 
-**Returns:**
+## `store.getCurrencies()`
 
-```typescript
-Array<{
-  id: number;
-  title: string;
-  description: string;
-  icon: string;
-  sort_order: number;
-}>
+```javascript
+const currencies = await sdk.store.getCurrencies();
 ```
 
----
+The list, cut to two:
 
-### `store.getBanners()`
-
-Get promotional banners configured for the store.
-
-```typescript
-const banners = await sdk.store.getBanners();
-// [{ id: 1, title: 'Summer Sale', image_url: '...', link_url: '/sale', sort_order: 0 }]
+```json
+[
+  {
+    "id": 2,
+    "code": "د.إ",
+    "symbol": "د.إ",
+    "name": "الدرهم الاماراتي 🇦🇪",
+    "rate": 0.98,
+    "is_default": false
+  },
+  {
+    "id": 6,
+    "code": "$",
+    "symbol": "$",
+    "name": "الدولار الأمريكي 🇺🇸",
+    "rate": 0.26,
+    "is_default": false
+  }
+]
 ```
 
-**Returns:**
+`rate` is the value of one unit of the store's currency. Use it to show an approximate price:
 
-```typescript
-Array<{
-  id: number;
-  title: string;
-  description: string;
-  image_url: string;
-  link_url: string;
-  sort_order: number;
-}>
+```javascript
+const product = await sdk.products.getBySlug('smart-watch');
+const usd = currencies.find((currency) => currency.symbol === '$');
+
+if (usd) {
+  console.log((Number(product.price.actual) * usd.rate).toFixed(2)); // "155.74"
+}
 ```
 
-## Example: Store Landing Page
+Checkout always uses the store's currency. `code` holds the symbol, not an ISO code. Don't rely on `is_default`: it can be `true` for more than one currency. Use `store.currency` instead.
 
-```typescript
-// Fetch everything needed for a landing page in parallel
-const [store, banners, features, currencies] = await Promise.all([
-  sdk.store.get({ include: ['categories', 'pages'] }),
-  sdk.store.getBanners(),
-  sdk.store.getFeatures(),
-  sdk.store.getCurrencies(),
-]);
+## Features and banners
+
+`sdk.store.getFeatures()` and `sdk.store.getBanners()` return only a few fields. For content you can show, use the [homepage components](#homepage-components).
+
+| Method | Fields |
+|--------|--------|
+| `getFeatures()` | `id`, `title`, `description` |
+| `getBanners()` | `id`, `type` |
+
+## Pages
+
+```javascript
+const pages = await sdk.pages.getAll();
+const page = await sdk.pages.getByUrl('about-us');
 ```
+
+`getAll()` returns a list, and `getByUrl()` one page:
+
+```json
+{
+  "id": 2,
+  "title": "About us",
+  "url": "about-us",
+  "content": "<p>We sell digital products.</p>",
+  "excerpt": null,
+  "meta_title": null,
+  "meta_description": null,
+  "is_active": 1,
+  "created_at": "2026-12-30T03:59:02.000000Z",
+  "updated_at": "2026-12-30T03:59:02.000000Z"
+}
+```
+
+`content` is HTML. An unknown address gives `404`.
+
+## Homepage components
+
+Merchants arrange their homepage in the dashboard. `getAll()` returns the enabled parts:
+
+```javascript
+const components = await sdk.components.getAll();
+
+for (const component of components) {
+  if (component.type === 'product-list') {
+    console.log(component.data.title, component.data.products.length);
+  }
+}
+```
+
+One component, with its images cut to one:
+
+```json
+{
+  "id": 23,
+  "type": "banner",
+  "name": "Banner",
+  "data": {
+    "type": "carousel",
+    "images": [
+      {
+        "id": 44,
+        "url": null,
+        "full_link": "https://app.rmz.gg/storage/banners/b0.jpg",
+        "alt_text": null,
+        "link_url": "/products/wireless-headphones",
+        "sort_order": 0
+      }
+    ],
+    "settings": []
+  },
+  "sort_order": 1,
+  "settings": []
+}
+```
+
+| `type` | What `data` holds |
+|--------|-------------------|
+| `banner` | `type` (`carousel` or `single`) and `images`, each with `full_link`, `alt_text` and `link_url` |
+| `product-list` | `title`, `products` and `view_all_link` |
+| `feature` | `features`, each with `icon`, `title` and `description`. `icon` is a Font Awesome class, and `description` can hold HTML |
+| `reviews` | `reviews`, each with `id`, `rating`, `comment`, `reviewer.name` and `created_at` |
+| `custom` | `content`, which is `null`. Skip these sections |
+
+Show them by `sort_order`, smallest first. `sdk.components.getById(id)` returns one component, but its `type` can have another name there, such as `latest` for a product list. Prefer `getAll()`.
+
+<Note>
+`sdk.components.getProducts(id)` answers `400`. Read `data.products` instead.
+</Note>

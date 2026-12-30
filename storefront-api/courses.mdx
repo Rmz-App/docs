@@ -1,132 +1,232 @@
 ---
 title: "Courses"
-description: "Access enrolled courses, track progress, view module content, and mark modules as completed."
+description: "Show the courses a customer bought, play lessons, and save progress."
 ---
 
-All course endpoints require customer authentication. Customers can only access courses they have purchased.
+A customer gets an **enrollment** when they buy a course and the order is completed. These endpoints return the course content for active enrollments only.
 
----
+<Warning>
+  `{id}` and `{courseId}` in these endpoints are the **enrollment ID**: the `id` you get from [list courses](#list-courses), or `course_enrollment.id` in an [order](/storefront-api/orders#courses-in-an-order). They are not `course.id` and not the product ID.
+</Warning>
 
-## GET /courses
+| Method | Endpoint | What it does |
+|---|---|---|
+| `GET` | `/courses` | [List courses](#list-courses) |
+| `GET` | `/courses/{id}` | [Get a course](#get-a-course) |
+| `GET` | `/courses/{id}/progress` | [Get progress](#get-progress) |
+| `GET` | `/courses/{courseId}/modules/{moduleId}` | [Get a lesson](#get-a-lesson) |
+| `POST` | `/courses/{courseId}/modules/{moduleId}/complete` | [Complete a lesson](#complete-a-lesson) |
 
-List the authenticated customer's enrolled courses.
+## Authentication
 
-### Authentication
-
-Requires Bearer token (`auth:customer_api`).
-
-### Headers
+Send your storefront key headers and the customer's token. See [authentication](/storefront-api/authentication/request-signing) for the key headers and [sign in with a code](/storefront-api/authentication/otp-flow) for the customer token.
 
 | Header | Value | Required |
-|--------|-------|----------|
-| Authorization | Bearer {token} | Yes |
+|---|---|---|
+| `X-Public-Key` | `YOUR_PUBLIC_KEY` | Yes |
+| `X-Secret-Key` | `YOUR_SECRET_KEY` | On your server only. Never in a browser |
+| `X-Timestamp` | Current Unix time in seconds | Yes |
+| `Accept` | `application/json` | Yes |
+| `Authorization` | `Bearer YOUR_CUSTOMER_TOKEN` | Yes |
 
-### Query Parameters
+The JavaScript samples run in the browser with the public key only. The cURL, Python and PHP samples run on your server with the secret key. Never put the secret key in a browser.
+
+---
+
+## List courses
+
+<div className="flex items-center gap-2 mb-4">
+  <span className="px-2 py-1 bg-green-100 text-green-800 rounded text-sm font-mono font-bold">GET</span>
+  <code>/courses</code>
+</div>
+
+Returns the customer's courses with their sections and lessons.
+
+### Query parameters
 
 | Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| status | string | No | Filter by status: `active`, `completed`, `expired` |
-| per_page | integer | No | Items per page (1-50). Default: `10` |
+|---|---|---|---|
+| `status` | string | No | `active`: progress below 100. `completed`: progress is 100. `expired`: always empty, because access to a course doesn't end. Default: all |
+| `per_page` | integer | No | Courses per page, 1 to 50. Default: `10` |
+| `page` | integer | No | Page number. Default: `1` |
 
-### Example Request
+### Example request
 
 <CodeGroup>
 ```bash cURL
 curl "https://front.rmz.gg/api/courses?status=active&per_page=10" \
-  -H "Authorization: Bearer 1|abc123xyz..."
+  -H "X-Public-Key: YOUR_PUBLIC_KEY" \
+  -H "X-Secret-Key: YOUR_SECRET_KEY" \
+  -H "X-Timestamp: $(date +%s)" \
+  -H "Authorization: Bearer YOUR_CUSTOMER_TOKEN" \
+  -H "Accept: application/json"
 ```
 
 ```javascript JavaScript
-const response = await fetch("https://front.rmz.gg/api/courses?status=active", {
-  headers: { "Authorization": "Bearer 1|abc123xyz..." }
+const response = await fetch("https://front.rmz.gg/api/courses?status=active&per_page=10", {
+  headers: {
+    "X-Public-Key": "YOUR_PUBLIC_KEY",
+    "X-Timestamp": Math.floor(Date.now() / 1000).toString(),
+    "Authorization": "Bearer YOUR_CUSTOMER_TOKEN",
+    "Accept": "application/json"
+  }
 });
-const data = await response.json();
+const result = await response.json();
+
+console.log(response.status, result);
 ```
 
 ```python Python
-response = requests.get("https://front.rmz.gg/api/courses",
-    headers={"Authorization": "Bearer 1|abc123xyz..."},
-    params={"status": "active"}
+import time
+
+import requests
+
+response = requests.get(
+    "https://front.rmz.gg/api/courses",
+    headers={
+        "X-Public-Key": "YOUR_PUBLIC_KEY",
+        "X-Secret-Key": "YOUR_SECRET_KEY",
+        "X-Timestamp": str(int(time.time())),
+        "Authorization": "Bearer YOUR_CUSTOMER_TOKEN",
+        "Accept": "application/json"
+    },
+    params={
+        "status": "active",
+        "per_page": 10
+    }
 )
-data = response.json()
+
+print(response.status_code, response.json())
 ```
 
 ```php PHP
-$response = Http::withToken("1|abc123xyz...")->get("https://front.rmz.gg/api/courses", [
-    "status" => "active"
+<?php
+
+$ch = curl_init("https://front.rmz.gg/api/courses?status=active&per_page=10");
+curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+curl_setopt($ch, CURLOPT_HTTPHEADER, [
+    "X-Public-Key: YOUR_PUBLIC_KEY",
+    "X-Secret-Key: YOUR_SECRET_KEY",
+    "X-Timestamp: " . time(),
+    "Authorization: Bearer YOUR_CUSTOMER_TOKEN",
+    "Accept: application/json"
 ]);
-$data = $response->json();
+
+$result = json_decode(curl_exec($ch), true);
+$status = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+
+print_r([$status, $result]);
 ```
 </CodeGroup>
 
-### Response
+### Success response
 
-#### Success (200)
+This sample was taken after the customer completed two of the four lessons.
 
 ```json
 {
   "success": true,
   "data": [
     {
-      "id": 1,
-      "progress": 45.5,
+      "id": 5,
+      "progress": "50.00",
       "status": "active",
-      "enrolled_at": "2024-06-01 00:00:00",
+      "enrolled_at": "2026-12-30 06:58:28",
       "completed_at": null,
       "expires_at": null,
-      "last_accessed_at": "2024-06-10 14:30:00",
+      "last_accessed_at": null,
       "certificate_url": null,
       "is_expired": false,
       "course": {
-        "id": 5,
-        "name": "Web Development Fundamentals",
-        "description": "Learn the basics of web development...",
-        "short_description": "Learn the basics of web development...",
-        "slug": "web-development-fundamentals",
-        "instructor": "Ahmed Ali",
+        "id": 3,
+        "name": "Photography basics",
+        "description": "<p>Photography basics from Nova Store.</p>",
+        "short_description": "Photography basics from Nova Store....",
+        "slug": "photography-basics",
+        "instructor": "Lina Saleh",
         "level": "beginner",
-        "image": null,
-        "total_modules": 10,
+        "total_modules": 4,
         "estimated_duration": 0,
         "difficulty_level": "beginner",
         "sequential_modules": false,
         "sections": [
           {
-            "id": 1,
-            "title": "Getting Started",
-            "description": "Introduction to web development",
+            "id": 5,
+            "title": "Basics",
+            "description": "Know your camera.",
             "sort_index": 0,
             "modules": [
               {
-                "id": 1,
-                "title": "Introduction to HTML",
-                "description": "Learn the basics of HTML",
-                "content": "<h1>HTML Basics</h1>...",
+                "id": 9,
+                "title": "Camera parts",
+                "description": "What each part does.",
+                "content": "<p>The lens, the sensor and the shutter.</p>",
                 "video_url": null,
-                "duration_minutes": 30,
-                "sort_index": 0,
+                "duration_minutes": 15,
+                "sort_index": 1,
+                "type": "text"
+              },
+              {
+                "id": 10,
+                "title": "Exposure",
+                "description": "Aperture, shutter speed and ISO.",
+                "content": null,
+                "video_url": null,
+                "duration_minutes": 15,
+                "sort_index": 2,
+                "type": "media"
+              }
+            ]
+          },
+          {
+            "id": 6,
+            "title": "Practice",
+            "description": "Take better photos.",
+            "sort_index": 1,
+            "modules": [
+              {
+                "id": 11,
+                "title": "Light",
+                "description": "Work with natural light.",
+                "content": "<p>Shoot early in the morning.</p>",
+                "video_url": null,
+                "duration_minutes": 15,
+                "sort_index": 1,
+                "type": "text"
+              },
+              {
+                "id": 12,
+                "title": "Composition",
+                "description": "Frame your subject.",
+                "content": "<p>Use the rule of thirds.</p>",
+                "video_url": null,
+                "duration_minutes": 15,
+                "sort_index": 2,
                 "type": "text"
               }
             ]
           }
         ]
       },
-      "completed_modules": [1, 2, 3],
-      "completed_modules_count": 3,
+      "completed_modules": [
+        9,
+        10
+      ],
+      "completed_modules_count": 2,
       "is_completed": false,
-      "is_active": true,
-      "can_access": true,
-      "created_at": "2024-06-01 00:00:00",
-      "updated_at": "2024-06-10 14:30:00"
+      "is_active": 1,
+      "can_access": 1,
+      "created_at": "2026-12-30 06:58:28",
+      "updated_at": "2026-12-30 07:09:52"
     }
   ],
   "pagination": {
     "current_page": 1,
     "last_page": 1,
     "per_page": 10,
-    "total": 2,
+    "total": 1,
     "from": 1,
-    "to": 2,
+    "to": 1,
     "has_more_pages": false,
     "next_page_url": null,
     "prev_page_url": null
@@ -134,423 +234,571 @@ $data = $response->json();
 }
 ```
 
+### Course fields
+
+| Field | Type | Description |
+|---|---|---|
+| `id` | integer | The enrollment ID. Use it in the other endpoints |
+| `progress` | string | 0 to 100 |
+| `status` | string | Always `active`, also for a finished course. Use `is_completed` |
+| `enrolled_at` | string | When the customer got the course |
+| `course.id` | integer | The course itself |
+| `course.name`, `course.slug` | string | Name and slug of the course product |
+| `course.instructor` | string or null | Name of the instructor |
+| `course.level` | string | Level of the course, for example `beginner` |
+| `course.total_modules` | integer | Number of lessons |
+| `course.sections[].modules[]` | array | The lessons. `type` is `text` or `media`. `content` is HTML |
+| `completed_modules` | array | IDs of the completed lessons |
+| `completed_modules_count` | integer | Number of completed lessons |
+| `is_completed` | boolean | `true` at 100 |
+| `is_active`, `can_access` | integer | `1` when the customer can open the course |
+
+<Note>
+  Some fields hold a fixed value and carry no information yet: `video_url` in this list is always `null` ([get the lesson](#get-a-lesson) for the video), `duration_minutes` is always `15`, `estimated_duration` is `0`, `difficulty_level` is `beginner`, `sequential_modules` is `false`, and `completed_at`, `expires_at`, `last_accessed_at` and `certificate_url` are `null`. Don't show them to customers.
+</Note>
+
+### Errors
+
+| Status | Message | When |
+|---|---|---|
+| `401` | `Authentication is required` | The `Authorization` header is missing or the customer token is no longer valid |
+| `422` | A message in `errors`, in Arabic | `status` or `per_page` is not allowed |
+
 ---
 
-## GET /courses/{id}
+## Get a course
 
-Get details of a specific course enrollment, including module listing.
+<div className="flex items-center gap-2 mb-4">
+  <span className="px-2 py-1 bg-green-100 text-green-800 rounded text-sm font-mono font-bold">GET</span>
+  <code>/courses/{id}</code>
+</div>
 
-### Authentication
+Returns one course with the same fields as the list.
 
-Requires Bearer token (`auth:customer_api`).
+### Path parameters
 
-### Path Parameters
+| Parameter | Type | Required | Description |
+|---|---|---|---|
+| `id` | integer | Yes | The enrollment ID |
 
-| Parameter | Type | Description |
-|-----------|------|-------------|
-| id | integer | Course enrollment ID |
-
-### Example Request
+### Example request
 
 <CodeGroup>
 ```bash cURL
-curl "https://front.rmz.gg/api/courses/1" \
-  -H "Authorization: Bearer 1|abc123xyz..."
+curl "https://front.rmz.gg/api/courses/5" \
+  -H "X-Public-Key: YOUR_PUBLIC_KEY" \
+  -H "X-Secret-Key: YOUR_SECRET_KEY" \
+  -H "X-Timestamp: $(date +%s)" \
+  -H "Authorization: Bearer YOUR_CUSTOMER_TOKEN" \
+  -H "Accept: application/json"
 ```
 
 ```javascript JavaScript
-const response = await fetch("https://front.rmz.gg/api/courses/1", {
-  headers: { "Authorization": "Bearer 1|abc123xyz..." }
+const response = await fetch("https://front.rmz.gg/api/courses/5", {
+  headers: {
+    "X-Public-Key": "YOUR_PUBLIC_KEY",
+    "X-Timestamp": Math.floor(Date.now() / 1000).toString(),
+    "Authorization": "Bearer YOUR_CUSTOMER_TOKEN",
+    "Accept": "application/json"
+  }
 });
-const data = await response.json();
+const result = await response.json();
+
+console.log(response.status, result);
 ```
 
 ```python Python
-response = requests.get("https://front.rmz.gg/api/courses/1", headers={
-    "Authorization": "Bearer 1|abc123xyz..."
-})
-data = response.json()
+import time
+
+import requests
+
+response = requests.get(
+    "https://front.rmz.gg/api/courses/5",
+    headers={
+        "X-Public-Key": "YOUR_PUBLIC_KEY",
+        "X-Secret-Key": "YOUR_SECRET_KEY",
+        "X-Timestamp": str(int(time.time())),
+        "Authorization": "Bearer YOUR_CUSTOMER_TOKEN",
+        "Accept": "application/json"
+    }
+)
+
+print(response.status_code, response.json())
 ```
 
 ```php PHP
-$response = Http::withToken("1|abc123xyz...")->get("https://front.rmz.gg/api/courses/1");
-$data = $response->json();
+<?php
+
+$ch = curl_init("https://front.rmz.gg/api/courses/5");
+curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+curl_setopt($ch, CURLOPT_HTTPHEADER, [
+    "X-Public-Key: YOUR_PUBLIC_KEY",
+    "X-Secret-Key: YOUR_SECRET_KEY",
+    "X-Timestamp: " . time(),
+    "Authorization: Bearer YOUR_CUSTOMER_TOKEN",
+    "Accept: application/json"
+]);
+
+$result = json_decode(curl_exec($ch), true);
+$status = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+
+print_r([$status, $result]);
 ```
 </CodeGroup>
 
-### Response
+### Success response
 
-#### Success (200)
+The sample shows the first of the two sections.
 
 ```json
 {
   "success": true,
   "data": {
-    "id": 1,
-    "progress": 45.5,
+    "id": 5,
+    "progress": "50.00",
     "status": "active",
-    "enrolled_at": "2024-06-01 00:00:00",
+    "enrolled_at": "2026-12-30 06:58:28",
     "completed_at": null,
     "expires_at": null,
-    "last_accessed_at": "2024-06-10 14:30:00",
+    "last_accessed_at": null,
     "certificate_url": null,
     "is_expired": false,
     "course": {
-      "id": 5,
-      "name": "Web Development Fundamentals",
-      "description": "Learn the basics of web development...",
-      "short_description": "Learn the basics of web development...",
-      "slug": "web-development-fundamentals",
-      "instructor": "Ahmed Ali",
+      "id": 3,
+      "name": "Photography basics",
+      "description": "<p>Photography basics from Nova Store.</p>",
+      "short_description": "Photography basics from Nova Store....",
+      "slug": "photography-basics",
+      "instructor": "Lina Saleh",
       "level": "beginner",
-      "image": null,
-      "total_modules": 10,
+      "total_modules": 4,
       "estimated_duration": 0,
       "difficulty_level": "beginner",
       "sequential_modules": false,
       "sections": [
         {
-          "id": 1,
-          "title": "Getting Started",
-          "description": "Introduction to web development",
+          "id": 5,
+          "title": "Basics",
+          "description": "Know your camera.",
           "sort_index": 0,
           "modules": [
             {
-              "id": 1,
-              "title": "Introduction to HTML",
-              "description": "Learn the basics of HTML",
-              "content": "<h1>HTML Basics</h1>...",
+              "id": 9,
+              "title": "Camera parts",
+              "description": "What each part does.",
+              "content": "<p>The lens, the sensor and the shutter.</p>",
               "video_url": null,
-              "duration_minutes": 30,
-              "sort_index": 0,
+              "duration_minutes": 15,
+              "sort_index": 1,
               "type": "text"
             },
             {
-              "id": 2,
-              "title": "CSS Basics",
-              "description": "Learn the fundamentals of CSS styling",
-              "content": "<h1>CSS Basics</h1>...",
+              "id": 10,
+              "title": "Exposure",
+              "description": "Aperture, shutter speed and ISO.",
+              "content": null,
               "video_url": null,
-              "duration_minutes": 45,
-              "sort_index": 1,
-              "type": "text"
+              "duration_minutes": 15,
+              "sort_index": 2,
+              "type": "media"
             }
           ]
         }
       ]
     },
-    "completed_modules": [1, 2, 3],
-    "completed_modules_count": 3,
+    "completed_modules": [
+      9,
+      10
+    ],
+    "completed_modules_count": 2,
     "is_completed": false,
-    "is_active": true,
-    "can_access": true,
-    "created_at": "2024-06-01 00:00:00",
-    "updated_at": "2024-06-10 14:30:00"
+    "is_active": 1,
+    "can_access": 1,
+    "created_at": "2026-12-30 06:58:28",
+    "updated_at": "2026-12-30 07:09:52"
   }
 }
 ```
 
-#### Error Responses
+### Errors
 
-| Status | Description |
-|--------|-------------|
-| 401 | Not authenticated |
-| 404 | Enrollment not found |
+| Status | Message | When |
+|---|---|---|
+| `401` | `Authentication is required` | The `Authorization` header is missing or the customer token is no longer valid |
+| `404` | `No query results for model…` | There is no active enrollment with this ID for this customer |
 
 ---
 
-## GET /courses/{id}/progress
+## Get progress
 
-Get detailed progress for a course enrollment, including per-module completion status and estimated remaining time.
+<div className="flex items-center gap-2 mb-4">
+  <span className="px-2 py-1 bg-green-100 text-green-800 rounded text-sm font-mono font-bold">GET</span>
+  <code>/courses/{id}/progress</code>
+</div>
 
-### Authentication
+Returns the progress and which lessons are done, without the lesson content.
 
-Requires Bearer token (`auth:customer_api`).
+### Path parameters
 
-### Path Parameters
+| Parameter | Type | Required | Description |
+|---|---|---|---|
+| `id` | integer | Yes | The enrollment ID |
 
-| Parameter | Type | Description |
-|-----------|------|-------------|
-| id | integer | Course enrollment ID |
-
-### Example Request
+### Example request
 
 <CodeGroup>
 ```bash cURL
-curl "https://front.rmz.gg/api/courses/1/progress" \
-  -H "Authorization: Bearer 1|abc123xyz..."
+curl "https://front.rmz.gg/api/courses/5/progress" \
+  -H "X-Public-Key: YOUR_PUBLIC_KEY" \
+  -H "X-Secret-Key: YOUR_SECRET_KEY" \
+  -H "X-Timestamp: $(date +%s)" \
+  -H "Authorization: Bearer YOUR_CUSTOMER_TOKEN" \
+  -H "Accept: application/json"
 ```
 
 ```javascript JavaScript
-const response = await fetch("https://front.rmz.gg/api/courses/1/progress", {
-  headers: { "Authorization": "Bearer 1|abc123xyz..." }
+const response = await fetch("https://front.rmz.gg/api/courses/5/progress", {
+  headers: {
+    "X-Public-Key": "YOUR_PUBLIC_KEY",
+    "X-Timestamp": Math.floor(Date.now() / 1000).toString(),
+    "Authorization": "Bearer YOUR_CUSTOMER_TOKEN",
+    "Accept": "application/json"
+  }
 });
-const data = await response.json();
+const result = await response.json();
+
+console.log(response.status, result);
 ```
 
 ```python Python
-response = requests.get("https://front.rmz.gg/api/courses/1/progress", headers={
-    "Authorization": "Bearer 1|abc123xyz..."
-})
-data = response.json()
+import time
+
+import requests
+
+response = requests.get(
+    "https://front.rmz.gg/api/courses/5/progress",
+    headers={
+        "X-Public-Key": "YOUR_PUBLIC_KEY",
+        "X-Secret-Key": "YOUR_SECRET_KEY",
+        "X-Timestamp": str(int(time.time())),
+        "Authorization": "Bearer YOUR_CUSTOMER_TOKEN",
+        "Accept": "application/json"
+    }
+)
+
+print(response.status_code, response.json())
 ```
 
 ```php PHP
-$response = Http::withToken("1|abc123xyz...")->get("https://front.rmz.gg/api/courses/1/progress");
-$data = $response->json();
+<?php
+
+$ch = curl_init("https://front.rmz.gg/api/courses/5/progress");
+curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+curl_setopt($ch, CURLOPT_HTTPHEADER, [
+    "X-Public-Key: YOUR_PUBLIC_KEY",
+    "X-Secret-Key: YOUR_SECRET_KEY",
+    "X-Timestamp: " . time(),
+    "Authorization: Bearer YOUR_CUSTOMER_TOKEN",
+    "Accept: application/json"
+]);
+
+$result = json_decode(curl_exec($ch), true);
+$status = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+
+print_r([$status, $result]);
 ```
 </CodeGroup>
 
-### Response
-
-#### Success (200)
+### Success response
 
 ```json
 {
   "success": true,
   "data": {
-    "overall_progress": 50.0,
-    "total_modules": 10,
-    "completed_modules": 5,
-    "estimated_remaining_time": 150,
+    "overall_progress": 50,
+    "total_modules": 4,
+    "completed_modules": 2,
     "modules": [
       {
-        "id": 1,
-        "title": "Introduction to HTML",
-        "sort_order": 1,
-        "is_completed": true,
-        "duration_minutes": 30
+        "id": 9,
+        "section_id": 5,
+        "title": "Camera parts",
+        "sort_index": 1,
+        "is_completed": true
       },
       {
-        "id": 2,
-        "title": "CSS Basics",
-        "sort_order": 2,
-        "is_completed": false,
-        "duration_minutes": 45
-      }
-    ]
-  }
-}
-```
-
-<Note>
-The `estimated_remaining_time` is in minutes and is calculated from the `duration_minutes` of incomplete modules.
-</Note>
-
-#### Error Responses
-
-| Status | Description |
-|--------|-------------|
-| 401 | Not authenticated |
-| 404 | Enrollment not found |
-
----
-
-## GET /courses/{courseId}/modules/{moduleId}
-
-Get the full content of a specific course module.
-
-### Authentication
-
-Requires Bearer token (`auth:customer_api`).
-
-### Path Parameters
-
-| Parameter | Type | Description |
-|-----------|------|-------------|
-| courseId | integer | Course enrollment ID |
-| moduleId | integer | Module ID |
-
-### Example Request
-
-<CodeGroup>
-```bash cURL
-curl "https://front.rmz.gg/api/courses/1/modules/2" \
-  -H "Authorization: Bearer 1|abc123xyz..."
-```
-
-```javascript JavaScript
-const response = await fetch("https://front.rmz.gg/api/courses/1/modules/2", {
-  headers: { "Authorization": "Bearer 1|abc123xyz..." }
-});
-const data = await response.json();
-```
-
-```python Python
-response = requests.get("https://front.rmz.gg/api/courses/1/modules/2", headers={
-    "Authorization": "Bearer 1|abc123xyz..."
-})
-data = response.json()
-```
-
-```php PHP
-$response = Http::withToken("1|abc123xyz...")->get("https://front.rmz.gg/api/courses/1/modules/2");
-$data = $response->json();
-```
-</CodeGroup>
-
-### Response
-
-#### Success (200)
-
-```json
-{
-  "success": true,
-  "data": {
-    "id": 2,
-    "title": "CSS Basics",
-    "description": "Learn the fundamentals of CSS styling",
-    "content": "<h1>CSS Basics</h1><p>In this module...</p>",
-    "content_type": "html",
-    "duration_minutes": 45,
-    "sort_order": 2,
-    "is_completed": false,
-    "resources": [
+        "id": 10,
+        "section_id": 5,
+        "title": "Exposure",
+        "sort_index": 2,
+        "is_completed": true
+      },
       {
-        "name": "CSS Reference Guide",
-        "url": "https://..."
+        "id": 11,
+        "section_id": 6,
+        "title": "Light",
+        "sort_index": 1,
+        "is_completed": false
+      },
+      {
+        "id": 12,
+        "section_id": 6,
+        "title": "Composition",
+        "sort_index": 2,
+        "is_completed": false
       }
     ]
   }
 }
 ```
 
-#### Error Responses
+### Errors
 
-| Status | Description |
-|--------|-------------|
-| 401 | Not authenticated |
-| 403 | Enrollment not active, enrollment expired, or previous modules not completed (for sequential courses) |
-| 404 | Enrollment or module not found |
-
-<Warning>
-If the course has `sequential_modules` enabled in its settings, you must complete all previous modules before accessing later ones. Attempting to skip ahead will return a 403 error.
-</Warning>
+| Status | Message | When |
+|---|---|---|
+| `401` | `Authentication is required` | The `Authorization` header is missing or the customer token is no longer valid |
+| `404` | `No query results for model…` | There is no active enrollment with this ID for this customer |
 
 ---
 
-## POST /courses/{courseId}/modules/{moduleId}/complete
+## Get a lesson
 
-Mark a course module as completed and update progress.
+<div className="flex items-center gap-2 mb-4">
+  <span className="px-2 py-1 bg-green-100 text-green-800 rounded text-sm font-mono font-bold">GET</span>
+  <code>/courses/{courseId}/modules/{moduleId}</code>
+</div>
 
-### Authentication
+Returns one lesson with its video and the lessons before and after it. Customers can open lessons in any order. Opening a lesson doesn't mark it as completed.
 
-Requires Bearer token (`auth:customer_api`).
+### Path parameters
 
-### Path Parameters
+| Parameter | Type | Required | Description |
+|---|---|---|---|
+| `courseId` | integer | Yes | The enrollment ID |
+| `moduleId` | integer | Yes | The lesson ID, from `course.sections[].modules[].id` |
 
-| Parameter | Type | Description |
-|-----------|------|-------------|
-| courseId | integer | Course enrollment ID |
-| moduleId | integer | Module ID |
-
-### Example Request
+### Example request
 
 <CodeGroup>
 ```bash cURL
-curl -X POST "https://front.rmz.gg/api/courses/1/modules/2/complete" \
-  -H "Authorization: Bearer 1|abc123xyz..."
+curl "https://front.rmz.gg/api/courses/5/modules/10" \
+  -H "X-Public-Key: YOUR_PUBLIC_KEY" \
+  -H "X-Secret-Key: YOUR_SECRET_KEY" \
+  -H "X-Timestamp: $(date +%s)" \
+  -H "Authorization: Bearer YOUR_CUSTOMER_TOKEN" \
+  -H "Accept: application/json"
 ```
 
 ```javascript JavaScript
-const response = await fetch("https://front.rmz.gg/api/courses/1/modules/2/complete", {
-  method: "POST",
-  headers: { "Authorization": "Bearer 1|abc123xyz..." }
+const response = await fetch("https://front.rmz.gg/api/courses/5/modules/10", {
+  headers: {
+    "X-Public-Key": "YOUR_PUBLIC_KEY",
+    "X-Timestamp": Math.floor(Date.now() / 1000).toString(),
+    "Authorization": "Bearer YOUR_CUSTOMER_TOKEN",
+    "Accept": "application/json"
+  }
 });
-const data = await response.json();
+const result = await response.json();
+
+console.log(response.status, result);
 ```
 
 ```python Python
-response = requests.post("https://front.rmz.gg/api/courses/1/modules/2/complete", headers={
-    "Authorization": "Bearer 1|abc123xyz..."
-})
-data = response.json()
+import time
+
+import requests
+
+response = requests.get(
+    "https://front.rmz.gg/api/courses/5/modules/10",
+    headers={
+        "X-Public-Key": "YOUR_PUBLIC_KEY",
+        "X-Secret-Key": "YOUR_SECRET_KEY",
+        "X-Timestamp": str(int(time.time())),
+        "Authorization": "Bearer YOUR_CUSTOMER_TOKEN",
+        "Accept": "application/json"
+    }
+)
+
+print(response.status_code, response.json())
 ```
 
 ```php PHP
-$response = Http::withToken("1|abc123xyz...")->post("https://front.rmz.gg/api/courses/1/modules/2/complete");
-$data = $response->json();
+<?php
+
+$ch = curl_init("https://front.rmz.gg/api/courses/5/modules/10");
+curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+curl_setopt($ch, CURLOPT_HTTPHEADER, [
+    "X-Public-Key: YOUR_PUBLIC_KEY",
+    "X-Secret-Key: YOUR_SECRET_KEY",
+    "X-Timestamp: " . time(),
+    "Authorization: Bearer YOUR_CUSTOMER_TOKEN",
+    "Accept: application/json"
+]);
+
+$result = json_decode(curl_exec($ch), true);
+$status = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+
+print_r([$status, $result]);
 ```
 </CodeGroup>
 
-### Response
-
-#### Success (200)
+### Success response
 
 ```json
 {
   "success": true,
   "data": {
-    "progress": 60.0,
+    "id": 10,
+    "section_id": 5,
+    "title": "Exposure",
+    "description": "Aperture, shutter speed and ISO.",
+    "type": "media",
+    "content": null,
+    "video_url": "https://videos.example.com/exposure.mp4",
+    "sort_index": 2,
+    "is_completed": true,
+    "navigation": {
+      "previous": 9,
+      "next": 11
+    }
+  }
+}
+```
+
+| Field | Type | Description |
+|---|---|---|
+| `type` | string | `text` or `media` |
+| `content` | string or null | The lesson text as HTML |
+| `video_url` | string or null | Address of the video, for `media` lessons |
+| `is_completed` | boolean | `true` when the customer completed this lesson |
+| `navigation.previous`, `navigation.next` | integer or null | Lesson IDs. `null` at the start and the end of the course |
+
+### Errors
+
+| Status | Message | When |
+|---|---|---|
+| `401` | `Authentication is required` | The `Authorization` header is missing or the customer token is no longer valid |
+| `404` | `No query results for model…` or an empty message | There is no active enrollment with this ID, or the lesson isn't part of the course |
+
+---
+
+## Complete a lesson
+
+<div className="flex items-center gap-2 mb-4">
+  <span className="px-2 py-1 bg-blue-100 text-blue-800 rounded text-sm font-mono font-bold">POST</span>
+  <code>/courses/{courseId}/modules/{moduleId}/complete</code>
+</div>
+
+Marks a lesson as completed and returns the new progress. You can call it again for the same lesson: the progress stays the same. There is no request body, and a lesson can't be set back to not completed.
+
+### Path parameters
+
+| Parameter | Type | Required | Description |
+|---|---|---|---|
+| `courseId` | integer | Yes | The enrollment ID |
+| `moduleId` | integer | Yes | The lesson ID |
+
+### Example request
+
+<CodeGroup>
+```bash cURL
+curl -X POST "https://front.rmz.gg/api/courses/5/modules/9/complete" \
+  -H "X-Public-Key: YOUR_PUBLIC_KEY" \
+  -H "X-Secret-Key: YOUR_SECRET_KEY" \
+  -H "X-Timestamp: $(date +%s)" \
+  -H "Authorization: Bearer YOUR_CUSTOMER_TOKEN" \
+  -H "Accept: application/json"
+```
+
+```javascript JavaScript
+const response = await fetch("https://front.rmz.gg/api/courses/5/modules/9/complete", {
+  method: "POST",
+  headers: {
+    "X-Public-Key": "YOUR_PUBLIC_KEY",
+    "X-Timestamp": Math.floor(Date.now() / 1000).toString(),
+    "Authorization": "Bearer YOUR_CUSTOMER_TOKEN",
+    "Accept": "application/json"
+  }
+});
+const result = await response.json();
+
+console.log(response.status, result);
+```
+
+```python Python
+import time
+
+import requests
+
+response = requests.post(
+    "https://front.rmz.gg/api/courses/5/modules/9/complete",
+    headers={
+        "X-Public-Key": "YOUR_PUBLIC_KEY",
+        "X-Secret-Key": "YOUR_SECRET_KEY",
+        "X-Timestamp": str(int(time.time())),
+        "Authorization": "Bearer YOUR_CUSTOMER_TOKEN",
+        "Accept": "application/json"
+    }
+)
+
+print(response.status_code, response.json())
+```
+
+```php PHP
+<?php
+
+$ch = curl_init("https://front.rmz.gg/api/courses/5/modules/9/complete");
+curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+curl_setopt($ch, CURLOPT_CUSTOMREQUEST, "POST");
+curl_setopt($ch, CURLOPT_HTTPHEADER, [
+    "X-Public-Key: YOUR_PUBLIC_KEY",
+    "X-Secret-Key: YOUR_SECRET_KEY",
+    "X-Timestamp: " . time(),
+    "Authorization: Bearer YOUR_CUSTOMER_TOKEN",
+    "Accept: application/json"
+]);
+
+$result = json_decode(curl_exec($ch), true);
+$status = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+
+print_r([$status, $result]);
+```
+</CodeGroup>
+
+### Success response
+
+```json
+{
+  "success": true,
+  "data": {
+    "progress": 25,
     "is_completed": false
   },
   "message": "Module marked as completed"
 }
 ```
 
-When the last module is completed:
+| Field | Type | Description |
+|---|---|---|
+| `progress` | number | Progress of the whole course, 0 to 100 |
+| `is_completed` | boolean | `true` when the whole course is completed |
 
-```json
-{
-  "success": true,
-  "data": {
-    "progress": 100.0,
-    "is_completed": true
-  },
-  "message": "Module marked as completed"
-}
-```
+### Errors
 
-<Tip>
-Marking a module as complete is idempotent. Completing an already-completed module will not change the progress or return an error.
-</Tip>
-
-#### Error Responses
-
-| Status | Description |
-|--------|-------------|
-| 401 | Not authenticated |
-| 403 | Enrollment not active |
-| 404 | Enrollment or module not found |
+| Status | Message | When |
+|---|---|---|
+| `401` | `Authentication is required` | The `Authorization` header is missing or the customer token is no longer valid |
+| `404` | `No query results for model…` or an empty message | There is no active enrollment with this ID, or the lesson isn't part of the course |
 
 ---
 
-## Legacy Course Endpoints
+## Older course endpoints
 
-The following endpoints are maintained for backward compatibility. They use the `customer/courses` prefix and are handled by the OrderController.
+The API still answers on four older addresses. Use the endpoints above for new work.
 
-### GET /customer/courses
-
-List the customer's course enrollments. Same functionality as `GET /courses`.
-
-### GET /customer/courses/{id}
-
-Get a specific course enrollment. Same functionality as `GET /courses/{id}`.
-
-### GET /customer/courses/{id}/modules/{module}
-
-Get a course module with pagination-style navigation (previous/next module links). Returns the module content alongside a `navigation` object.
-
-#### Response
-
-```json
-{
-  "success": true,
-  "data": {
-    "course": { ... },
-    "module": { ... },
-    "navigation": {
-      "next": 3,
-      "previous": 1
-    }
-  }
-}
-```
-
-### POST /customer/courses/{courseId}/modules/{moduleId}/complete
-
-Mark a course module as completed. Same functionality as `POST /courses/{courseId}/modules/{moduleId}/complete`.
-
-<Note>
-New integrations should use the `/courses/*` endpoints instead of `/customer/courses/*`. The legacy endpoints remain available for backward compatibility.
-</Note>
+| Endpoint | Difference |
+|---|---|
+| `GET /customer/courses` | Same as `/courses`, without filters and pages |
+| `GET /customer/courses/{id}` | Same as `/courses/{id}` |
+| `GET /customer/courses/{id}/modules/{module}` | Returns `course`, `module` and `navigation`, with the full next and previous lessons. The video is in `module.video_uri` |
+| `POST /customer/courses/{courseId}/modules/{moduleId}/complete` | Takes `course.id` **instead of the enrollment ID**, and also counts the lessons before this one as completed |

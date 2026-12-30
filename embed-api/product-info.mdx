@@ -1,153 +1,305 @@
 ---
-title: "Product Info"
-description: "Fetch product details for the embed checkout widget."
+title: "Embed products"
+description: "Read one product, or a list of products, for a custom embed."
 ---
 
-Retrieve product information to display in your embedded checkout widget. Returns pricing, stock, images, store details, and tax settings.
-
-## Get Product
+Read live prices and stock with your public embed key. No customer sign-in is needed.
 
 <Note>
-  This is a public endpoint. It requires the `X-Embed-Key` header but no customer authentication.
+  This endpoint exists for custom integrations that already use it. For anything new, use the [embed script](/embed-api/overview): it covers choices, plans, delivery and every payment method, and it stays up to date by itself.
 </Note>
 
-```
-GET /api/embed/product/{productId}
-```
+## Get a product
 
-### Path Parameters
+<div className="flex items-center gap-2 mb-4">
+  <span className="px-2 py-1 bg-green-100 text-green-800 rounded text-sm font-mono font-bold">GET</span>
+  <code>https://embed.rmz.gg/api/embed/product/{"{productId}"}</code>
+</div>
+
+### Path parameters
 
 | Parameter | Type | Description |
 |-----------|------|-------------|
-| `productId` | integer | The ID of the product to fetch |
+| `productId` | integer | The product's number |
 
 ### Headers
 
 | Header | Required | Description |
 |--------|----------|-------------|
-| `X-Embed-Key` | Yes | Your store's embed public key |
+| `X-Embed-Key` | Yes | Your store's public embed key. You can send it as the `embed_key` parameter instead. |
+| `Origin` | If you limit domains | The website the request comes from. Browsers add it by themselves. |
+| `Accept-Language` | No | `ar` or `en`: the language of messages. Defaults to Arabic. |
 
-### Example Request
+### Example request
 
 <CodeGroup>
 
 ```bash cURL
-curl -X GET "https://embed.rmz.gg/api/embed/product/42" \
-  -H "X-Embed-Key: your_embed_public_key" \
-  -H "Accept: application/json"
+curl "https://embed.rmz.gg/api/embed/product/9" \
+  -H "X-Embed-Key: rmz_pk_YOUR_KEY" \
+  -H "Accept: application/json" \
+  -H "Origin: https://www.example.com"
 ```
 
 ```javascript JavaScript
-const response = await fetch("https://embed.rmz.gg/api/embed/product/42", {
+const response = await fetch('https://embed.rmz.gg/api/embed/product/9', {
   headers: {
-    "X-Embed-Key": "your_embed_public_key",
-    "Accept": "application/json"
+    'X-Embed-Key': 'rmz_pk_YOUR_KEY',
+    'Accept': 'application/json'
   }
 });
 
-const { data } = await response.json();
-console.log(data.name, data.actual_price);
+const result = await response.json();
+console.log(response.status, result);
 ```
 
 ```python Python
 import requests
 
 response = requests.get(
-    "https://embed.rmz.gg/api/embed/product/42",
+    "https://embed.rmz.gg/api/embed/product/9",
     headers={
-        "X-Embed-Key": "your_embed_public_key",
-        "Accept": "application/json"
-    }
+        "X-Embed-Key": "rmz_pk_YOUR_KEY",
+        "Accept": "application/json",
+        "Origin": "https://www.example.com"
+    },
+    timeout=15
 )
 
-data = response.json()["data"]
-print(data["name"], data["actual_price"])
+print(response.status_code, response.json())
 ```
 
 ```php PHP
-$response = Http::withHeaders([
-    'X-Embed-Key' => 'your_embed_public_key',
-])->get('https://embed.rmz.gg/api/embed/product/42');
+<?php
 
-$data = $response->json()['data'];
-echo $data['name'] . ' - ' . $data['actual_price'];
+$ch = curl_init('https://embed.rmz.gg/api/embed/product/9');
+curl_setopt_array($ch, [
+    CURLOPT_RETURNTRANSFER => true,
+    CURLOPT_HTTPHEADER => [
+        'X-Embed-Key: rmz_pk_YOUR_KEY',
+        'Accept: application/json',
+        'Origin: https://www.example.com',
+    ],
+]);
+
+$result = json_decode(curl_exec($ch), true);
+echo curl_getinfo($ch, CURLINFO_RESPONSE_CODE), PHP_EOL;
+print_r($result);
 ```
 
 </CodeGroup>
 
-### Success Response (200)
+### Success response (200)
 
 ```json
 {
   "success": true,
   "data": {
-    "id": 42,
-    "name": "Premium Digital Course",
-    "description": "A comprehensive guide to...",
-    "price": 199.00,
-    "discount_price": 149.00,
-    "actual_price": 149.00,
+    "id": 9,
+    "name": "Wireless headphones",
+    "description": "Over-ear headphones with 30 hours of battery life.",
+    "price": 250,
+    "discount_price": 199,
+    "actual_price": 199,
     "is_discounted": true,
-    "image": "https://cdn.rmz.gg/products/abc123.jpg",
+    "image": "https://cdn.rmz.gg/products/headphones.jpg",
     "extra_images": [
-      "https://cdn.rmz.gg/products/img2.jpg",
-      "https://cdn.rmz.gg/products/img3.jpg"
+      "https://cdn.rmz.gg/products/headphones-side.jpg"
     ],
     "stock": 50,
     "in_stock": true,
-    "type": "code",
+    "type": "product",
     "min_qty": 1,
     "max_qty": 10,
     "store": {
-      "id": 7,
-      "name": "My Digital Store",
-      "logo": "https://cdn.rmz.gg/stores/logo.png",
+      "id": 9,
+      "name": "Palm Studio",
+      "logo": "https://cdn.rmz.gg/default-store.png",
       "currency": "SAR",
-      "language": "ar"
+      "language": "en"
     },
-    "tax_enabled": true,
-    "tax_rate": 15.0
+    "tax_enabled": false,
+    "tax_rate": 0
   }
 }
 ```
 
-### Response Fields
+### Response fields
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `id` | integer | Product ID |
-| `name` | string | Product display name |
-| `description` | string | Product description (may contain HTML) |
-| `price` | float | Original listed price |
-| `discount_price` | float \| null | Discounted price, or `null` if no discount |
-| `actual_price` | float | The effective price the customer pays (discount price if active, otherwise original price) |
-| `is_discounted` | boolean | Whether a discount is currently active |
-| `image` | string \| null | Primary product image URL via CDN |
-| `extra_images` | array | Additional product image URLs |
-| `stock` | integer | Number of items available |
-| `in_stock` | boolean | Whether stock is greater than zero |
-| `type` | string | Product type: `code`, `file`, `subscription`, `service`, `card` |
-| `min_qty` | integer | Minimum purchase quantity |
-| `max_qty` | integer | Maximum purchase quantity (capped at stock for `code` products, max 10) |
-| `store.id` | integer | Store ID |
-| `store.name` | string | Store display name |
-| `store.logo` | string | Store logo URL |
-| `store.currency` | string | Store currency code (e.g., `SAR`, `USD`) |
-| `store.language` | string | Store language (`ar`, `en`) |
-| `tax_enabled` | boolean | Whether tax is enabled for this store |
-| `tax_rate` | float | Tax rate as a percentage (e.g., `15.0` for 15% VAT) |
+| `description` | string or null | As the merchant wrote it. It may contain HTML. |
+| `price` | number | The price before a discount |
+| `discount_price` | number or null | The price while a discount is set |
+| `actual_price` | number | What one unit costs now, before options and plans |
+| `is_discounted` | boolean | Whether the discount applies now |
+| `image` | string or null | The main image |
+| `extra_images` | array | More image addresses |
+| `stock` | integer | Units left. `10000` stands for unlimited. |
+| `in_stock` | boolean | Whether the product can be bought now |
+| `type` | string | `product`, `code`, `service`, `subscription`, `course`, `license` or `physical` |
+| `min_qty` | integer | The smallest quantity you can order |
+| `max_qty` | integer | A suggested limit for your quantity field. It can be more than `stock`, and subscriptions, licenses and courses are always sold one at a time |
+| `store.currency` | string | The store's currency |
+| `store.language` | string | The store's language, `ar` or `en` |
+| `tax_enabled`, `tax_rate` | boolean, number | Don't use these to calculate tax. The checkout returns the real `tax_amount` |
 
-### Error Responses
+<Warning>
+  This endpoint does not return options, plans or custom fields. For a subscription or license, `actual_price` leaves out the plan's price and can be `0`. Use the list below for the lowest price.
+</Warning>
 
-**Product not found (404)**
+## List products
+
+<div className="flex items-center gap-2 mb-4">
+  <span className="px-2 py-1 bg-green-100 text-green-800 rounded text-sm font-mono font-bold">GET</span>
+  <code>https://embed.rmz.gg/api/embed/products</code>
+</div>
+
+Returns up to 24 products, as a card shows them. Hidden products are left out.
+
+### Query parameters
+
+Send `ids` or `category`. With both, `category` is used. With neither, the list is empty.
+
+| Parameter | Type | Default | Description |
+|-----------|------|---------|-------------|
+| `ids` | string | None | Product numbers with commas, up to 24. They return in this order. |
+| `category` | integer | None | A category's number. Returns its newest products first. |
+| `limit` | integer | `24` | How many products of a category, from 1 to 24 |
+
+The headers are the same as above. A browser may keep the answer for 60 seconds.
+
+### Example request
+
+<CodeGroup>
+
+```bash cURL
+curl "https://embed.rmz.gg/api/embed/products?ids=9,23,106724" \
+  -H "X-Embed-Key: rmz_pk_YOUR_KEY" \
+  -H "Accept: application/json" \
+  -H "Origin: https://www.example.com"
+```
+
+```javascript JavaScript
+const response = await fetch('https://embed.rmz.gg/api/embed/products?ids=9,23,106724', {
+  headers: {
+    'X-Embed-Key': 'rmz_pk_YOUR_KEY',
+    'Accept': 'application/json'
+  }
+});
+
+const result = await response.json();
+console.log(response.status, result);
+```
+
+```python Python
+import requests
+
+response = requests.get(
+    "https://embed.rmz.gg/api/embed/products?ids=9,23,106724",
+    headers={
+        "X-Embed-Key": "rmz_pk_YOUR_KEY",
+        "Accept": "application/json",
+        "Origin": "https://www.example.com"
+    },
+    timeout=15
+)
+
+print(response.status_code, response.json())
+```
+
+```php PHP
+<?php
+
+$ch = curl_init('https://embed.rmz.gg/api/embed/products?ids=9,23,106724');
+curl_setopt_array($ch, [
+    CURLOPT_RETURNTRANSFER => true,
+    CURLOPT_HTTPHEADER => [
+        'X-Embed-Key: rmz_pk_YOUR_KEY',
+        'Accept: application/json',
+        'Origin: https://www.example.com',
+    ],
+]);
+
+$result = json_decode(curl_exec($ch), true);
+echo curl_getinfo($ch, CURLINFO_RESPONSE_CODE), PHP_EOL;
+print_r($result);
+```
+
+</CodeGroup>
+
+### Success response (200)
+
+```json
+{
+  "success": true,
+  "data": {
+    "products": [
+      {
+        "id": 9,
+        "name": "Wireless headphones",
+        "type": "product",
+        "price": 199,
+        "compare_at": 250,
+        "description": "Over-ear headphones with 30 hours of battery life.",
+        "price_from": false,
+        "image": "https://cdn.rmz.gg/products/headphones.jpg",
+        "in_stock": true
+      },
+      {
+        "id": 23,
+        "name": "Pro plan",
+        "type": "subscription",
+        "price": 49,
+        "compare_at": null,
+        "description": "Every feature, renewed until you cancel.",
+        "price_from": true,
+        "image": "https://cdn.rmz.gg/products/pro-plan.jpg",
+        "in_stock": true
+      },
+      {
+        "id": 106724,
+        "name": "Canvas tote bag",
+        "type": "physical",
+        "price": 40,
+        "compare_at": null,
+        "description": "Heavy cotton tote, made to last.",
+        "price_from": false,
+        "image": null,
+        "in_stock": true
+      }
+    ],
+    "payment_methods": [
+      "card",
+      "bank"
+    ],
+    "currency": "SAR",
+    "language": "en"
+  }
+}
+```
+
+### Response fields
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `products[].price` | number | The price now. For plans and options, the lowest one. |
+| `products[].compare_at` | number or null | The price before a discount, to show crossed out |
+| `products[].price_from` | boolean | `true` when other plans or options cost more: show "From" |
+| `products[].description` | string or null | Plain text, up to 160 characters |
+| `payment_methods` | array | Logos to show: `applepay`, `card`, `mada`, `stcpay`, `tabby`, `tamara`, `paypal`, `bank`, `crypto` |
+
+## Errors
+
+| Status | Message | When |
+|--------|---------|------|
+| `404` | `المنتج غير موجود` (Product not found) | The product is hidden, deleted or from another store |
 
 ```json
 {
   "success": false,
-  "message": "Product not found"
+  "message": "المنتج غير موجود"
 }
 ```
 
-<Tip>
-  Only active products (status = enabled) are returned. Disabled or draft products will return a 404 response.
-</Tip>
+The list never returns `404`: products it can't find are left out. See also the [errors on every endpoint](/embed-api/overview#errors-on-every-endpoint).

@@ -1,162 +1,143 @@
 ---
-title: "Storefront SDK Overview"
-description: "Install and configure the RMZ Storefront SDK — a secure, framework-agnostic TypeScript SDK for building custom storefronts."
+title: "Storefront SDK overview"
+description: "What the rmz-storefront-sdk npm package does, what works with today's Storefront API, and how to start."
 ---
 
-The RMZ Storefront SDK is a TypeScript-first, framework-agnostic library that wraps the [Storefront API](/storefront-api/overview) into a clean, type-safe interface. Use it with React, Vue, Angular, Svelte, or vanilla JavaScript in both client-side and server-side environments.
+`rmz-storefront-sdk` is a small TypeScript client for the [Storefront API](/storefront-api/overview). It adds the key headers, keeps the cart and customer tokens in memory, retries failed requests and returns the `data` part of each response. You can use it with React, Vue, Angular, Svelte or plain JavaScript.
+
+These pages describe version **2.1.2**, the current version on npm.
+
+<Note>
+Custom storefronts are in beta. To create keys, a store needs a plan that includes API access, and beta access from RMZ support. Until then the dashboard doesn't show the **Custom storefront** page.
+</Note>
 
 <CardGroup cols={2}>
-  <Card title="GitHub Repository" icon="github" href="https://github.com/Dokan-E-Commerce/rmz-storefront-sdk">
-    Source code, issues, and releases.
+  <Card title="GitHub repository" icon="github" href="https://github.com/Dokan-E-Commerce/rmz-storefront-sdk">
+    Source code of the SDK.
   </Card>
-  <Card title="Next.js Starter" icon="react" href="https://github.com/Dokan-E-Commerce/rmz-storefront-nextjs">
-    Full example storefront built with Next.js and the SDK.
+  <Card title="Next.js starter" icon="react" href="https://github.com/Dokan-E-Commerce/rmz-storefront-nextjs">
+    A complete storefront you can copy.
   </Card>
 </CardGroup>
 
-## Features
-
-- **HMAC-SHA256 authentication** with automatic signature generation for server-to-server requests
-- **Firebase/Supabase-style query builder** with intuitive method chaining
-- **Universal compatibility** — works in browsers, Node.js, Web Workers, and React Native
-- **TypeScript first** with full type safety and IntelliSense
-- **Automatic retry, caching, and request deduplication**
-- **Singleton pattern** for efficient resource usage
-- **~15 KB gzipped**, zero external runtime dependencies, tree-shakeable
-
-## Installation
+## Install
 
 <CodeGroup>
-
 ```bash npm
-npm install rmz-storefront-sdk
+npm install rmz-storefront-sdk@2.1.2
 ```
 
 ```bash yarn
-yarn add rmz-storefront-sdk
+yarn add rmz-storefront-sdk@2.1.2
 ```
 
 ```bash pnpm
-pnpm add rmz-storefront-sdk
+pnpm add rmz-storefront-sdk@2.1.2
 ```
-
 </CodeGroup>
 
-The current version is **2.1.2**. The package is published as `rmz-storefront-sdk` on npm.
+To use it without a build step, see [Plain JavaScript](/storefront-sdk/frameworks/vanilla-js).
 
-## Quick Start
+## Quick start
 
-### Client-side (browser)
+Run this in the browser, on a domain that your key allows:
 
-On the client side, only a `publicKey` is needed. The default API URL points to `https://front.rmz.gg/api`.
-
-```typescript
+```javascript
 import { createStorefrontSDK } from 'rmz-storefront-sdk';
 
 const sdk = createStorefrontSDK({
-  publicKey: 'pk_your_public_key_here',
-  apiUrl: 'https://front.rmz.gg/api', // default, can be omitted
-  environment: 'production'
-});
-
-// Fetch store information
-const store = await sdk.store.get();
-
-// Browse products with the query builder
-const featured = await sdk.products
-  .where('featured', '=', true)
-  .orderBy('created_at', 'desc')
-  .limit(8)
-  .get();
-
-// Add a product to the cart
-const cart = await sdk.cart.addItem(productId, 2);
-```
-
-### Server-side (Node.js / SSR)
-
-On the server, provide both `publicKey` and `secretKey` to enable HMAC-SHA256 authentication for every request.
-
-```typescript
-import { createStorefrontSDK } from 'rmz-storefront-sdk';
-
-const sdk = createStorefrontSDK({
-  publicKey: process.env.RMZ_PUBLIC_KEY!,
-  secretKey: process.env.RMZ_SECRET_KEY!, // enables HMAC signatures
   apiUrl: 'https://front.rmz.gg/api',
-  environment: 'production'
+  publicKey: 'YOUR_PUBLIC_KEY',
 });
 
 const store = await sdk.store.get();
-const products = await sdk.products.getAll({ per_page: 100 });
+console.log(store.name);
+
+const { data: products } = await sdk.products.getAll({ per_page: 12 });
+console.log(products[0].name, products[0].price.formatted);
+
+const cart = await sdk.cart.addItem(products[0].id, 1);
+console.log(cart.count, cart.total);
 ```
+
+`apiUrl` and `publicKey` are both required. Neither has a default.
+
+## Where it runs
+
+| Place | Works | Notes |
+|-------|-------|-------|
+| Browser | Yes | Uses the public key. The page's domain must be in the key's allowed domains. |
+| Server (Node.js) | No | Without a secret key the constructor throws `Secret key is required for server-side operations`. With one, the API answers `401 Missing Origin header`. |
+
+For server code, call the Storefront API directly with `fetch`. [Authentication](/storefront-sdk/authentication#server-code) has a short helper that works.
 
 <Warning>
-Never expose your `secretKey` in client-side code. It must only be used in server-side environments (Node.js, SSR, API routes).
+Never put the secret key in browser code, or in a variable that your bundler exposes to the browser, such as `NEXT_PUBLIC_` or `VITE_`.
 </Warning>
 
-## SDK Modules
+## API groups
 
-The SDK exposes the following namespaces on the instance returned by `createStorefrontSDK()`:
+| Group | What it does | Customer sign-in |
+|-------|--------------|------------------|
+| [`sdk.store`](/storefront-sdk/store) | Store details, settings and currencies | No |
+| [`sdk.pages`](/storefront-sdk/store#pages) | Content pages | No |
+| [`sdk.components`](/storefront-sdk/store#homepage-components) | Homepage sections | No |
+| [`sdk.products`](/storefront-sdk/products) | List, search and read products | No |
+| [`sdk.categories`](/storefront-sdk/products#categories) | Categories and their products | No |
+| [`sdk.cart`](/storefront-sdk/cart) | Cart and coupons | No |
+| [`sdk.checkout`](/storefront-sdk/checkout) | Start a checkout and read its result | Yes |
+| [`sdk.auth`](/storefront-sdk/authentication#sign-a-customer-in) | Phone sign-in, profile and sign-out | For the profile and sign-out |
+| [`sdk.orders`](/storefront-sdk/orders) | Orders and subscriptions | Yes |
+| [`sdk.wishlist`](/storefront-sdk/wishlist) | Saved products | Yes |
+| [`sdk.reviews`](/storefront-sdk/reviews) | Read and write reviews | To write |
+| [`sdk.courses`](/storefront-sdk/courses) | Course lessons and progress | Yes |
+| [`sdk.management`](/storefront-sdk/management) | Store data for your server | Call the API directly |
 
-| Namespace | Description | Auth Required |
-|-----------|-------------|:---:|
-| [`sdk.store`](/storefront-sdk/store) | Store info, currencies, settings, features, banners | No |
-| [`sdk.products`](/storefront-sdk/products) | Product listing, search, query builder, related products | No |
-| [`sdk.categories`](/storefront-sdk/products) | Category listing and category products | No |
-| [`sdk.cart`](/storefront-sdk/cart) | Cart management, coupons, validation, summary | No (uses cart token) |
-| [`sdk.checkout`](/storefront-sdk/checkout) | Create checkout sessions, get payment results | No |
-| [`sdk.auth`](/storefront-sdk/customer) | OTP login, registration, profile management | Partial |
-| [`sdk.orders`](/storefront-sdk/orders) | Order history, subscriptions, courses | Yes |
-| [`sdk.wishlist`](/storefront-sdk/wishlist) | Wishlist add/remove/check | Yes |
-| [`sdk.reviews`](/storefront-sdk/reviews) | Store reviews, submit product reviews | Partial |
-| [`sdk.courses`](/storefront-sdk/courses) | Course access, progress tracking, module completion | Yes |
-| [`sdk.pages`](/storefront-sdk/management) | Static pages | No |
-| [`sdk.components`](/storefront-sdk/management) | Homepage components | No |
-| [`sdk.management`](/storefront-sdk/management) | Analytics, inventory, exports (server-side only) | Secret key |
-| `sdk.customTokens` | Generate, list, revoke, and validate API tokens | Yes |
+## Methods that don't work
 
-## Environment Detection
+The package has some methods that don't fit today's API. Use these instead:
 
-The SDK automatically detects its runtime environment and adjusts behavior:
+| Instead of | Use |
+|------------|-----|
+| `products.getById(id)` | `products.getBySlug(slug)` |
+| `categories.getById(id)` | `categories.getBySlug(slug)` |
+| `products.where('featured', …)` | `products.getFeatured()` |
+| `components.getProducts(id)` | `data.products` of the component |
+| `store.changeCurrency(code)` | The rates of `store.getCurrencies()` |
+| `wishlist.clear()` | `wishlist.removeItem(id)` for each product |
+| `healthCheck()` | `store.get()` |
+| `customTokens.*` | **Settings** > **Custom storefront** in the dashboard |
+| `management.*` | [Direct API calls](/storefront-sdk/management) from your server |
+| `useStorefrontSDK()`, `useStorefront()` | `createStorefrontSDK()` |
 
-```typescript
-import { Environment } from 'rmz-storefront-sdk';
+## Endpoints the SDK doesn't cover
 
-console.log(Environment.info);
-// { isServer: false, isBrowser: true, isWebWorker: false, isNode: false, platform: 'browser' }
-```
+Call these with `fetch`. They are described in the Storefront API pages:
 
-- **Browser**: Uses `X-Client-Auth` header, warns if `secretKey` is present.
-- **Node.js**: Generates HMAC-SHA256 signatures on every request when `secretKey` is provided.
-- **React Native**: Treated as a browser environment.
+- Checkout options, such as paying from the customer's balance
+- Review statistics of one product
+- The number of products in the wishlist
+- Editing a review
+- VAT invoices
+- The customer's subscription portal
 
-## Health Check
+## Size and dependencies
 
-Verify API connectivity at any time:
+The browser module is about 22 KB, or 6 KB compressed. The package depends on `axios` and `crypto-js`, but the browser module doesn't load either of them. The SDK doesn't cache responses and doesn't merge identical requests. Use a library such as TanStack Query if you need that.
 
-```typescript
-const health = await sdk.healthCheck();
-if (health.status === 'ok') {
-  console.log('API is reachable');
-} else {
-  console.error('API error:', health.message);
-}
-```
-
-## Next Steps
+## Next steps
 
 <CardGroup cols={2}>
   <Card title="Authentication" icon="lock" href="/storefront-sdk/authentication">
-    Understand the HMAC security model and key management.
+    Create a key, sign customers in and call the API from a server.
   </Card>
   <Card title="Configuration" icon="gear" href="/storefront-sdk/configuration">
-    All configuration options, environment variables, and defaults.
+    Options, errors, retries and TypeScript types.
   </Card>
-  <Card title="Products" icon="box" href="/storefront-sdk/products">
-    Query builder, search, and product retrieval.
+  <Card title="Build a storefront" icon="store" href="/guides/building-a-custom-storefront">
+    Go from a key to a paid order.
   </Card>
-  <Card title="Framework Guides" icon="code" href="/storefront-sdk/frameworks/react">
-    React, Vue, Angular, and vanilla JS examples.
+  <Card title="Framework guides" icon="code" href="/storefront-sdk/frameworks/react">
+    React, Vue, Angular and plain JavaScript.
   </Card>
 </CardGroup>

@@ -1,0 +1,125 @@
+---
+title: "Safe writes"
+description: "Idempotency keys, queued operations and version conflicts, and what to do after each one."
+---
+
+AI apps retry, and more than one person can work on a store. Three rules keep changes correct.
+
+## Idempotency keys
+
+Every tool that changes something needs an `idempotency_key`: 16 to 100 letters, digits, `-` or `_`.
+
+| You send | You get |
+|---|---|
+| A new key | RMZ does the work |
+| The same key with the same arguments | The stored result. Nothing happens twice |
+| The same key with other arguments | An error. Nothing changes |
+
+The last case returns:
+
+```text
+Conflict: the record, preview, or operation state changed, or this idempotency key was used with different arguments. Read the latest state. Only retry identical requests with the original key.
+```
+
+After a timeout or a lost connection, send the **same** request with the **same** key. A new key could do the work twice.
+
+Keys belong to one connection.
+
+## Values you read before
+
+Many tools ask for the value you saw, so that a change made by someone else is not lost.
+
+| Argument | Where you read it | Used by |
+|---|---|---|
+| `stock_expected` | `stock` of the product | `update_product` |
+| `expected_status` | `current_status` of the order | Order tools |
+| `expected_updated_at` | `updated_at` of the draft | `send_broadcast` |
+| `revision` | `get_checkout_design`, `get_page_seo`, `get_store_languages` | Payment page, search texts, languages |
+| `expected_version` | The draft you read | Design, email and theme tools |
+
+When the value is old, nothing changes. The answer says what to do:
+
+```text
+Invalid arguments. Stock is now 45. Review it and send the change again.
+```
+
+```text
+Invalid arguments. Order status changed. Read the order again before retrying with a new key.
+```
+
+```text
+checkout_design_changed: the payment page changed since you read it. Read get_checkout_design again, then send your change with the new revision and a new idempotency_key.
+```
+
+Read again, check that your change still makes sense, then send it with a **new** key.
+
+Design and theme tools return the same idea as JSON, with `error_code` set to `version_conflict` or `draft_conflict` and the current version. See [Errors and limits](/mcp/errors-and-limits).
+
+## Queued operations
+
+Some work reaches other services: webhooks, reminders, campaigns, domains and e-invoicing. RMZ puts it in a queue and answers at once.
+
+```json
+{
+  "name": "resend_order_webhook",
+  "arguments": {
+    "store_id": 9,
+    "idempotency_key": "order-51-webhook-0001",
+    "record_id": 51,
+    "data": {
+      "confirm_send": true
+    }
+  }
+}
+```
+
+```json
+{
+  "operation_id": "01a2c522-1e99-76fd-bbda-f2b037824ffc",
+  "status": "queued",
+  "notice": "Queued is not delivered. Check operation status before retrying."
+}
+```
+
+Queued does not mean done. Ask for the state with `get_mcp_operation`:
+
+```json
+{
+  "name": "get_mcp_operation",
+  "arguments": {
+    "store_id": 9,
+    "operation_id": "01a2c522-1e99-76fd-bbda-f2b037824ffc"
+  }
+}
+```
+
+```json
+{
+  "data": {
+    "operation_id": "01a2c522-1e99-76fd-bbda-f2b037824ffc",
+    "operation": "resend_order_webhook",
+    "status": "delivery_unknown",
+    "created_at": "2026-12-30T04:07:57.000000Z",
+    "updated_at": "2026-12-30T04:07:57.000000Z",
+    "notice": "delivery_unknown or executing after a worker failure requires operator reconciliation. Do not submit a new idempotency key to resend."
+  }
+}
+```
+
+In this example, the webhook address could not be reached. The response is shown without its `context` object.
+
+| `status` | Meaning | What to do |
+|---|---|---|
+| `queued` | Waiting to start | Ask again later |
+| `executing` | Running | Ask again later |
+| `completed` | Done | Nothing |
+| `canceled` | It did not run | Start again if you still want it |
+| `delivery_unknown` | It started, and RMZ cannot tell if it arrived | Check the result yourself. Do not send it again with a new key |
+
+An operation that waits for more than an hour is canceled. Disconnecting the app, removing the permission or leaving the RMZ+ plan also cancels waiting operations.
+
+## Steps that take effect together
+
+`apply_bulk_product_updates`, the other bulk product and order tools, `edit_design_sections`, `edit_email_design` and `write_theme_files` work as one step. Every change is saved, or none is.
+
+Reminders are different: `bulk_send_cart_reminders` can reach some customers and not others. Check the operation before you try again.

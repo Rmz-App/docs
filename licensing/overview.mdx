@@ -1,58 +1,65 @@
 ---
-title: "Licensing Overview"
-description: "Protect your software with license key verification. Customers purchase a key from your store and your software validates it with a single API call."
+title: "Licensing overview"
+description: "Sell license keys for your software. Customers get a key from your store, and your software checks it with one API call."
 ---
 
-RMZ Software Licensing lets you sell license keys for your software products. Your customers purchase a key from your store, and your software verifies it against the RMZ API on startup or periodically.
+Sell license keys from your store, and let your software check them. The customer gets a key as soon as the order completes. Your software sends the key to RMZ and learns if it is valid.
 
-## How It Works
+<Note>
+  License products need the RMZ+ plan. You can upgrade from your [dashboard](https://app.rmz.gg).
+</Note>
+
+## How it works
 
 <Steps>
   <Step title="Create a license product">
-    In your store dashboard, create a product with type **Software License**.
+    In your dashboard, create a product with the type **License**. Choose what keys are tied to, and add at least one plan.
   </Step>
-  <Step title="Configure lock type and activations">
-    Choose a lock type (`none`, `hwid`, or `ip`), set max activations, and add pricing plans.
+  <Step title="A customer buys it">
+    RMZ creates a key when the order completes, and delivers it with the order.
   </Step>
-  <Step title="Customer purchases a key">
-    When a customer completes an order, they receive a license key automatically (e.g. `MYAPP-XXXX-XXXX-XXXX-XXXX`).
+  <Step title="Your software checks the key">
+    It sends the key to `https://license.rmz.gg/verify` when it starts.
   </Step>
-  <Step title="Your software calls the verify endpoint">
-    Your application sends a `POST` request to `https://license.rmz.gg/verify` with the product ID, license key, and optionally a hardware ID.
-  </Step>
-  <Step title="API responds with license status">
-    The API returns whether the license is valid, along with full details including plan info, expiry, and activation counts.
+  <Step title="RMZ answers">
+    A valid key returns the product, the plan, the end date and the number of devices. Any other key returns an error code.
   </Step>
 </Steps>
 
-## Quick Start
+## Quick start
 
-### 1. Create a License Product
+### 1. Create the product
 
-In your store dashboard, go to **Products** and create a new product:
+In your dashboard, go to **Products** and create a product with the type **License**. Then fill in **License settings**:
 
-| Setting | Description |
-|---------|-------------|
-| **Type** | Software License |
-| **Key prefix** | A short prefix for your keys (e.g. `MYAPP` produces `MYAPP-XXXX-XXXX-XXXX-XXXX`) |
-| **Lock type** | `none` (key-only), `hwid` (hardware ID), or `ip` (IP address) |
-| **Max activations** | How many devices can use one key (`0` = unlimited) |
-| **Plans** | Duration-based pricing tiers (monthly, yearly, lifetime, etc.) |
-| **E2EE** | Optionally encrypt all API responses with AES-256-GCM |
+| Setting | Values | What it does |
+|---------|--------|--------------|
+| **Lock key to** | No lock, Device ID (HWID), IP address | What a key is tied to. See [Lock types](/licensing/lock-types). |
+| **Key prefix** | Up to 8 English letters and digits | The start of each key. `NOVA` gives keys like `NOVA-7K2M-QX4D-9RTB-H5WC`. If you leave it empty, keys start with `LIC`. |
+| **Max activations** | 0 to 100 | How many devices or IP addresses can use one key. `0` means unlimited. See [Activations](/licensing/activations). |
+| **License duration** | Lifetime, or a fixed period of 1 to 3,650 days | Has no effect on keys sold on a plan or issued by you. Their end date comes from the plan or from the date you choose. See [Plans and duration](/licensing/plans-and-duration). |
+| **Encrypted responses (E2EE)** | On or off | Encrypts every license answer with a key that only you have. See [Encrypted responses](/licensing/e2ee). |
 
-### 2. Verify in Your Software
+Add one or more plans under **Subscription plans**. Your store can't sell a license product without a plan.
+
+### 2. Check a key
+
+Use your product's ID and a key you issued for it. You can issue test keys from the **Licenses** page.
 
 ```bash
 curl -X POST https://license.rmz.gg/verify \
   -H "Content-Type: application/json" \
+  -H "Accept: application/json" \
   -d '{
     "product_id": 123,
-    "license_key": "MYAPP-XXXX-XXXX-XXXX-XXXX",
-    "hwid": "machine-hardware-id"
+    "license_key": "NOVA-7K2M-QX4D-9RTB-H5WC",
+    "hwid": "a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4"
   }'
 ```
 
-### 3. Handle the Response
+### 3. Read the answer
+
+A valid key returns HTTP 200. This one was sold on a yearly plan. A key you issued yourself has `null` in `plan` and `metadata`, and in `expires_at` if you chose no end date:
 
 ```json
 {
@@ -62,65 +69,97 @@ curl -X POST https://license.rmz.gg/verify \
     "lock_type": "hwid",
     "product": {
       "id": 123,
-      "name": "My Script Pro"
+      "name": "Nova Script Pro"
     },
     "plan": {
       "duration": "annually",
       "duration_label": "سنه",
-      "start_date": "23-03-2026",
-      "end_date": "23-03-2027",
+      "start_date": "2026-12-30 06:59:08",
+      "end_date": "2027-12-30 06:59:08",
       "is_active": true
     },
-    "expires_at": "2027-03-23T12:00:00.000000Z",
-    "expires_in_days": 365,
+    "expires_at": "2027-12-30T06:59:08+03:00",
+    "expires_in_days": 364,
     "activations": {
       "current": 1,
       "max": 3,
       "remaining": 2
     },
-    "metadata": null
+    "metadata": {
+      "plan": {
+        "price": 399,
+        "duration": "annually",
+        "variant_id": 8,
+        "duration_text": "سنه"
+      }
+    }
   }
 }
 ```
 
-## Code Examples
+An invalid key returns an error code:
 
-Full working examples are available for every supported language:
+```json
+{
+  "success": false,
+  "error": "LICENSE_NOT_FOUND",
+  "message": "License not found"
+}
+```
+
+See [Verify a license](/licensing/verification) for every field, and [Error codes](/licensing/error-codes) for every error.
+
+## Ready-made examples
 
 <CardGroup cols={2}>
   <Card title="Node.js" icon="js" href="/licensing/examples/javascript">
-    Built-in fetch, no dependencies
+    No packages needed
   </Card>
   <Card title="Python" icon="python" href="/licensing/examples/python">
     Uses the requests library
   </Card>
   <Card title="PHP" icon="php" href="/licensing/examples/php">
-    Built-in cURL, no dependencies
+    Uses the built-in cURL extension
   </Card>
-  <Card title="Lua / FiveM" icon="code" href="/licensing/examples/lua-fivem">
-    FiveM-native HTTP requests
+  <Card title="Lua (FiveM)" icon="code" href="/licensing/examples/lua-fivem">
+    For FiveM server resources
   </Card>
 </CardGroup>
 
-All examples are also available on GitHub: [github.com/Rmz-App/rmz-license-examples](https://github.com/Rmz-App/rmz-license-examples)
+## Manage your keys
 
-## Managing Licenses
+The **Licenses** page in your dashboard lists every key. You can search by key, customer or order number, and filter by status.
 
-From your store dashboard under **Licenses**:
+Open a key to see its active devices and its latest checks. From there you can also:
 
-- View all issued licenses with filters and search
-- Create manual licenses (for testing, gifts, etc.)
-- Revoke, suspend, or reactivate individual licenses
-- Reset device activations
-- View activation history and verification logs
-- Aggregate stats (active, expired, suspended, revoked)
+| Action | What it does |
+|--------|--------------|
+| **Suspend** | Stops the key for now. Checks return `LICENSE_SUSPENDED`. Only an active key can be suspended. |
+| **Reactivate** | Makes a suspended key work again. |
+| **Reset devices** | Frees all the devices, so the key can be used on new ones. |
+| **Revoke key** | Stops the key for good. You can't undo it. |
 
-## License Lifecycle
+### Issue keys yourself
 
-| Event | Effect |
+Select **Issue keys** to create keys without an order, for example for a test or a gift.
+
+| Field | Values |
 |-------|--------|
-| Customer purchases | Key auto-generated with the configured prefix |
-| Order completed | License activated, expiry set from plan duration |
-| Order cancelled | All order licenses revoked |
-| Order refunded | All order licenses revoked |
-| Expiry date passes | Marked expired automatically (hourly check) |
+| **Product** | One of your license products |
+| **Quantity** | 1 to 50 |
+| **Max devices per key** | 0 to 100. Leave it empty to use the product's setting. |
+| **Expiry date** | Leave it empty for a key that never ends. |
+| **Notes** | Optional, for you only |
+
+You can copy the new keys or download them as a CSV file.
+
+## What happens to a key
+
+| Event | Effect on the key |
+|-------|-------------------|
+| The order completes | The key is created and delivered. |
+| The subscription renews | The same key gets the new end date. |
+| The order is cancelled or refunded, or the subscription ends | The key stops, and checks return `LICENSE_EXPIRED`. |
+| A cancelled order is completed again | The same key works again. |
+| The end date passes | The key stops, and checks return `LICENSE_EXPIRED`. |
+| You cancel or refund a manual order you recorded as paid | Its keys are revoked, and checks return `LICENSE_REVOKED`. If you complete a cancelled order again, they work again. |

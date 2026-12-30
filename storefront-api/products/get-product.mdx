@@ -1,390 +1,568 @@
 ---
-title: "Get Product Details"
-description: "Retrieve a single product by slug, its subscription variants, and related products."
+title: "Get a product"
+description: "Read one product with its custom fields, choices, plans or course content."
 ---
 
-## GET /products/{slug}
+These endpoints need a key and no customer token.
 
-Get detailed product information by slug. Includes categories, subscription variants, course structure, and codes availability.
+<Note>
+The JavaScript samples run in the browser with the public key only. The cURL, Python and PHP samples run on your server with the secret key. Never put the secret key in a browser.
+</Note>
 
-### Authentication
+## Get a product
 
-None required.
+<div className="flex items-center gap-2 mb-4">
+  <span className="px-2 py-1 bg-green-100 text-green-800 rounded text-sm font-mono font-bold">GET</span>
+  <code>/products/{"{slug}"}</code>
+</div>
 
-### Path Parameters
+### Headers
+
+| Header | Value | Required |
+|--------|-------|----------|
+| X-Public-Key | Your public key | Yes |
+| X-Timestamp | Current Unix time in seconds | Yes |
+| X-Secret-Key | Your secret key | Server calls |
+| Origin | A domain allowed for your key. Browsers add it. | Browser calls |
+| Accept | `application/json` | Yes |
+
+### Path parameters
 
 | Parameter | Type | Description |
 |-----------|------|-------------|
-| slug | string | Product URL slug |
+| `slug` | string | The product's slug |
 
-### Example Request
+### Example request
 
 <CodeGroup>
 ```bash cURL
-curl "https://front.rmz.gg/api/products/premium-game-key"
+curl "https://front.rmz.gg/api/products/wireless-headphones" \
+  -H "Accept: application/json" \
+  -H "X-Public-Key: YOUR_PUBLIC_KEY" \
+  -H "X-Secret-Key: YOUR_SECRET_KEY" \
+  -H "X-Timestamp: $(date +%s)"
 ```
 
 ```javascript JavaScript
-const response = await fetch("https://front.rmz.gg/api/products/premium-game-key");
+const response = await fetch("https://front.rmz.gg/api/products/wireless-headphones", {
+  headers: {
+    "Accept": "application/json",
+    "X-Public-Key": "YOUR_PUBLIC_KEY",
+    "X-Timestamp": Math.floor(Date.now() / 1000).toString()
+  }
+});
 const data = await response.json();
 ```
 
 ```python Python
-response = requests.get("https://front.rmz.gg/api/products/premium-game-key")
+import time
+import requests
+
+response = requests.get(
+    "https://front.rmz.gg/api/products/wireless-headphones",
+    headers={
+        "Accept": "application/json",
+        "X-Public-Key": "YOUR_PUBLIC_KEY",
+        "X-Secret-Key": "YOUR_SECRET_KEY",
+        "X-Timestamp": str(int(time.time())),
+    },
+)
 data = response.json()
 ```
 
-```php PHP
-$response = Http::get("https://front.rmz.gg/api/products/premium-game-key");
+```php PHP (Laravel)
+use Illuminate\Support\Facades\Http;
+
+$response = Http::withHeaders([
+    "Accept" => "application/json",
+    "X-Public-Key" => "YOUR_PUBLIC_KEY",
+    "X-Secret-Key" => "YOUR_SECRET_KEY",
+    "X-Timestamp" => (string) time(),
+])->get("https://front.rmz.gg/api/products/wireless-headphones");
 $data = $response->json();
 ```
 </CodeGroup>
 
 ### Response
 
-#### Success (200)
-
-The response uses the same `ProductResource` structure as the list endpoint, including nested `price`, `stock`, and `seo` objects. Subscription variants and course data are included when applicable.
-
 ```json
 {
   "success": true,
   "data": {
-    "id": 101,
-    "name": "Premium Game Key",
+    "id": 106732,
+    "name": "Wireless headphones",
     "marketing_title": null,
-    "slug": "premium-game-key",
-    "description": "Premium game activation key for PC",
-    "short_description": "Premium game activation key for PC...",
-    "type": "code",
+    "slug": "wireless-headphones",
+    "description": "<p>Closed-back headphones with a 30 hour battery.</p>",
+    "short_description": "Closed-back headphones with a 30 hour battery....",
+    "type": "product",
     "status": 1,
     "is_featured": false,
-    "is_noticeable": false,
-    "is_new": false,
-    "is_discounted": false,
+    "is_noticeable": true,
+    "is_new": true,
+    "is_discounted": true,
     "is_discount_expired": false,
-    "show_reviews": true,
+    "show_reviews": 1,
     "price": {
-      "original": 199.99,
-      "actual": 199.99,
-      "discount": null,
+      "original": "349.00",
+      "actual": "299.00",
+      "discount": "299.00",
       "discount_expiry": null,
       "show_discount_countdown": false,
       "show_discount_savings": false,
-      "savings_amount": 0,
-      "formatted": "199.99 ر.س",
-      "formatted_original": "199.99 ر.س",
-      "discount_percentage": 0,
+      "savings_amount": 50,
+      "formatted": "299.00",
+      "formatted_original": "349.00",
+      "discount_percentage": 14,
       "currency": "SAR"
     },
+    "bnpl": {
+      "enabled": false,
+      "currency": "SAR",
+      "providers": []
+    },
     "stock": {
-      "available": 50,
-      "unlimited": false,
-      "min_qty": 1,
-      "codes_count": 50,
+      "available": 10000,
+      "unlimited": null,
+      "min_qty": null,
+      "codes_count": 0,
       "is_in_stock": true
     },
     "sales": {
       "badge": null
     },
     "image": {
-      "id": 1,
-      "url": "https://...",
-      "full_link": "https://...",
-      "path": "...",
-      "filename": "image.webp",
-      "alt_text": "Premium Game Key"
+      "id": 5622,
+      "url": "https://cdn.rmz.gg/products/headphones.jpg",
+      "full_link": "https://cdn.rmz.gg/products/headphones.jpg",
+      "path": "products/",
+      "filename": "headphones.jpg",
+      "alt_text": "Wireless headphones"
     },
     "categories": [
       {
-        "id": 1,
+        "id": 3,
         "name": "Games",
         "slug": "games",
         "description": null,
         "image": null,
         "icon": null,
         "is_active": true,
-        "sort_order": 0,
-        "created_at": "2024-01-01T00:00:00.000000Z",
-        "updated_at": "2024-06-15T10:30:00.000000Z"
+        "sort_order": null,
+        "created_at": "2026-12-26T03:39:07.000000Z",
+        "updated_at": "2026-12-30T03:57:45.000000Z"
       }
     ],
-    "subscription_variants": [],
-    "course": null,
-    "fields": null,
+    "fields": [
+      {
+        "type": "select",
+        "name": "Color",
+        "required": true,
+        "options": [
+          {
+            "name": "Black",
+            "price": 0
+          },
+          {
+            "name": "Silver",
+            "price": 20
+          }
+        ]
+      },
+      {
+        "type": "text",
+        "name": "Name to engrave",
+        "placeholder": "Up to 20 letters",
+        "required": false,
+        "maxLength": 20
+      }
+    ],
     "meta": null,
     "metadata": null,
+    "custom": [],
     "tags": null,
     "seo": {
       "meta_title": null,
       "meta_description": null,
       "meta_keywords": null
     },
-    "created_at": "2024-06-15T10:30:00.000000Z",
-    "updated_at": "2024-06-15T10:30:00.000000Z"
+    "created_at": "2026-12-30T03:58:06.000000Z",
+    "updated_at": "2026-12-30T03:58:06.000000Z"
   }
 }
 ```
 
-For a **subscription** product, the `subscription_variants` field contains plan options with localized formatting:
+The [product list](/storefront-api/products/list-products#product-fields) explains the common fields. Some products have more, as the next sections show.
+
+### Errors
+
+| Status | Cause |
+|--------|-------|
+| 401 | Wrong key, time or domain. See [key errors](/storefront-api/authentication/request-signing#errors). |
+| 404 | No product of this store has this slug, or the merchant paused it. A hidden product still opens by its slug. |
+
+## Custom fields
+
+`fields` holds the questions a customer answers when buying. It is `null` or an empty array when there are none. Build one form input for each entry.
+
+```json
+[
+  {
+    "type": "select",
+    "name": "Color",
+    "required": true,
+    "options": [
+      {
+        "name": "Black",
+        "price": 0
+      },
+      {
+        "name": "Silver",
+        "price": 20
+      }
+    ]
+  },
+  {
+    "type": "text",
+    "name": "Name to engrave",
+    "placeholder": "Up to 20 letters",
+    "required": false,
+    "maxLength": 20
+  }
+]
+```
+
+| Key | Description |
+|-----|-------------|
+| `type` | `select`, `text`, `number`, `date`, `datetime`, `color`, `image` or `file` |
+| `name` | The label |
+| `required` | Whether the customer must answer |
+| `options` | For `select`: the choices. `price` is added to the unit price. |
+| `placeholder`, `maxLength` and similar | Hints and limits for your form |
+
+When you [add the product to the cart](/storefront-api/cart/manage-cart), send the answers by **position**, starting at `0`. For a `select`, the answer is the position of the option, not its name.
 
 ```json
 {
-  "subscription_variants": [
+  "product_id": 106732,
+  "qty": 1,
+  "fields": {
+    "0": 1,
+    "1": "Sara"
+  }
+}
+```
+
+This picks the second option of the first field (`Silver`) and answers `Sara` in the second.
+
+<Warning>
+The cart checks that required fields have an answer and that the chosen `select` option exists. Check lengths and numbers in your own form. This API has no file upload. For `image` and `file` fields, send the URL of a file that you host.
+</Warning>
+
+## Products with choices
+
+A `physical` product that comes in sizes or colors has `variants`. `options` lists the choices. `items` lists what you can sell, each with its own price and stock.
+
+```json
+{
+  "options": [
     {
-      "id": 1,
-      "price": 49.99,
-      "duration": "monthly",
-      "duration_text": "شهري",
-      "duration_text_en": "1 Month",
-      "formatted_price": "49.99 ر.س",
-      "features": [
-        { "id": 1, "name": "Feature A", "description": "..." },
-        { "id": 2, "name": "Feature B", "description": "..." }
+      "id": 2,
+      "name": "Size",
+      "values": [
+        {
+          "id": 3,
+          "value": "M"
+        },
+        {
+          "id": 4,
+          "value": "L"
+        }
+      ]
+    }
+  ],
+  "items": [
+    {
+      "id": 2,
+      "sku": "TS-M",
+      "price": "80.00",
+      "formatted_price": "80.00",
+      "stock": 5,
+      "option_values": [
+        "M"
+      ]
+    },
+    {
+      "id": 3,
+      "sku": "TS-L",
+      "price": "90.00",
+      "formatted_price": "90.00",
+      "stock": 2,
+      "option_values": [
+        "L"
       ]
     }
   ]
 }
 ```
 
-For a **course** product, the `course` field contains the course structure:
+Send the `id` of the item as `variant_id` when you add the product to the cart. `stock` is `null` when there is no limit.
+
+## Subscription plans
+
+A `subscription` product has `subscription_variants`.
 
 ```json
-{
-  "course": {
-    "id": 5,
-    "instructor": "John Doe",
-    "level": "beginner",
-    "level_arabic": "مبتدئ",
-    "sections": [
-      {
-        "id": 1,
-        "title": "Getting Started",
-        "description": "Introduction to the course",
-        "sort_index": 0,
-        "modules": [
-          { "id": 1, "title": "Introduction", "description": "...", "type": "video", "sort_index": 0, "duration_minutes": 15 },
-          { "id": 2, "title": "Setup", "description": "...", "type": "text", "sort_index": 1, "duration_minutes": 10 }
-        ]
-      }
-    ],
-    "total_modules": 2,
-    "estimated_duration": 25
+[
+  {
+    "id": 8,
+    "price": "49.00",
+    "badge": null,
+    "duration": "monthly",
+    "duration_text": "شهر",
+    "duration_text_en": "1 Month",
+    "formatted_price": "49.00",
+    "features": []
+  },
+  {
+    "id": 9,
+    "price": "490.00",
+    "badge": "Best value",
+    "duration": "annually",
+    "duration_text": "سنه",
+    "duration_text_en": "1 Year",
+    "formatted_price": "490.00",
+    "features": []
   }
-}
+]
 ```
 
-#### Error Responses
+| Field | Description |
+|-------|-------------|
+| `id` | Send it as `subscription_plan` when you add the product to the cart |
+| `duration` | `monthly`, `quarterly`, `semiAnnual`, `annually`, `biennial`, `quinquennial` or `decennial` |
+| `duration_text` | The duration in Arabic. This plan lasts a month (`شهر`) and the other a year (`سنه`). |
+| `duration_text_en` | The duration in English for plans up to one year. Longer plans repeat `duration`. |
+| `badge` | A label from the merchant, or `null` |
+| `features` | What the plan includes |
 
-| Status | Description |
-|--------|-------------|
-| 404 | Product not found (invalid slug, inactive, or wrong store) |
+## Courses
 
-<Note>
-Products with status `3` (hidden/deleted) are excluded from this endpoint.
-</Note>
-
----
-
-## GET /products/{id}/variants
-
-Get subscription variants for a subscription product. Returns active variants sorted by display order.
-
-### Authentication
-
-None required.
-
-### Path Parameters
-
-| Parameter | Type | Description |
-|-----------|------|-------------|
-| id | integer | Product ID (must be a subscription-type product) |
-
-### Example Request
-
-<CodeGroup>
-```bash cURL
-curl "https://front.rmz.gg/api/products/101/variants"
-```
-
-```javascript JavaScript
-const response = await fetch("https://front.rmz.gg/api/products/101/variants");
-const data = await response.json();
-```
-
-```python Python
-response = requests.get("https://front.rmz.gg/api/products/101/variants")
-data = response.json()
-```
-
-```php PHP
-$response = Http::get("https://front.rmz.gg/api/products/101/variants");
-$data = $response->json();
-```
-</CodeGroup>
-
-### Response
-
-#### Success (200)
-
-The variants endpoint returns raw database fields (not the ProductResource format):
+A `course` product has `course` with its sections and lessons. Lesson content opens after the purchase. See [Courses](/storefront-api/courses).
 
 ```json
 {
-  "success": true,
-  "data": [
+  "id": 5,
+  "instructor": "Omar Khalid",
+  "level": "beginner",
+  "level_arabic": "مبتدئ",
+  "sections": [
     {
-      "id": 1,
-      "name": "Monthly Plan",
-      "description": "Access for one month",
-      "price": 49.99,
-      "duration_type": "month",
-      "duration_value": 1,
-      "features": "..."
-    },
-    {
-      "id": 2,
-      "name": "Annual Plan",
-      "description": "Access for one year",
-      "price": 399.99,
-      "duration_type": "year",
-      "duration_value": 1,
-      "features": "..."
+      "id": 9,
+      "title": "Getting started",
+      "description": "Set up your tools.",
+      "sort_index": 0,
+      "modules": [
+        {
+          "id": 17,
+          "title": "Install TypeScript",
+          "description": null,
+          "type": "media",
+          "sort_index": 0,
+          "duration_minutes": 0
+        },
+        {
+          "id": 18,
+          "title": "Your first types",
+          "description": null,
+          "type": "text",
+          "sort_index": 1,
+          "duration_minutes": 0
+        }
+      ]
     }
-  ]
+  ],
+  "total_modules": 2,
+  "estimated_duration": 0
 }
 ```
 
-#### Error Responses
+`duration_minutes` and `estimated_duration` are `0` today. Do not show them.
 
-| Status | Description |
-|--------|-------------|
-| 404 | Product not found or not a subscription type |
+## Get related products
 
----
+<div className="flex items-center gap-2 mb-4">
+  <span className="px-2 py-1 bg-green-100 text-green-800 rounded text-sm font-mono font-bold">GET</span>
+  <code>/products/{"{id}"}/related</code>
+</div>
 
-## GET /products/{id}/related
+Returns a random selection of active products from the same categories.
 
-Get products related to the specified product, based on shared categories.
+### Headers
 
-### Authentication
+| Header | Value | Required |
+|--------|-------|----------|
+| X-Public-Key | Your public key | Yes |
+| X-Timestamp | Current Unix time in seconds | Yes |
+| X-Secret-Key | Your secret key | Server calls |
+| Origin | A domain allowed for your key. Browsers add it. | Browser calls |
+| Accept | `application/json` | Yes |
 
-None required.
-
-### Path Parameters
+### Path parameters
 
 | Parameter | Type | Description |
 |-----------|------|-------------|
-| id | integer | Product ID |
+| `id` | integer | The product's id, not its slug |
 
-### Query Parameters
+### Query parameters
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| limit | integer | No | Number of related products (default: `8`) |
+| `limit` | integer | No | 1 to 20. Default: `8` |
 
-### Example Request
+### Example request
 
 <CodeGroup>
 ```bash cURL
-curl "https://front.rmz.gg/api/products/101/related?limit=4"
+curl "https://front.rmz.gg/api/products/106733/related?limit=1" \
+  -H "Accept: application/json" \
+  -H "X-Public-Key: YOUR_PUBLIC_KEY" \
+  -H "X-Secret-Key: YOUR_SECRET_KEY" \
+  -H "X-Timestamp: $(date +%s)"
 ```
 
 ```javascript JavaScript
-const response = await fetch("https://front.rmz.gg/api/products/101/related?limit=4");
+const response = await fetch("https://front.rmz.gg/api/products/106733/related?limit=1", {
+  headers: {
+    "Accept": "application/json",
+    "X-Public-Key": "YOUR_PUBLIC_KEY",
+    "X-Timestamp": Math.floor(Date.now() / 1000).toString()
+  }
+});
 const data = await response.json();
 ```
 
 ```python Python
-response = requests.get("https://front.rmz.gg/api/products/101/related", params={"limit": 4})
+import time
+import requests
+
+response = requests.get(
+    "https://front.rmz.gg/api/products/106733/related?limit=1",
+    headers={
+        "Accept": "application/json",
+        "X-Public-Key": "YOUR_PUBLIC_KEY",
+        "X-Secret-Key": "YOUR_SECRET_KEY",
+        "X-Timestamp": str(int(time.time())),
+    },
+)
 data = response.json()
 ```
 
-```php PHP
-$response = Http::get("https://front.rmz.gg/api/products/101/related", ["limit" => 4]);
+```php PHP (Laravel)
+use Illuminate\Support\Facades\Http;
+
+$response = Http::withHeaders([
+    "Accept" => "application/json",
+    "X-Public-Key" => "YOUR_PUBLIC_KEY",
+    "X-Secret-Key" => "YOUR_SECRET_KEY",
+    "X-Timestamp" => (string) time(),
+])->get("https://front.rmz.gg/api/products/106733/related?limit=1");
 $data = $response->json();
 ```
 </CodeGroup>
 
 ### Response
 
-#### Success (200)
-
-Returns the same `ProductResource` structure as `GET /products`. See [List Products](/storefront-api/products/list-products) for the full response schema.
-
 ```json
 {
   "success": true,
   "data": [
     {
-      "id": 102,
-      "name": "Standard Game Key",
+      "id": 106735,
+      "name": "Pro membership",
       "marketing_title": null,
-      "slug": "standard-game-key",
-      "description": "Standard game activation key",
-      "short_description": "Standard game activation key...",
-      "type": "code",
+      "slug": "pro-membership",
+      "description": "Members area access.",
+      "short_description": "Members area access....",
+      "type": "subscription",
       "status": 1,
       "is_featured": false,
       "is_noticeable": false,
-      "is_new": false,
+      "is_new": true,
       "is_discounted": false,
       "is_discount_expired": false,
-      "show_reviews": true,
+      "show_reviews": 1,
       "price": {
-        "original": 99.99,
-        "actual": 99.99,
+        "original": "0.00",
+        "actual": "0.00",
         "discount": null,
         "discount_expiry": null,
         "show_discount_countdown": false,
         "show_discount_savings": false,
         "savings_amount": 0,
-        "formatted": "99.99 ر.س",
-        "formatted_original": "99.99 ر.س",
+        "formatted": "0.00",
+        "formatted_original": "0.00",
         "discount_percentage": 0,
         "currency": "SAR"
       },
+      "bnpl": {
+        "enabled": false,
+        "currency": "SAR",
+        "providers": []
+      },
       "stock": {
-        "available": 25,
-        "unlimited": false,
-        "min_qty": 1,
-        "codes_count": 25,
+        "available": 10000,
+        "unlimited": null,
+        "min_qty": null,
+        "codes_count": 0,
         "is_in_stock": true
       },
       "sales": {
         "badge": null
       },
-      "image": {
-        "id": 2,
-        "url": "https://...",
-        "full_link": "https://...",
-        "path": "...",
-        "filename": "image.webp",
-        "alt_text": "Standard Game Key"
-      },
-      "categories": [],
+      "image": null,
+      "subscription_variants": [
+        {
+          "id": 8,
+          "price": "49.00",
+          "badge": null,
+          "duration": "monthly",
+          "duration_text": "شهر",
+          "duration_text_en": "1 Month",
+          "formatted_price": "49.00",
+          "features": []
+        },
+        {
+          "id": 9,
+          "price": "490.00",
+          "badge": "Best value",
+          "duration": "annually",
+          "duration_text": "سنه",
+          "duration_text_en": "1 Year",
+          "formatted_price": "490.00",
+          "features": []
+        }
+      ],
       "fields": null,
       "meta": null,
       "metadata": null,
+      "custom": [],
       "tags": null,
       "seo": {
         "meta_title": null,
         "meta_description": null,
         "meta_keywords": null
       },
-      "created_at": "2024-06-10T08:00:00.000000Z",
-      "updated_at": "2024-06-10T08:00:00.000000Z"
+      "created_at": "2026-12-30T03:58:06.000000Z",
+      "updated_at": "2026-12-30T03:58:06.000000Z"
     }
   ]
 }
 ```
 
-<Tip>
-Related products are randomly shuffled from products sharing the same categories. Results will vary between requests. Only the `image` relation is loaded for related products.
-</Tip>
+### Errors
 
-#### Error Responses
-
-| Status | Description |
-|--------|-------------|
-| 404 | Product not found |
+| Status | Cause |
+|--------|-------|
+| 401 | Wrong key, time or domain |
+| 404 | The product does not exist in this store |

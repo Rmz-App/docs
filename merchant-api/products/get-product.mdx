@@ -1,22 +1,27 @@
 ---
-title: Get Product
-description: Retrieve detailed information for a specific product.
+title: "Get product"
+description: "Retrieve one product with its codes, image, plans and categories."
 ---
 
-# Get Product
+import AuthBearerHeader from "/snippets/auth-bearer-header.mdx";
+import RmzPlusRequired from "/snippets/rmz-plus-required.mdx";
 
 <div className="flex items-center gap-2 mb-4">
   <span className="px-2 py-1 bg-green-100 text-green-800 rounded text-sm font-mono font-bold">GET</span>
   <code>/products/{"{id}"}</code>
 </div>
 
-Returns full details for a single product, including images, digital codes, subscription variants, and categories.
+Returns one product of your store, of any type and status.
 
-<Snippet file="rmz-plus-required.mdx" />
+<RmzPlusRequired />
+
+## Permission
+
+The API key needs the **Products: Read** permission (`products:read`) or **All permissions**. See [API key permissions](/merchant-api/overview#api-key-permissions).
 
 ## Authentication
 
-<Snippet file="auth-bearer-header.mdx" />
+<AuthBearerHeader />
 
 ## Headers
 
@@ -25,176 +30,240 @@ Returns full details for a single product, including images, digital codes, subs
 | `Authorization` | `Bearer YOUR_API_TOKEN` | Yes |
 | `Accept` | `application/json` | Recommended |
 
-## Path Parameters
+## Path parameters
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `id` | integer | Yes | The product ID |
 
-## Example Request
+## Example request
 
 <CodeGroup>
 ```bash cURL
-curl -X GET "https://merchant-api.rmz.gg/shawarma/products/101" \
-  -H "Authorization: Bearer YOUR_API_TOKEN"
+curl -X GET "https://merchant-api.rmz.gg/shawarma/products/106803" \
+  -H "Authorization: Bearer YOUR_API_TOKEN" \
+  -H "Accept: application/json"
 ```
 
 ```javascript JavaScript
-const response = await fetch("https://merchant-api.rmz.gg/shawarma/products/101", {
-  headers: { "Authorization": "Bearer YOUR_API_TOKEN" }
-});
-const product = await response.json();
+const response = await fetch(
+  "https://merchant-api.rmz.gg/shawarma/products/106803",
+  {
+    headers: {
+      Authorization: "Bearer YOUR_API_TOKEN",
+      Accept: "application/json"
+    }
+  }
+);
+const result = await response.json();
+
+console.log(response.status, result);
 ```
 
 ```python Python
 import requests
 
 response = requests.get(
-    "https://merchant-api.rmz.gg/shawarma/products/101",
-    headers={"Authorization": "Bearer YOUR_API_TOKEN"}
+    "https://merchant-api.rmz.gg/shawarma/products/106803",
+    headers={
+        "Authorization": "Bearer YOUR_API_TOKEN",
+        "Accept": "application/json"
+    }
 )
-product = response.json()
+result = response.json()
+
+print(response.status_code, result)
 ```
 
 ```php PHP
-$ch = curl_init("https://merchant-api.rmz.gg/shawarma/products/101");
+<?php
+
+$ch = curl_init("https://merchant-api.rmz.gg/shawarma/products/106803");
 curl_setopt($ch, CURLOPT_HTTPHEADER, [
-    "Authorization: Bearer YOUR_API_TOKEN"
+    "Authorization: Bearer YOUR_API_TOKEN",
+    "Accept: application/json"
 ]);
 curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-$response = json_decode(curl_exec($ch), true);
+$result = json_decode(curl_exec($ch), true);
+$status = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+
+print_r([$status, $result]);
 ```
 </CodeGroup>
 
-## Success Response
+## Success response
 
 ```json
 {
   "message": null,
   "data": {
-    "id": 101,
-    "store_id": 1,
-    "name": "Premium License",
-    "slug": "premium-license",
-    "type": "code",
-    "price": 49.99,
+    "id": 106803,
+    "name": "Logo design",
+    "slug": "logo-design",
+    "description": null,
+    "type": "service",
+    "trial_days": 0,
+    "cancel_behavior": "end_of_period",
+    "auto_renew_default": false,
+    "grace_period_days": 7,
+    "license_config": null,
+    "min_qty": null,
+    "purchase_count": null,
+    "max_purchase_count": null,
+    "stock": 5,
+    "has_variants": false,
+    "sku": null,
+    "weight": null,
+    "price": "250.00",
+    "cost_price": "0.00",
     "discount_price": null,
     "discount_expiry": null,
-    "description": "Premium software license key...",
     "status": 1,
-    "min_qty": 1,
-    "max_purchase_count": null,
-    "purchase_count": 15,
-    "fields": [],
+    "show_reviews": 1,
     "is_noticeable": false,
-    "license_config": null,
+    "fields": [
+      {
+        "type": "text",
+        "name": "Brand name",
+        "placeholder": "Example Coffee",
+        "required": true
+      },
+      {
+        "type": "select",
+        "name": "Delivery time",
+        "required": true,
+        "options": [
+          {
+            "name": "7 days",
+            "price": 0,
+            "cost": 0
+          },
+          {
+            "name": "2 days",
+            "price": 80,
+            "cost": 25
+          }
+        ]
+      }
+    ],
     "metadata": null,
+    "activation_info": "<p>We contact you within one working day.</p>",
+    "requires_manual_review": false,
+    "store_id": 1,
     "deleted_at": null,
-    "created_at": "2024-01-01T00:00:00.000000Z",
-    "updated_at": "2024-01-15T00:00:00.000000Z",
-    "actual_price": 49.99,
-    "current_stock": 25,
-    "is_new": false,
+    "created_at": "2026-12-30T04:07:57.000000Z",
+    "updated_at": "2026-12-30T04:07:57.000000Z",
+    "marketing_title": null,
+    "custom_data": null,
+    "tags": null,
+    "actual_price": "250.00",
+    "current_stock": 5,
+    "is_new": true,
     "is_discounted": false,
     "is_discount_expired": false,
     "show_discount_countdown": false,
     "show_discount_savings": false,
     "discount_savings_amount": 0,
-    "codes": [
-      {
-        "id": 301,
-        "code": "XXXX-XXXX-XXXX",
-        "order_product_id": null,
-        "product_id": 101,
-        "store_id": 1,
-        "deleted_at": null,
-        "created_at": "2024-01-01T00:00:00.000000Z",
-        "updated_at": "2024-01-01T00:00:00.000000Z"
-      }
-    ],
+    "codes": [],
     "image": {
-      "id": 201,
-      "model_type": "App\\Models\\StoreProduct",
-      "model_id": 101,
+      "id": 48215,
       "type": "main_product_image",
-      "file_name": "product-image.png",
-      "path": "products/images",
-      "metadata": null,
+      "model_type": "App\\Models\\StoreProduct",
+      "model_id": 106803,
+      "name": "product.png",
+      "file_name": "b9c38d56723902739e66b591ff01ba584feba2b4.png",
+      "path": "products/images/",
+      "mime_type": "image/png",
+      "metadata": { "uploader": "user" },
+      "size": 3689,
+      "added_by": 1,
       "deleted_at": null,
-      "created_at": "2024-01-01T00:00:00.000000Z",
-      "updated_at": "2024-01-01T00:00:00.000000Z",
-      "full_link": "https://cdn.rmz.gg/products/images/product-image.png"
+      "created_at": "2026-12-30T04:07:57.000000Z",
+      "updated_at": "2026-12-30T04:07:57.000000Z",
+      "full_link": "https://cdn.rmz.gg/products/images/b9c38d56723902739e66b591ff01ba584feba2b4.png"
     },
     "subscription_variants": [],
-    "categories": [
-      {
-        "id": 1,
-        "slug": "software",
-        "title": "Software",
-        "description": null,
-        "metadata": null,
-        "is_active": true,
-        "parent_id": null,
-        "store_id": 1,
-        "deleted_at": null,
-        "created_at": "2024-01-01T00:00:00.000000Z",
-        "updated_at": "2024-01-01T00:00:00.000000Z",
-        "sort_index": 1,
-        "pivot": {
-          "product_id": 101,
-          "category_id": 1
-        }
-      }
-    ]
+    "categories": []
   },
   "api": "rmz.shawarma",
-  "timestamp": 1699999999
+  "timestamp": 1798603681
 }
 ```
 
-## Response Fields
+## Response fields
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `id` | integer | Product ID |
-| `store_id` | integer | Store ID |
-| `name` | string | Product name |
-| `slug` | string | URL-friendly identifier |
-| `type` | string | Product type: `product`, `code`, `service`, `subscription`, `course`, `license` |
-| `price` | float | Display price |
-| `discount_price` | float/null | Discounted price if a discount is active |
-| `discount_expiry` | string/null | Discount expiry date |
-| `description` | string | Product description |
-| `status` | integer | Product status (1 = active, 3 = disabled) |
-| `min_qty` | integer | Minimum order quantity |
-| `max_purchase_count` | integer/null | Maximum total purchases allowed (`null` = unlimited) |
-| `purchase_count` | integer | Current total purchase count |
-| `fields` | array | Custom fields/options configured for the product |
-| `is_noticeable` | boolean | Whether the product accepts customer notes |
-| `license_config` | object/null | License configuration (for `license` type products) |
-| `metadata` | object/null | Product metadata including display settings |
-| `actual_price` | float | Computed selling price (discount price if active, otherwise regular price) |
-| `current_stock` | integer | Current available stock |
-| `is_new` | boolean | Whether the product was created in the last 12 hours |
-| `is_discounted` | boolean | Whether an active discount is currently applied |
-| `is_discount_expired` | boolean | Whether the discount has expired |
-| `show_discount_countdown` | boolean | Whether to show a discount countdown timer |
-| `show_discount_savings` | boolean | Whether to show discount savings amount |
-| `discount_savings_amount` | float | Amount saved with discount (0 if no active discount) |
-| `image` | object/null | Product image with `full_link` containing the full CDN URL |
-| `image.full_link` | string | Full CDN URL for the image |
-| `codes` | array | Available (unsold) digital codes (for `code` type products). Only codes where `order_product_id` is `null` are returned. |
-| `subscription_variants` | array | Subscription plans (for `subscription` type products). Each variant includes a `durationText` field with the Arabic duration label. |
-| `subscription_variants[].durationText` | string | Arabic label for the duration (e.g., "شهر", "سنه") |
-| `categories` | array | Assigned categories with pivot data |
+| `type` | string | `product`, `code`, `service`, `subscription`, `license`, `course` or `physical` |
+| `price`, `cost_price`, `discount_price` | string | Decimal strings with two digits, such as `"250.00"`. `discount_price` can be `null` |
+| `actual_price` | string | What the customer pays now: the sale price while it is valid, otherwise `price` |
+| `discount_expiry` | string/null | When the sale price ends, as `YYYY-MM-DD HH:MM:SS` |
+| `status` | integer | `1` active, `2` hidden but sold through its direct link, `3` not for sale |
+| `stock` | integer/null | The stock you set. `null` means unlimited. A product with variants has its stock on each variant instead |
+| `current_stock` | integer | Units that can be sold now. For type `code`, the number of unsold codes. For other types, `10000` means unlimited |
+| `purchase_count` | integer/null | Times the product was bought |
+| `min_qty` | integer/null | Smallest quantity per order |
+| `max_purchase_count` | integer/null | Total number of sales allowed |
+| `trial_days`, `cancel_behavior`, `auto_renew_default`, `grace_period_days` | mixed | Subscription settings. They hold default values for other types |
+| `license_config` | object/null | License settings. Contains the secret `encryption_key` when encrypted responses are on |
+| `has_variants`, `sku`, `weight` | mixed | Used by physical products |
+| `fields` | object[]/null | Questions the customer answers. `options[].cost` is your cost and appears only on this endpoint |
+| `metadata` | object/null | Display settings, and related product IDs under `related` |
+| `custom_data` | object/null | Values of the custom fields your store defines for products |
+| `is_new` | boolean | `true` for the first 12 hours after creation |
+| `is_discounted`, `is_discount_expired` | boolean | State of the sale price |
+| `show_discount_countdown`, `show_discount_savings`, `discount_savings_amount` | mixed | What the product page shows about the sale |
+| `codes` | object[] | The unsold codes. Sold codes are not listed. Find them in the [order](/merchant-api/orders/get-order) |
+| `image` | object/null | The main image. `full_link` is its URL |
+| `subscription_variants` | object[] | Plans of a subscription or license. Use `id` as `variant_id` in a [checkout session](/merchant-api/subscriptions/create-checkout-session) |
+| `categories` | object[] | Categories the product is in |
+| `deleted_at` | null | Always `null` here. Deleted products return `404` |
 
-<Note>
-  The `codes` array only includes unsold codes (where `order_product_id` is null). For security, ensure you do not expose this data to end users in client-side applications.
-</Note>
+A subscription product returns its plans like this. `durationText` is the period in Arabic.
 
-## Error Responses
+```json
+{
+  "subscription_variants": [
+    {
+      "id": 1501,
+      "duration": "monthly",
+      "price": "59.00",
+      "badge": null,
+      "cost": null,
+      "store_product_id": 106804,
+      "deleted_at": null,
+      "created_at": "2026-12-30T04:07:57.000000Z",
+      "updated_at": "2026-12-30T04:07:57.000000Z",
+      "durationText": "شهر"
+    },
+    {
+      "id": 1502,
+      "duration": "annually",
+      "price": "590.00",
+      "badge": "2 months free",
+      "cost": null,
+      "store_product_id": 106804,
+      "deleted_at": null,
+      "created_at": "2026-12-30T04:07:57.000000Z",
+      "updated_at": "2026-12-30T04:07:57.000000Z",
+      "durationText": "سنه"
+    }
+  ]
+}
+```
 
-| Code | Description |
-|------|-------------|
-| `401` | Unauthorized — invalid or missing token |
-| `404` | Product not found |
+The response does not include files, gallery images, benefits, SEO text, plan features or course content.
+
+<Warning>
+  This response holds unsold codes and your costs. Call it only from your server.
+</Warning>
+
+## Error responses
+
+| Code | Message | Cause |
+|------|---------|-------|
+| `400` | Your plan does not have the API Feature, please upgrade through https://app.rmz.gg/platform/pricing | The store is not on a plan with API access |
+| `401` | Unauthenticated. | The key is missing, wrong or revoked |
+| `403` | مفتاح الـ API لا يملك صلاحية read لهذا المورد | "The API key does not have the read permission for this resource". `data.required_scope` is `products:read` |
+| `404` | Names the missing record | No product with this ID in your store |
+| `429` | Too Many Attempts. | You passed a [rate limit](/merchant-api/overview#rate-limits). Wait a minute, then retry |

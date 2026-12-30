@@ -1,0 +1,94 @@
+---
+title: "Embed attributes"
+description: "Every data attribute of the embed script, with its values and defaults."
+---
+
+You control a block with `data-rmz-*` attributes on its element. Only the key and the product are required.
+
+```html
+<div data-rmz-type="card"
+     data-rmz-product="123"
+     data-rmz-key="rmz_pk_YOUR_KEY"
+     data-rmz-color="#0f766e"
+     data-rmz-theme="auto"
+     data-rmz-corners="medium"
+     data-rmz-text="Get yours"
+     data-rmz-lang="en"></div>
+```
+
+## What to sell
+
+| Attribute | Used by | Description |
+|-----------|---------|-------------|
+| `data-rmz-type` | All | `button`, `card`, `grid` or `checkout`. Without it, the element is [your own button](/embed-api/overview#your-own-button). |
+| `data-rmz-key` | All | Your store's public key. **Required.** |
+| `data-rmz-product` | `button`, `card`, `checkout`, your own button | The product's number. |
+| `data-rmz-products` | `grid` | Product numbers with commas, up to 24. They show in this order. |
+| `data-rmz-category` | `grid` | A category's number, instead of `data-rmz-products`. Shows its newest 24 products. |
+
+Hidden and deleted products don't show in a grid. A sold-out product shows "Sold out" in place of its button.
+
+## Look
+
+| Attribute | Values | Default | Description |
+|-----------|--------|---------|-------------|
+| `data-rmz-color` | `#rgb` or `#rrggbb` | `#4820d6` | The main colour of the button and the checkout. Text on it turns light or dark by itself. |
+| `data-rmz-theme` | `light`, `dark`, `auto` | `light` | `auto` follows the background of your page behind the block. |
+| `data-rmz-style` | `filled`, `outline`, `soft` | `filled` | The button's style. |
+| `data-rmz-corners` | `round`, `medium`, `sharp` | `round` | The corners of the button, card and checkout. |
+| `data-rmz-text` | Text | `Buy now`, or `اشترِ الآن` in Arabic | The button's text. Keep it under 40 characters. |
+| `data-rmz-lang` | `ar`, `en` | The store's language | The language and direction of the block and the checkout. Product names stay as you wrote them. |
+
+A value outside the list is ignored and the default applies.
+
+## Cards and grids
+
+| Attribute | Values | Default | Description |
+|-----------|--------|---------|-------------|
+| `data-rmz-show` | A list with commas: `image`, `price`, `description`, `payments`. Or `none`. | `image,price,payments` | What shows besides the name and button. |
+| `data-rmz-layout` | `row`, `column` | `column` | For a card. `row` puts the image beside the text. |
+| `data-rmz-columns` | `2`, `3`, `4` | `3` | For a grid. Narrow screens show fewer. |
+
+- `payments` shows the logos of your payment methods. It works on cards and buttons, not on the products of a grid.
+- A button shows only itself by default. Add `data-rmz-show="payments"` for the logos under it.
+- A product with plans or options at different prices shows "From" and the lowest price. When the lowest price is `0`, it shows "Free".
+
+```html
+<div data-rmz-type="card"
+     data-rmz-product="123"
+     data-rmz-layout="row"
+     data-rmz-show="image,price,description"
+     data-rmz-key="rmz_pk_YOUR_KEY"></div>
+```
+
+## More options with data-rmz-config
+
+`data-rmz-config` takes JSON and controls the checkout itself.
+
+```html
+<div data-rmz-type="checkout"
+     data-rmz-product="123"
+     data-rmz-key="rmz_pk_YOUR_KEY"
+     data-rmz-config='{"quantity": 2, "coupon": "WELCOME10", "customer": {"firstName": "Sara", "phone": "551234567", "countryCode": "966"}}'></div>
+```
+
+| Option | Type | Description |
+|--------|------|-------------|
+| `quantity` | number | The first quantity. |
+| `hideQuantity` | boolean | `true` hides the quantity. |
+| `coupon` | string | A coupon of your store, applied by itself. If it no longer works, the normal price shows. |
+| `hideCoupon` | boolean | `true` hides the coupon field. |
+| `customer` | object | Details you already know: `firstName`, `lastName`, `email`, `phone`, `countryCode`. |
+| `lockCustomer` | boolean | `true` stops the customer from changing those details. |
+| `lockEmail` | boolean | `true` locks the email only. |
+| `backgroundColor` | string | The checkout's background, as `#rrggbb`. |
+| `textColor` | string | The checkout's text, as `#rrggbb`. |
+| `borderColor` | string | The checkout's borders, as `#rrggbb`. |
+
+Send `phone` without the country code, and `countryCode` as digits such as `966`.
+
+<Warning>
+  Write the JSON between single quotes, or replace `"` with `&quot;` inside double quotes. If you fill it with a visitor's details, escape them for HTML first. JSON that can't be read is ignored, and the console shows `BAD_CONFIG`.
+</Warning>
+
+Filling in a customer's details only saves typing. The customer still confirms their phone with a code. Someone who already signed in on this page goes on with that account.

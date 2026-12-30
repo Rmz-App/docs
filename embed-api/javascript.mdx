@@ -1,0 +1,147 @@
+---
+title: "Embed JavaScript API"
+description: "Open the checkout from code, listen to events, and use the embed in single-page apps."
+---
+
+The script adds one object, `window.RMZEmbed`, and sends events on `document`.
+
+## Methods
+
+| Method | Description |
+|--------|-------------|
+| `RMZEmbed.open(productId, options)` | Opens the purchase window. |
+| `RMZEmbed.close()` | Closes the open window. |
+| `RMZEmbed.refresh(element)` | Draws a block again after you change its attributes. |
+| `RMZEmbed.version` | The script's version, such as `2.0.0`. |
+
+### Open the checkout
+
+```javascript
+RMZEmbed.open(123, {
+  key: 'rmz_pk_YOUR_KEY',
+  theme: 'light',
+  lang: 'en',
+  config: { quantity: 2 }
+});
+```
+
+| Option | Type | Required | Description |
+|--------|------|----------|-------------|
+| `key` | string | Yes | Your public key |
+| `theme` | string | No | `light`, `dark` or `auto` |
+| `lang` | string | No | `ar` or `en`. Defaults to the store's language. |
+| `config` | object | No | The same options as [`data-rmz-config`](/embed-api/attributes#more-options-with-data-rmz-config) |
+
+The script loads with `async`, so `RMZEmbed` may not exist yet when your own code runs. Call it from a click, or after the script's `load` event.
+
+### Change a block
+
+```javascript
+const block = document.querySelector('#product');
+block.setAttribute('data-rmz-product', '124');
+RMZEmbed.refresh(block);
+```
+
+## Events
+
+| Event | `event.detail` | When |
+|-------|----------------|------|
+| `rmz:modal:open` | `productId` | The purchase window opened |
+| `rmz:modal:close` | `productId` | The purchase window closed |
+| `rmz:checkout:complete` | `orderId`, `success`, `completed` | An order was placed |
+| `rmz:checkout:error` | `message`, `code` | The checkout can't be used on this page |
+
+```javascript
+document.addEventListener('rmz:checkout:complete', (event) => {
+  const { orderId, completed } = event.detail;
+  console.log(orderId, completed ? 'completed' : 'waiting for review');
+});
+```
+
+```json
+{
+  "orderId": "88",
+  "success": true,
+  "completed": true
+}
+```
+
+- `orderId` is a string.
+- `completed` is `false` when the order waits for the store, such as a bank transfer.
+- `productId` is a string when the visitor pressed [your own button](/embed-api/overview#your-own-button), and a number for the other types.
+- `code` is one of the [console codes](/embed-api/security#console-messages).
+
+<Warning>
+  Use events for the page only, such as a thank-you message. A visitor can fake a browser event. To deliver something from your own server, use [webhooks](/webhooks/overview).
+</Warning>
+
+## Single-page apps
+
+Load the script once in your main layout. Blocks you add to the page later are found by themselves, so there is nothing to call after navigation. Don't put anything inside the element: the script fills it.
+
+<CodeGroup>
+
+```jsx React
+import { useEffect } from 'react';
+
+export function ProductCard({ productId }) {
+  useEffect(() => {
+    const src = 'https://embed-js.rmz.gg/rmz-embed.js';
+    if (document.querySelector(`script[src="${src}"]`)) return;
+    const script = document.createElement('script');
+    script.src = src;
+    script.async = true;
+    document.body.appendChild(script);
+  }, []);
+
+  return (
+    <div
+      key={productId}
+      data-rmz-type="card"
+      data-rmz-product={productId}
+      data-rmz-key="rmz_pk_YOUR_KEY"
+    />
+  );
+}
+```
+
+```jsx Next.js
+// app/layout.jsx
+import Script from 'next/script';
+
+export default function RootLayout({ children }) {
+  return (
+    <html lang="en">
+      <body>
+        {children}
+        <Script src="https://embed-js.rmz.gg/rmz-embed.js" strategy="afterInteractive" />
+      </body>
+    </html>
+  );
+}
+```
+
+```vue Vue
+<script setup>
+defineProps({ productId: { type: Number, required: true } });
+</script>
+
+<template>
+  <div
+    :key="productId"
+    data-rmz-type="card"
+    :data-rmz-product="productId"
+    data-rmz-key="rmz_pk_YOUR_KEY"
+  ></div>
+</template>
+```
+
+</CodeGroup>
+
+The `key` on the element makes the framework create a new block when the product changes. You can call `RMZEmbed.refresh(element)` instead. In Vue, load the script once in `index.html`.
+
+## The purchase window
+
+- It closes with the close button, the Escape key, or a press outside it. On phones it opens as a sheet from the bottom.
+- If the checkout doesn't load within 12 seconds, the window offers a link that opens it in a new page.
+- Inside a small frame, as some site builders use, the button opens the [plain link](/embed-api/overview#plain-link) in a new tab.

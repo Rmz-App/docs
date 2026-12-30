@@ -1,625 +1,763 @@
 ---
-title: "Webhook Events"
-description: "All webhook event types available in RMZ and what triggers them."
+title: "Webhook events"
+description: "All 13 webhook events, when RMZ sends each one, and a real payload for each."
 ---
-
-RMZ supports webhook event types for orders and subscriptions. Each webhook you create listens for a single event type.
-
-## Available Events
-
-| Event | Trigger |
-|-------|---------|
-| `order.created` | A new order is placed in your store (after successful payment or for free orders) |
-| `order.status.changed` | An order's status is updated (e.g., from pending to completed, or completed to cancelled) |
-| `subscription.created` | A new subscription is created for a customer |
-| `subscription.activated` | A subscription transitions from trialing to active |
-| `subscription.renewed` | A subscription is successfully renewed with payment |
-| `subscription.renewal_failed` | An auto-renewal payment attempt failed |
-| `subscription.past_due` | A subscription enters the past due state after a failed payment |
-| `subscription.expired` | A subscription has expired (terminal state) |
-| `subscription.canceled` | A subscription has been canceled |
-| `subscription.paused` | A subscription has been paused (auto-renewal stops, access retained until period end) |
-| `subscription.unpaused` | A paused subscription has been resumed (period extended by remaining days) |
-| `subscription.resumed` | A canceled subscription has been resumed before the period ended |
-| `subscription.updated` | A subscription has been updated (variant change, extension, etc.) |
 
 <Note>
-  Every subscription webhook payload includes an `external_customer_id` field at `data.subscription.external_customer_id`. This is the identifier the merchant supplied when creating the checkout session — use it to correlate incoming webhooks back to your own user records. The value is `null` if it was not set at checkout, but the key is always present.
+  Webhooks need the **RMZ+** plan. Manage them in your [dashboard](https://app.rmz.gg) under **Settings > API & webhooks**.
 </Note>
 
----
+| Event | When |
+|-------|------|
+| `order.created` | An order was placed |
+| `order.status.changed` | An order moved to another status |
+| `subscription.created` | A subscription started |
+| `subscription.activated` | A trial that was already paid for moved to its paid period |
+| `subscription.renewed` | A new period started, after an automatic charge or a payment the customer made. Also sent when a free trial ends and the first charge succeeds |
+| `subscription.renewal_failed` | A renewal charge failed, and RMZ will try again |
+| `subscription.past_due` | A renewal is due and not paid |
+| `subscription.expired` | The third charge failed, so the subscription ended |
+| `subscription.canceled` | The subscription was canceled, or its automatic renewal was stopped |
+| `subscription.updated` | The period was extended |
+| `subscription.resumed` | A canceled subscription was resumed before its period ended |
+| `subscription.paused` | The subscription was paused |
+| `subscription.unpaused` | A paused subscription continues |
 
-## order.created
+<Warning>
+  Not every subscription that ends sends an event. One without a saved card, including a free trial, usually ends silently, and so does one that was canceled for the end of its period. Store `current_period_end` and close access when it passes, or check with [Look up subscriptions](/merchant-api/subscriptions/lookup-subscriptions).
+</Warning>
 
-Fired when a customer successfully places an order. This includes orders from all sources: the storefront, embed checkout, and the Storefront API.
+A webhook set to all events also gets events RMZ adds later. Answer `2xx` to an event you don't know, and ignore it.
 
-**Common use cases:**
-- Send a custom notification (Slack, Telegram, email)
-- Sync the order to an external system (CRM, ERP, accounting)
-- Trigger a fulfillment workflow
-- Update inventory in an external system
-- Log the sale for analytics
+## Order events
 
-**Payload:** Contains the full order object including customer, items, transaction details, and status history. See [Payload Format](/webhooks/payload-format) for the complete structure.
+The two order samples are real, but shortened: a payload carries more fields. [Payload format](/webhooks/payload-format) explains the ones to use.
 
----
+### order.created
 
-## order.status.changed
+An order was placed: in your store, through the embed, through the API, or added by hand.
 
-Fired when an order's status changes after the initial creation. This event is not triggered for the first status (order creation) — only for subsequent status updates.
+An automatic subscription renewal doesn't send it. Use [`subscription.renewed`](#subscription-events) for those.
 
-**Common use cases:**
-- Notify customers of shipping or delivery updates via your own channels
-- Update external dashboards or reporting tools
-- Trigger post-purchase workflows (e.g., send a review request after completion)
-- Sync order status with third-party fulfillment systems
+<Warning>
+  A new order is not always completed. A bank transfer arrives with status `2` and waits for your review, and so does a product you chose to review by hand. Deliver only when `status.status` is `4`.
+</Warning>
 
-**Payload:** Contains the same full order object as `order.created`, reflecting the current state of the order after the status change. The `statuses` array includes the complete status history.
+```json
+{
+  "event": "order.created",
+  "event_id": "6f147ca8-c435-4c71-956b-2bdd5d53caba",
+  "data": {
+    "id": 80,
+    "total": "179.10",
+    "tax_rate": "0.00",
+    "tax_amount": "0.00",
+    "prices_include_tax": true,
+    "tax_country_code": null,
+    "tax_registration_number": null,
+    "discount_amount": "19.90",
+    "balance_paid": "0.00",
+    "cost": "216.91",
+    "current_status": 4,
+    "source": "embed",
+    "customer_note": null,
+    "meta": null,
+    "coupon_id": 6,
+    "customer_id": 29,
+    "store_id": 9,
+    "created_at": "2026-12-30T04:03:41.000000Z",
+    "updated_at": "2026-12-30T04:03:41.000000Z",
+    "shipping_amount": "0.00",
+    "shipping_method": null,
+    "transaction": {
+      "id": 1,
+      "deserved": "169.14",
+      "platform_fees": "9.96",
+      "total": "179.10",
+      "order_id": 80,
+      "created_at": "2026-12-30T04:03:41.000000Z",
+      "payment_method": "dokanpay",
+      "is_by_platform": 1
+    },
+    "items": [
+      {
+        "id": 76,
+        "quantity": 1,
+        "item_id": 9,
+        "variant_id": null,
+        "price": "199.00",
+        "fields": [],
+        "notes": "Please gift wrap it.",
+        "order_id": 80,
+        "created_at": "2026-12-30T04:03:41.000000Z",
+        "updated_at": "2026-12-30T04:03:41.000000Z",
+        "variant_options": null,
+        "variant_sku": null,
+        "custom_fields": [],
+        "product_name": "Wireless headphones",
+        "product_sku": null,
+        "item": {
+          "id": 9,
+          "name": "Wireless headphones",
+          "slug": "p0",
+          "type": "product",
+          "stock": 49,
+          "sku": null,
+          "price": "250.00",
+          "discount_price": "199.00",
+          "metadata": null,
+          "actual_price": "199.00"
+        }
+      }
+    ],
+    "customer": {
+      "id": 29,
+      "firstName": "Sara",
+      "lastName": "Ahmed",
+      "email": "sara@example.com",
+      "country_code": 966,
+      "phone": "551234567",
+      "store_id": 9,
+      "created_at": "2026-12-30T04:02:53.000000Z",
+      "updated_at": "2026-12-30T04:02:53.000000Z"
+    },
+    "status": {
+      "id": 76,
+      "reason": null,
+      "status": 4,
+      "created_at": "2026-12-30T04:03:41.000000Z",
+      "updated_at": "2026-12-30T04:03:41.000000Z",
+      "human_format": {
+        "text": "مكتمل",
+        "date_normal": "Wed, Dec 30, 2026 7:03 AM"
+      }
+    },
+    "statuses": [
+      {
+        "id": 76,
+        "reason": null,
+        "status": 4,
+        "created_at": "2026-12-30T04:03:41.000000Z",
+        "updated_at": "2026-12-30T04:03:41.000000Z",
+        "human_format": {
+          "text": "مكتمل",
+          "date_normal": "Wed, Dec 30, 2026 7:03 AM"
+        }
+      }
+    ]
+  }
+}
+```
 
-### Order Status Values
+### order.status.changed
 
-The `status` field in the payload corresponds to these values:
+An order moved to another status, by you, by the API or by RMZ. The first status of an order doesn't send it: that one is in `order.created`.
 
-| Status | Meaning |
-|--------|---------|
-| 1 | Waiting for Payment |
-| 2 | Under Review |
-| 3 | Processing |
-| 4 | Completed |
-| 5 | Cancelled |
-| 6 | Refunded |
+This is the bank transfer order from review (`2`) to completed (`4`):
 
-<Tip>
-  Use the `statuses` array in the payload to see the full history of status changes for an order, including timestamps for each transition.
-</Tip>
+```json
+{
+  "event": "order.status.changed",
+  "event_id": "status:80",
+  "data": {
+    "id": 81,
+    "total": "599.00",
+    "tax_rate": "0.00",
+    "tax_amount": "0.00",
+    "prices_include_tax": true,
+    "tax_country_code": null,
+    "tax_registration_number": null,
+    "discount_amount": "0.00",
+    "balance_paid": "0.00",
+    "cost": "431.84",
+    "current_status": 2,
+    "source": "embed",
+    "customer_note": null,
+    "meta": {
+      "fulfilled_at": "2026-12-30T07:03:49+03:00"
+    },
+    "coupon_id": null,
+    "customer_id": 29,
+    "store_id": 9,
+    "created_at": "2026-12-30T04:03:42.000000Z",
+    "updated_at": "2026-12-30T04:03:49.000000Z",
+    "shipping_amount": "0.00",
+    "shipping_method": null,
+    "customer": {
+      "id": 29,
+      "firstName": "Sara",
+      "lastName": "Ahmed",
+      "email": "sara@example.com",
+      "country_code": 966,
+      "phone": "551234567",
+      "store_id": 9,
+      "created_at": "2026-12-30T04:02:53.000000Z",
+      "updated_at": "2026-12-30T04:02:53.000000Z"
+    },
+    "items": [
+      {
+        "id": 77,
+        "quantity": 1,
+        "item_id": 10,
+        "variant_id": null,
+        "price": "599.00",
+        "fields": [],
+        "notes": null,
+        "order_id": 81,
+        "created_at": "2026-12-30T04:03:42.000000Z",
+        "updated_at": "2026-12-30T04:03:42.000000Z",
+        "variant_options": null,
+        "variant_sku": null,
+        "custom_fields": [],
+        "product_name": "Smart watch",
+        "product_sku": null,
+        "item": {
+          "id": 10,
+          "name": "Smart watch",
+          "slug": "p1",
+          "type": "product",
+          "stock": null,
+          "sku": null,
+          "price": "599.00",
+          "discount_price": null,
+          "metadata": null,
+          "actual_price": "599.00"
+        }
+      }
+    ],
+    "transaction": {
+      "id": 2,
+      "deserved": "599.00",
+      "platform_fees": "0.00",
+      "total": "599.00",
+      "order_id": 81,
+      "created_at": "2026-12-30T04:03:42.000000Z",
+      "payment_method": "bank",
+      "is_by_platform": 0
+    },
+    "status": {
+      "id": 80,
+      "reason": null,
+      "status": 4,
+      "created_at": "2026-12-30T04:03:49.000000Z",
+      "updated_at": "2026-12-30T04:03:49.000000Z",
+      "human_format": {
+        "text": "مكتمل",
+        "date_normal": "Wed, Dec 30, 2026 7:03 AM"
+      }
+    },
+    "statuses": [
+      {
+        "id": 80,
+        "reason": null,
+        "status": 4,
+        "created_at": "2026-12-30T04:03:49.000000Z",
+        "updated_at": "2026-12-30T04:03:49.000000Z",
+        "human_format": {
+          "text": "مكتمل",
+          "date_normal": "Wed, Dec 30, 2026 7:03 AM"
+        }
+      },
+      {
+        "id": 77,
+        "reason": null,
+        "status": 2,
+        "created_at": "2026-12-30T04:03:42.000000Z",
+        "updated_at": "2026-12-30T04:03:42.000000Z",
+        "human_format": {
+          "text": "قيد المراجعة",
+          "date_normal": "Wed, Dec 30, 2026 7:03 AM"
+        }
+      }
+    ]
+  }
+}
+```
 
----
+- `status.status` is the new status.
+- `statuses` is the full history, newest first.
 
-## subscription.created
+<Warning>
+  In this event `current_status` still holds the status **before** the change, as you see above: `2`, while the order is now `4`. Always read `status.status`.
+</Warning>
 
-Fired when a new subscription is created for a customer, either through a storefront purchase or via the Merchant API checkout session.
+An order that is paid by card and completes at once sends only `order.created`, with `status.status` `4`. To deliver from your server, handle both events and check for `4`.
 
-**Common use cases:**
-- Provision access to a service or SaaS product
-- Send a welcome email to the new subscriber
-- Sync the subscription to your billing system
-- Log the event for analytics
+## Subscription events
 
-**Payload example:**
+All of them carry the same `subscription` object. Some add fields next to it.
+
+### subscription.created
+
+A subscription started: a customer bought a plan. `status` is `active`, or `trialing` for a free trial.
 
 ```json
 {
   "event": "subscription.created",
-  "event_id": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+  "event_id": "230b8079-340c-4dc9-a959-7f0745413ee2",
   "data": {
     "subscription": {
-      "id": 501,
+      "id": 18,
       "status": "active",
-      "external_customer_id": "usr_abc123",
-      "product_id": 102,
-      "product_name": "Pro Plan",
+      "external_customer_id": "user_8f2c1a",
+      "product_id": 23,
+      "product_name": "Pro plan",
       "variant": {
-        "id": 15,
-        "price": 49,
+        "id": 3,
+        "price": "49.00",
         "duration": "monthly"
       },
       "duration": "monthly",
-      "current_period_start": "2025-06-01T00:00:00.000000Z",
-      "current_period_end": "2025-07-01T00:00:00.000000Z",
+      "current_period_start": "2026-11-15T14:30:00+03:00",
+      "current_period_end": "2026-12-15T14:30:00+03:00",
       "auto_renew": true,
-      "metadata": {
-        "external_user_id": "usr_abc123"
-      },
+      "metadata": null,
       "customer": {
-        "id": 123,
-        "email": "ahmed@example.com",
-        "name": "Ahmed Ali"
+        "id": 29,
+        "email": "sara@example.com",
+        "name": "Sara Ahmed"
       }
     }
   }
 }
 ```
 
----
+### subscription.activated
 
-## subscription.activated
+A trial that was already paid for moved to its paid period.
 
-Fired when a subscription transitions from `trialing` to `active`, typically after a successful first payment at the end of a trial period.
-
-**Common use cases:**
-- Upgrade the customer from trial to full access
-- Trigger a billing confirmation notification
-- Update your CRM with the activation date
-
-**Payload example:**
+You rarely get this event. When a free trial ends and RMZ charges the card, you get [`subscription.renewed`](#subscription-renewed).
 
 ```json
 {
   "event": "subscription.activated",
-  "event_id": "b2c3d4e5-f6a7-8901-bcde-f12345678901",
+  "event_id": "c6ab02d5-9136-41fa-9130-b63935450d60",
   "data": {
     "subscription": {
-      "id": 501,
+      "id": 11,
       "status": "active",
-      "external_customer_id": "usr_abc123",
-      "product_id": 102,
-      "product_name": "Pro Plan",
+      "external_customer_id": null,
+      "product_id": 23,
+      "product_name": "Pro plan",
       "variant": {
-        "id": 15,
-        "price": 49,
+        "id": 3,
+        "price": "49.00",
         "duration": "monthly"
       },
       "duration": "monthly",
-      "current_period_start": "2025-06-15T00:00:00.000000Z",
-      "current_period_end": "2025-07-15T00:00:00.000000Z",
+      "current_period_start": "2026-12-30T07:04:29+03:00",
+      "current_period_end": "2027-01-30T07:04:29+03:00",
       "auto_renew": true,
       "metadata": {
-        "external_user_id": "usr_abc123"
+        "first_period_paid": true
       },
       "customer": {
-        "id": 123,
-        "email": "ahmed@example.com",
-        "name": "Ahmed Ali"
+        "id": 29,
+        "email": "sara@example.com",
+        "name": "Sara Ahmed"
       }
     }
   }
 }
 ```
 
----
+### subscription.renewed
 
-## subscription.renewed
-
-Fired when a subscription is successfully renewed with a payment charge.
-
-**Common use cases:**
-- Send a payment receipt to the customer
-- Log the renewal for accounting
-- Extend access in your external system
-
-**Payload example:**
+A new period started, after an automatic charge or a payment the customer made.
 
 ```json
 {
   "event": "subscription.renewed",
-  "event_id": "c3d4e5f6-a7b8-9012-cdef-123456789012",
+  "event_id": "8f730972-97d8-4c44-a76e-55d82616ab62",
   "data": {
     "subscription": {
-      "id": 501,
+      "id": 12,
       "status": "active",
-      "external_customer_id": "usr_abc123",
-      "product_id": 102,
-      "product_name": "Pro Plan",
+      "external_customer_id": "user_8f2c1a",
+      "product_id": 23,
+      "product_name": "Pro plan",
       "variant": {
-        "id": 15,
-        "price": 49,
+        "id": 3,
+        "price": "49.00",
         "duration": "monthly"
       },
       "duration": "monthly",
-      "current_period_start": "2025-07-01T00:00:00.000000Z",
-      "current_period_end": "2025-08-01T00:00:00.000000Z",
+      "current_period_start": "2026-12-15T14:30:00+03:00",
+      "current_period_end": "2027-01-15T14:30:00+03:00",
       "auto_renew": true,
-      "metadata": {
-        "external_user_id": "usr_abc123"
-      },
+      "metadata": null,
       "customer": {
-        "id": 123,
-        "email": "ahmed@example.com",
-        "name": "Ahmed Ali"
+        "id": 29,
+        "email": "sara@example.com",
+        "name": "Sara Ahmed"
       }
     }
   }
 }
 ```
 
----
+`current_period_start` and `current_period_end` are the new period.
 
-## subscription.renewal_failed
+### subscription.renewal_failed
 
-Fired when an auto-renewal payment attempt fails. The subscription may be retried automatically.
-
-**Common use cases:**
-- Notify the customer to update their payment method
-- Send a dunning email sequence
-- Log the failure for monitoring
-
-**Payload example:**
+A renewal charge failed, and RMZ will try again.
 
 ```json
 {
   "event": "subscription.renewal_failed",
-  "event_id": "d4e5f6a7-b8c9-0123-defa-234567890123",
+  "event_id": "da76fba5-c062-40b7-8b07-8e45206c62ae",
   "data": {
     "subscription": {
-      "id": 501,
+      "id": 23,
       "status": "past_due",
-      "external_customer_id": "usr_abc123",
-      "product_id": 102,
-      "product_name": "Pro Plan",
+      "external_customer_id": "user_8f2c1a",
+      "product_id": 23,
+      "product_name": "Pro plan",
       "variant": {
-        "id": 15,
-        "price": 49,
+        "id": 3,
+        "price": "49.00",
         "duration": "monthly"
       },
       "duration": "monthly",
-      "current_period_start": "2025-06-01T00:00:00.000000Z",
-      "current_period_end": "2025-07-01T00:00:00.000000Z",
+      "current_period_start": "2026-11-15T14:30:00+03:00",
+      "current_period_end": "2026-12-15T14:30:00+03:00",
       "auto_renew": true,
-      "metadata": {
-        "external_user_id": "usr_abc123"
-      },
+      "metadata": null,
       "customer": {
-        "id": 123,
-        "email": "ahmed@example.com",
-        "name": "Ahmed Ali"
+        "id": 29,
+        "email": "sara@example.com",
+        "name": "Sara Ahmed"
       }
-    }
+    },
+    "attempt_number": 1,
+    "failure_reason": "insufficient_funds",
+    "next_retry_at": "2026-12-16T14:30:00+03:00"
   }
 }
 ```
 
----
+| Extra field | Type | Description |
+|-------------|------|-------------|
+| `attempt_number` | integer | How many charges have failed, from 1. A retry that the customer starts in the billing portal counts too |
+| `failure_reason` | string | Why the charge failed |
+| `next_retry_at` | string | When RMZ tries again |
 
-## subscription.past_due
+RMZ tries again 1 day after the first failure, then 2 days after the second. If the third charge fails too, you get only `subscription.expired`.
 
-Fired when a subscription enters the `past_due` state after the first failed payment attempt.
+### subscription.past_due
 
-**Common use cases:**
-- Trigger a dunning workflow
-- Display a warning banner in your application
-- Downgrade the customer to a limited access tier
-
-**Payload example:**
+A renewal is due and not paid. Sent once, with the first failure, not with every attempt.
 
 ```json
 {
   "event": "subscription.past_due",
-  "event_id": "e5f6a7b8-c9d0-1234-efab-345678901234",
+  "event_id": "4a870e71-a04f-43ba-9dd9-9f3f59fc62fd",
   "data": {
     "subscription": {
-      "id": 501,
+      "id": 23,
       "status": "past_due",
-      "external_customer_id": "usr_abc123",
-      "product_id": 102,
-      "product_name": "Pro Plan",
+      "external_customer_id": "user_8f2c1a",
+      "product_id": 23,
+      "product_name": "Pro plan",
       "variant": {
-        "id": 15,
-        "price": 49,
+        "id": 3,
+        "price": "49.00",
         "duration": "monthly"
       },
       "duration": "monthly",
-      "current_period_start": "2025-06-01T00:00:00.000000Z",
-      "current_period_end": "2025-07-01T00:00:00.000000Z",
+      "current_period_start": "2026-11-15T14:30:00+03:00",
+      "current_period_end": "2026-12-15T14:30:00+03:00",
       "auto_renew": true,
-      "metadata": {
-        "external_user_id": "usr_abc123"
-      },
+      "metadata": null,
       "customer": {
-        "id": 123,
-        "email": "ahmed@example.com",
-        "name": "Ahmed Ali"
+        "id": 29,
+        "email": "sara@example.com",
+        "name": "Sara Ahmed"
       }
     }
   }
 }
 ```
 
----
+You can also get it without `subscription.renewal_failed`, when the period ends while the customer is paying.
 
-## subscription.expired
+### subscription.expired
 
-Fired when a subscription reaches its terminal expired state, either after all retry attempts are exhausted or when a non-renewing subscription period ends.
-
-**Common use cases:**
-- Revoke access to your service
-- Send a win-back email
-- Archive the subscription in your system
-
-**Payload example:**
+The third charge failed, so the subscription ended. End the access.
 
 ```json
 {
   "event": "subscription.expired",
-  "event_id": "f6a7b8c9-d0e1-2345-fabc-456789012345",
+  "event_id": "96c4810f-c1c2-4704-895e-5e9ea6143e7f",
   "data": {
     "subscription": {
-      "id": 501,
+      "id": 23,
       "status": "expired",
-      "external_customer_id": "usr_abc123",
-      "product_id": 102,
-      "product_name": "Pro Plan",
+      "external_customer_id": "user_8f2c1a",
+      "product_id": 23,
+      "product_name": "Pro plan",
       "variant": {
-        "id": 15,
-        "price": 49,
+        "id": 3,
+        "price": "49.00",
         "duration": "monthly"
       },
       "duration": "monthly",
-      "current_period_start": "2025-06-01T00:00:00.000000Z",
-      "current_period_end": "2025-07-01T00:00:00.000000Z",
-      "auto_renew": false,
-      "metadata": {
-        "external_user_id": "usr_abc123"
-      },
+      "current_period_start": "2026-11-15T14:30:00+03:00",
+      "current_period_end": "2026-12-15T14:30:00+03:00",
+      "auto_renew": true,
+      "metadata": null,
       "customer": {
-        "id": 123,
-        "email": "ahmed@example.com",
-        "name": "Ahmed Ali"
+        "id": 29,
+        "email": "sara@example.com",
+        "name": "Sara Ahmed"
       }
     }
   }
 }
 ```
 
----
+### subscription.canceled
 
-## subscription.canceled
-
-Fired when a subscription is canceled, either immediately or scheduled for end of period.
-
-**Common use cases:**
-- Log the cancellation reason
-- Trigger a retention offer
-- Schedule access revocation for end-of-period cancellations
-
-**Payload example:**
+The subscription was canceled, or its automatic renewal was stopped.
 
 ```json
 {
   "event": "subscription.canceled",
-  "event_id": "a7b8c9d0-e1f2-3456-abcd-567890123456",
+  "event_id": "6018abbd-ec84-48a0-8983-371a7fd2fb29",
   "data": {
     "subscription": {
-      "id": 501,
+      "id": 21,
       "status": "active",
-      "external_customer_id": "usr_abc123",
-      "product_id": 102,
-      "product_name": "Pro Plan",
+      "external_customer_id": "user_8f2c1a",
+      "product_id": 23,
+      "product_name": "Pro plan",
       "variant": {
-        "id": 15,
-        "price": 49,
+        "id": 3,
+        "price": "49.00",
         "duration": "monthly"
       },
       "duration": "monthly",
-      "current_period_start": "2025-06-01T00:00:00.000000Z",
-      "current_period_end": "2025-07-01T00:00:00.000000Z",
+      "current_period_start": "2026-11-15T14:30:00+03:00",
+      "current_period_end": "2026-12-15T14:30:00+03:00",
       "auto_renew": false,
-      "metadata": {
-        "external_user_id": "usr_abc123"
-      },
+      "metadata": null,
       "customer": {
-        "id": 123,
-        "email": "ahmed@example.com",
-        "name": "Ahmed Ali"
+        "id": 29,
+        "email": "sara@example.com",
+        "name": "Sara Ahmed"
       }
-    }
+    },
+    "effective_date": "2026-12-15T14:30:00+03:00",
+    "canceled_by": "customer",
+    "behavior": "end_of_period"
   }
 }
 ```
 
-<Note>
-  When canceled with `end_of_period`, the subscription `status` remains `active` and `auto_renew` is `false` until the period ends. The subscription will transition to `expired` when the period ends.
-</Note>
+| Extra field | Type | Description |
+|-------------|------|-------------|
+| `effective_date` | string | When the access ends |
+| `canceled_by` | string | `customer`, `store_owner`, `merchant_api`, or `system_scheduled` |
+| `behavior` | string | `end_of_period` or `immediate` |
 
----
+<Warning>
+  Look at `behavior` before you end the access. With `end_of_period` the customer paid until `effective_date`: `status` does not change, so it is usually still `active`, and `auto_renew` is `false`. Usually no event comes on that date, so end the access yourself. In some cases you get this event a second time, with `behavior: "immediate"` and `canceled_by: "system_scheduled"`.
+</Warning>
 
-## subscription.paused
-
-Fired when a subscription is paused by the customer or via the Merchant API. Auto-renewal is suspended, but access is retained until the period end.
-
-**Common use cases:**
-- Suspend provisioned resources or downgrade service level
-- Log the pause for analytics
-- Send a "we'll miss you" email
-
-**Payload example:**
+An immediate cancellation:
 
 ```json
 {
-  "event": "subscription.paused",
-  "event_id": "c9d0e1f2-a3b4-5678-cdef-789012345678",
+  "event": "subscription.canceled",
+  "event_id": "b3ebf687-ae23-4ed7-8dfd-1bded1aaf699",
   "data": {
     "subscription": {
-      "id": 501,
-      "status": "paused",
-      "external_customer_id": "usr_abc123",
-      "product_id": 102,
-      "product_name": "Pro Plan",
+      "id": 22,
+      "status": "canceled",
+      "external_customer_id": "user_8f2c1a",
+      "product_id": 23,
+      "product_name": "Pro plan",
       "variant": {
-        "id": 15,
-        "price": 49,
+        "id": 3,
+        "price": "49.00",
         "duration": "monthly"
       },
       "duration": "monthly",
-      "current_period_start": "2025-06-01T00:00:00.000000Z",
-      "current_period_end": "2025-07-01T00:00:00.000000Z",
-      "auto_renew": false,
-      "metadata": {
-        "external_user_id": "usr_abc123"
-      },
-      "customer": {
-        "id": 123,
-        "email": "ahmed@example.com",
-        "name": "Ahmed Ali"
-      }
-    }
-  }
-}
-```
-
-<Note>
-  When a subscription is paused, `is_active` becomes `false` and auto-renewal stops. The remaining days at the time of pause are stored internally. When unpaused, the period is extended by those remaining days.
-</Note>
-
----
-
-## subscription.unpaused
-
-Fired when a paused subscription is resumed. The subscription returns to `active` status and the billing period is extended by the number of days remaining when it was paused.
-
-**Common use cases:**
-- Re-provision access or restore service level
-- Resume billing in your external system
-- Send a "welcome back" notification
-
-**Payload example:**
-
-```json
-{
-  "event": "subscription.unpaused",
-  "event_id": "d0e1f2a3-b4c5-6789-defa-890123456789",
-  "data": {
-    "subscription": {
-      "id": 501,
-      "status": "active",
-      "external_customer_id": "usr_abc123",
-      "product_id": 102,
-      "product_name": "Pro Plan",
-      "variant": {
-        "id": 15,
-        "price": 49,
-        "duration": "monthly"
-      },
-      "duration": "monthly",
-      "current_period_start": "2025-06-20T00:00:00.000000Z",
-      "current_period_end": "2025-07-10T00:00:00.000000Z",
+      "current_period_start": "2026-11-15T14:30:00+03:00",
+      "current_period_end": "2026-12-15T14:30:00+03:00",
       "auto_renew": true,
-      "metadata": {
-        "external_user_id": "usr_abc123"
-      },
+      "metadata": null,
       "customer": {
-        "id": 123,
-        "email": "ahmed@example.com",
-        "name": "Ahmed Ali"
+        "id": 29,
+        "email": "sara@example.com",
+        "name": "Sara Ahmed"
       }
-    }
+    },
+    "effective_date": "2026-11-20T09:00:00+03:00",
+    "canceled_by": "merchant_api",
+    "behavior": "immediate"
   }
 }
 ```
 
----
+`auto_renew` only says whether a stop at the end of the period is planned, so it can be `true` on a canceled subscription. Read `status`.
 
-## subscription.resumed
+### subscription.updated
 
-Fired when a canceled subscription is resumed before the current period ends. The subscription returns to `active` status and auto-renewal is re-enabled.
-
-**Common use cases:**
-- Restore access that was scheduled for revocation
-- Update your CRM to reflect the reactivation
-- Cancel any scheduled access revocation
-
-**Payload example:**
-
-```json
-{
-  "event": "subscription.resumed",
-  "event_id": "e1f2a3b4-c5d6-7890-efab-901234567890",
-  "data": {
-    "subscription": {
-      "id": 501,
-      "status": "active",
-      "external_customer_id": "usr_abc123",
-      "product_id": 102,
-      "product_name": "Pro Plan",
-      "variant": {
-        "id": 15,
-        "price": 49,
-        "duration": "monthly"
-      },
-      "duration": "monthly",
-      "current_period_start": "2025-06-01T00:00:00.000000Z",
-      "current_period_end": "2025-07-01T00:00:00.000000Z",
-      "auto_renew": true,
-      "metadata": {
-        "external_user_id": "usr_abc123"
-      },
-      "customer": {
-        "id": 123,
-        "email": "ahmed@example.com",
-        "name": "Ahmed Ali"
-      }
-    }
-  }
-}
-```
-
----
-
-## subscription.updated
-
-Fired when a subscription is modified, such as a variant change (upgrade/downgrade) or a courtesy extension.
-
-**Common use cases:**
-- Update access level in your system for upgrades
-- Schedule a downgrade for the next billing cycle
-- Log the change for auditing
-
-**Payload example:**
+You extended the period with the [extend endpoint](/merchant-api/subscriptions/extend-subscription).
 
 ```json
 {
   "event": "subscription.updated",
-  "event_id": "b8c9d0e1-f2a3-4567-bcde-678901234567",
+  "event_id": "065242d8-7d5a-4c16-b639-a3fbd79a3b64",
   "data": {
     "subscription": {
-      "id": 501,
+      "id": 19,
       "status": "active",
-      "external_customer_id": "usr_abc123",
-      "product_id": 102,
-      "product_name": "Pro Plan",
+      "external_customer_id": "user_8f2c1a",
+      "product_id": 23,
+      "product_name": "Pro plan",
       "variant": {
-        "id": 20,
-        "price": 99,
+        "id": 3,
+        "price": "49.00",
         "duration": "monthly"
       },
       "duration": "monthly",
-      "current_period_start": "2025-06-01T00:00:00.000000Z",
-      "current_period_end": "2025-07-01T00:00:00.000000Z",
+      "current_period_start": "2026-11-15T14:30:00+03:00",
+      "current_period_end": "2026-12-22T14:30:00+03:00",
+      "auto_renew": true,
+      "metadata": null,
+      "customer": {
+        "id": 29,
+        "email": "sara@example.com",
+        "name": "Sara Ahmed"
+      }
+    },
+    "extended_days": 7,
+    "new_end_date": "2026-12-22T14:30:00+03:00"
+  }
+}
+```
+
+| Extra field | Type | Description |
+|-------------|------|-------------|
+| `extended_days` | integer | How many days were added |
+| `new_end_date` | string | The new end of the period |
+
+### subscription.resumed
+
+A canceled subscription was resumed before its period ended.
+
+```json
+{
+  "event": "subscription.resumed",
+  "event_id": "67f56e2d-aae1-489a-a47a-42fa84230ea8",
+  "data": {
+    "subscription": {
+      "id": 22,
+      "status": "active",
+      "external_customer_id": "user_8f2c1a",
+      "product_id": 23,
+      "product_name": "Pro plan",
+      "variant": {
+        "id": 3,
+        "price": "49.00",
+        "duration": "monthly"
+      },
+      "duration": "monthly",
+      "current_period_start": "2026-11-15T14:30:00+03:00",
+      "current_period_end": "2026-12-15T14:30:00+03:00",
       "auto_renew": true,
       "metadata": {
-        "external_user_id": "usr_abc123"
+        "resumed_at": "2026-11-21T06:00:00.000000Z"
       },
       "customer": {
-        "id": 123,
-        "email": "ahmed@example.com",
-        "name": "Ahmed Ali"
+        "id": 29,
+        "email": "sara@example.com",
+        "name": "Sara Ahmed"
       }
     }
   }
 }
 ```
 
----
+### subscription.paused
 
-## Choosing the Right Event
+The subscription was paused. Stop the access for now.
 
-<CardGroup cols={2}>
-  <Card title="order.created">
-    Use when you need to react to new sales — send notifications, sync to external systems, or trigger fulfillment.
-  </Card>
-  <Card title="order.status.changed">
-    Use when you need to track order lifecycle — notify customers of updates, sync status changes, or trigger post-purchase workflows.
-  </Card>
-  <Card title="subscription.created">
-    Use when you need to provision access for new subscribers or sync subscriptions to your system.
-  </Card>
-  <Card title="subscription.renewed">
-    Use when you need to confirm recurring payments, send receipts, or extend access in external systems.
-  </Card>
-  <Card title="subscription.paused">
-    Use when you need to suspend provisioned resources or pause billing in your system.
-  </Card>
-  <Card title="subscription.canceled">
-    Use when you need to trigger retention flows or schedule access revocation.
-  </Card>
-  <Card title="subscription.expired">
-    Use when you need to revoke access or trigger win-back campaigns.
-  </Card>
-</CardGroup>
+```json
+{
+  "event": "subscription.paused",
+  "event_id": "e43742f8-6822-493a-ab25-73520ae3b633",
+  "data": {
+    "subscription": {
+      "id": 18,
+      "status": "paused",
+      "external_customer_id": "user_8f2c1a",
+      "product_id": 23,
+      "product_name": "Pro plan",
+      "variant": {
+        "id": 3,
+        "price": "49.00",
+        "duration": "monthly"
+      },
+      "duration": "monthly",
+      "current_period_start": "2026-11-15T14:30:00+03:00",
+      "current_period_end": "2026-12-15T14:30:00+03:00",
+      "auto_renew": true,
+      "metadata": {
+        "paused_at": "2026-11-25T07:00:00.000000Z",
+        "paused_remaining_days": 20,
+        "paused_remaining_seconds": 1744200
+      },
+      "customer": {
+        "id": 29,
+        "email": "sara@example.com",
+        "name": "Sara Ahmed"
+      }
+    }
+  }
+}
+```
 
-<Note>
-  You can create multiple webhooks for the same event with different URLs. For example, one webhook sending `subscription.renewed` to your billing system and another sending it to a Slack channel.
-</Note>
+`metadata.paused_remaining_seconds` is the time the customer keeps for later.
 
-<Warning>
-  In the current implementation, **all enabled webhooks** receive all events regardless of the configured event type. The `event` field stored on the webhook is included for your reference, but event filtering is not enforced server-side. Your webhook handler should check the `event` field in the payload and ignore events it does not care about.
-</Warning>
+### subscription.unpaused
+
+A paused subscription continues. The customer gets back the time that was left.
+
+```json
+{
+  "event": "subscription.unpaused",
+  "event_id": "9dbc633e-0c85-43cc-bfe4-ac6bde17d3f3",
+  "data": {
+    "subscription": {
+      "id": 18,
+      "status": "active",
+      "external_customer_id": "user_8f2c1a",
+      "product_id": 23,
+      "product_name": "Pro plan",
+      "variant": {
+        "id": 3,
+        "price": "49.00",
+        "duration": "monthly"
+      },
+      "duration": "monthly",
+      "current_period_start": "2026-12-02T10:00:00+03:00",
+      "current_period_end": "2026-12-22T14:30:00+03:00",
+      "auto_renew": true,
+      "metadata": {
+        "paused_at": "2026-11-25T07:00:00.000000Z",
+        "unpaused_at": "2026-12-02T07:00:00.000000Z",
+        "paused_remaining_days": 20,
+        "paused_remaining_seconds": 1744200
+      },
+      "customer": {
+        "id": 29,
+        "email": "sara@example.com",
+        "name": "Sara Ahmed"
+      }
+    }
+  }
+}
+```

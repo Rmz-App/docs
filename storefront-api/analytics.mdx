@@ -1,108 +1,173 @@
 ---
-title: "Analytics Collection"
-description: "Collect pageview and custom analytics events from your storefront."
+title: "Analytics events"
+description: "Send page views, custom events and outbound clicks from your storefront to your store analytics."
 ---
 
-The Analytics Collection endpoints allow your custom storefront to send pageview, custom event, and interaction data to RMZ for store analytics. These endpoints run on a separate rate limit from the main Storefront API to ensure analytics traffic never blocks store requests.
-
-<Note>
-These endpoints are used internally by the RMZ analytics script (`rmz-analytics.js`) and the Storefront SDK. You can also call them directly from a custom storefront implementation.
-</Note>
+A custom storefront has to report its own visits. Send events to these endpoints and they count in the analytics in your dashboard: page views count as visits, and custom events appear under their name.
 
 ## Authentication
 
-No Bearer token or secret key is required. The store is identified from the request domain/origin (same as other Storefront API endpoints).
+No key and no customer token. RMZ finds your store by the address the request comes from, so your storefront's domain must be one of the **Site domains** of an active [storefront key](/storefront-api/custom-tokens). Enter the domain exactly, without a port: a `www.` address needs its own entry, and for local work use `localhost`. Call these endpoints from the browser: country, device, browser and operating system are taken from the visitor's request.
 
-## Rate Limits
+| Header | Value | Required |
+|---|---|---|
+| `Origin` | Your storefront's address. The browser sends it for you | Yes |
+| `Content-Type` | `application/json` | Yes |
 
-Analytics endpoints have their own per-IP rate limiting (separate from the main API):
+The browser adds `Origin` itself. The cURL, Python and PHP samples set it by hand, which is useful for testing.
 
-| Limit | Window |
-|-------|--------|
-| 120 events per IP | 1 minute |
+## Limits
 
-Batch requests count each event in the batch against the rate limit.
+| Limit | Value |
+|---|---|
+| Events per visitor IP | 120 a minute |
+| Events per store | 6,000 a minute |
+| Events in one batch | 30. The rest are dropped |
+| Body size | 64 KB for one event, 512 KB for a batch |
+
+Each event in a batch counts.
+
+## Event types
+
+| `type` | What is saved |
+|---|---|
+| `pageview` | A page view with `title`, `referrer` and `screen_width`. It also counts as a visit |
+| `event` | A custom event with your own `event_name` and `properties` |
+| `outbound_click` | A click on a link to another site, with `destination` and `text` |
+
+`web_vital`, `js_error`, `time_on_page` and `scroll_depth` are accepted but not saved. Any other `type` is saved as a custom event with that name, without its `properties`. Use `event` instead.
 
 ---
 
-## POST /storefront/analytics/collect
+## Send one event
 
-Submit a single analytics event.
+<div className="flex items-center gap-2 mb-4">
+  <span className="px-2 py-1 bg-blue-100 text-blue-800 rounded text-sm font-mono font-bold">POST</span>
+  <code>/storefront/analytics/collect</code>
+</div>
 
-### Headers
+### Body parameters
 
-| Header | Value | Required |
-|--------|-------|----------|
-| Content-Type | application/json | Yes |
-
-### Body Parameters
+All fields are optional. Text that is too long is cut, and values that aren't allowed are dropped without an error.
 
 | Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| type | string | No | Event type: `pageview`, `event`, `outbound_click`. Default: `event` |
-| session_id | string | No | Session identifier (max 64 chars) |
-| visitor_id | string | No | Persistent visitor identifier (max 64 chars) |
-| url | string | No | Full page URL (max 2000 chars) |
-| path | string | No | Page path (max 500 chars) |
-| event_name | string | No | Custom event name (for `type: event`, max 100 chars) |
-| properties | object | No | Custom event properties (for `type: event`) |
-| title | string | No | Page title (for `type: pageview`, max 500 chars) |
-| referrer | string | No | Referrer URL (for `type: pageview`, max 2000 chars) |
-| screen_width | integer | No | Screen width in pixels (for `type: pageview`) |
-| destination | string | No | Outbound link URL (for `type: outbound_click`, max 2000 chars) |
-| text | string | No | Link text (for `type: outbound_click`, max 200 chars) |
+|---|---|---|---|
+| `type` | string | No | `pageview`, `event` or `outbound_click`. Default: `event` |
+| `session_id` | string | No | Your ID for this visit. Up to 64 characters: letters, numbers, `.`, `_` and `-` |
+| `visitor_id` | string | No | Your ID for this visitor across visits. Same rules as `session_id` |
+| `url` | string | No | Full address of the page, up to 2,000 characters |
+| `path` | string | No | Path of the page, up to 500 characters |
+| `referrer` | string | No | The page the visitor came from, up to 2,000 characters. For `pageview` |
+| `title` | string | No | Page title, up to 500 characters. For `pageview` |
+| `screen_width` | integer | No | Screen width in pixels. For `pageview` |
+| `event_name` | string | No | Up to 100 characters. For `event`. Saved in lowercase, and every character other than `a-z`, `0-9`, `_`, `.` and `-` becomes `_`. Default: `custom_event` |
+| `properties` | object | No | Your own data, up to 10,000 characters as JSON. For `event` |
+| `destination` | string | No | The link that was clicked, up to 2,000 characters. For `outbound_click` |
+| `text` | string | No | The link text, up to 200 characters. For `outbound_click` |
 
-### Example Request
+<Warning>
+  Don't put names, emails, phone numbers or other personal data in events.
+</Warning>
+
+### Example request
 
 <CodeGroup>
 ```bash cURL
 curl -X POST "https://front.rmz.gg/api/storefront/analytics/collect" \
+  -H "Origin: https://shop.example.com" \
   -H "Content-Type: application/json" \
+  -H "Accept: application/json" \
   -d '{
     "type": "pageview",
-    "session_id": "sess_abc123",
-    "visitor_id": "vis_xyz789",
-    "url": "https://mystore.com/products/game-key",
-    "path": "/products/game-key",
-    "title": "Premium Game Key - My Store",
-    "referrer": "https://google.com",
-    "screen_width": 1920
+    "session_id": "sess_8f2k1",
+    "visitor_id": "vis_3m9q7",
+    "url": "https://shop.example.com/product/desk-lamp",
+    "path": "/product/desk-lamp",
+    "title": "Desk lamp",
+    "referrer": "https://www.google.com/",
+    "screen_width": 1440
   }'
 ```
 
 ```javascript JavaScript
-await fetch("https://front.rmz.gg/api/storefront/analytics/collect", {
+const response = await fetch("https://front.rmz.gg/api/storefront/analytics/collect", {
   method: "POST",
-  headers: { "Content-Type": "application/json" },
+  headers: {
+    "Content-Type": "application/json",
+    "Accept": "application/json"
+  },
   body: JSON.stringify({
-    type: "pageview",
-    session_id: "sess_abc123",
-    visitor_id: "vis_xyz789",
-    url: window.location.href,
-    path: window.location.pathname,
-    title: document.title,
-    referrer: document.referrer,
-    screen_width: window.innerWidth
+    "type": "pageview",
+    "session_id": "sess_8f2k1",
+    "visitor_id": "vis_3m9q7",
+    "url": "https://shop.example.com/product/desk-lamp",
+    "path": "/product/desk-lamp",
+    "title": "Desk lamp",
+    "referrer": "https://www.google.com/",
+    "screen_width": 1440
   })
 });
+const result = await response.json();
+
+console.log(response.status, result);
 ```
 
 ```python Python
-requests.post("https://front.rmz.gg/api/storefront/analytics/collect", json={
-    "type": "event",
-    "session_id": "sess_abc123",
-    "visitor_id": "vis_xyz789",
-    "event_name": "add_to_cart",
-    "properties": {"product_id": 101, "quantity": 1},
-    "url": "https://mystore.com/products/game-key",
-    "path": "/products/game-key"
-})
+import requests
+
+response = requests.post(
+    "https://front.rmz.gg/api/storefront/analytics/collect",
+    headers={
+        "Origin": "https://shop.example.com",
+        "Accept": "application/json"
+    },
+    json={
+        "type": "pageview",
+        "session_id": "sess_8f2k1",
+        "visitor_id": "vis_3m9q7",
+        "url": "https://shop.example.com/product/desk-lamp",
+        "path": "/product/desk-lamp",
+        "title": "Desk lamp",
+        "referrer": "https://www.google.com/",
+        "screen_width": 1440
+    }
+)
+
+print(response.status_code, response.json())
+```
+
+```php PHP
+<?php
+
+$ch = curl_init("https://front.rmz.gg/api/storefront/analytics/collect");
+curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+curl_setopt($ch, CURLOPT_CUSTOMREQUEST, "POST");
+curl_setopt($ch, CURLOPT_HTTPHEADER, [
+    "Origin: https://shop.example.com",
+    "Content-Type: application/json",
+    "Accept: application/json"
+]);
+curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode([
+    "type" => "pageview",
+    "session_id" => "sess_8f2k1",
+    "visitor_id" => "vis_3m9q7",
+    "url" => "https://shop.example.com/product/desk-lamp",
+    "path" => "/product/desk-lamp",
+    "title" => "Desk lamp",
+    "referrer" => "https://www.google.com/",
+    "screen_width" => 1440
+]));
+
+$result = json_decode(curl_exec($ch), true);
+$status = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+
+print_r([$status, $result]);
 ```
 </CodeGroup>
 
-### Response
+### Success response
 
-#### Success (202)
+Status `202`.
 
 ```json
 {
@@ -110,88 +175,180 @@ requests.post("https://front.rmz.gg/api/storefront/analytics/collect", json={
 }
 ```
 
-#### Error Responses
+`202` means the event was received, not that it was saved. An event with a type that isn't saved also returns `202`.
 
-| Status | Description |
-|--------|-------------|
-| 400 | `store_id` could not be resolved from request context |
-| 429 | Rate limit exceeded (120 events/min per IP) |
+### Errors
 
-<Note>
-The response uses a `202 Accepted` status code rather than `200 OK`, indicating the event has been accepted for processing. The response format uses `status` instead of the standard `success`/`data` wrapper used by other Storefront API endpoints.
-</Note>
+| Status | Message | When |
+|---|---|---|
+| `404` | `Store not found. Please ensure you have valid API tokens configured.` | The address in `Origin` isn't a site domain of an active key, or keys of more than one store use the same domain |
+| `413` | حجم الطلب كبير جداً | The body is too large |
+| `429` | `{"status": "rate_limited"}` | Too many events. See [limits](#limits) |
 
 ---
 
-## POST /storefront/analytics/collect/batch
+## Send several events
 
-Submit multiple analytics events in a single request. Reduces HTTP overhead for high-traffic storefronts.
+<div className="flex items-center gap-2 mb-4">
+  <span className="px-2 py-1 bg-blue-100 text-blue-800 rounded text-sm font-mono font-bold">POST</span>
+  <code>/storefront/analytics/collect/batch</code>
+</div>
 
-### Headers
+Sends up to 30 events in one request. Use it to send events every few seconds instead of one by one.
 
-| Header | Value | Required |
-|--------|-------|----------|
-| Content-Type | application/json | Yes |
-
-### Body Parameters
+### Body parameters
 
 | Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| events | array | Yes | Array of event objects (max 30 per batch). Each event has the same structure as the single collect endpoint body. |
+|---|---|---|---|
+| `events` | array | Yes | Up to 30 events. Events after the 30th are dropped without an error. Each has the same fields as [one event](#send-one-event) |
 
-### Example Request
+### Example request
 
 <CodeGroup>
 ```bash cURL
 curl -X POST "https://front.rmz.gg/api/storefront/analytics/collect/batch" \
+  -H "Origin: https://shop.example.com" \
   -H "Content-Type: application/json" \
+  -H "Accept: application/json" \
   -d '{
     "events": [
       {
         "type": "pageview",
-        "session_id": "sess_abc123",
-        "visitor_id": "vis_xyz789",
-        "url": "https://mystore.com/",
-        "path": "/",
-        "title": "Home - My Store"
+        "session_id": "sess_8f2k1",
+        "visitor_id": "vis_3m9q7",
+        "path": "/product/desk-lamp",
+        "title": "Desk lamp"
       },
       {
         "type": "event",
-        "session_id": "sess_abc123",
-        "visitor_id": "vis_xyz789",
-        "event_name": "view_product",
-        "properties": {"product_id": 101}
+        "event_name": "add_to_cart",
+        "session_id": "sess_8f2k1",
+        "visitor_id": "vis_3m9q7",
+        "path": "/product/desk-lamp",
+        "properties": {
+          "product_id": 106724,
+          "quantity": 1
+        }
       }
     ]
   }'
 ```
 
 ```javascript JavaScript
-const events = [
-  { type: "pageview", session_id: sid, visitor_id: vid, url: "https://mystore.com/", path: "/" },
-  { type: "event", session_id: sid, visitor_id: vid, event_name: "view_product", properties: { product_id: 101 } }
-];
-
-await fetch("https://front.rmz.gg/api/storefront/analytics/collect/batch", {
+const response = await fetch("https://front.rmz.gg/api/storefront/analytics/collect/batch", {
   method: "POST",
-  headers: { "Content-Type": "application/json" },
-  body: JSON.stringify({ events })
+  headers: {
+    "Content-Type": "application/json",
+    "Accept": "application/json"
+  },
+  body: JSON.stringify({
+    "events": [
+      {
+        "type": "pageview",
+        "session_id": "sess_8f2k1",
+        "visitor_id": "vis_3m9q7",
+        "path": "/product/desk-lamp",
+        "title": "Desk lamp"
+      },
+      {
+        "type": "event",
+        "event_name": "add_to_cart",
+        "session_id": "sess_8f2k1",
+        "visitor_id": "vis_3m9q7",
+        "path": "/product/desk-lamp",
+        "properties": {
+          "product_id": 106724,
+          "quantity": 1
+        }
+      }
+    ]
+  })
 });
+const result = await response.json();
+
+console.log(response.status, result);
 ```
 
 ```python Python
-requests.post("https://front.rmz.gg/api/storefront/analytics/collect/batch", json={
-    "events": [
-        {"type": "pageview", "session_id": "sess_abc123", "url": "https://mystore.com/", "path": "/"},
-        {"type": "event", "session_id": "sess_abc123", "event_name": "view_product", "properties": {"product_id": 101}}
+import requests
+
+response = requests.post(
+    "https://front.rmz.gg/api/storefront/analytics/collect/batch",
+    headers={
+        "Origin": "https://shop.example.com",
+        "Accept": "application/json"
+    },
+    json={
+        "events": [
+            {
+                "type": "pageview",
+                "session_id": "sess_8f2k1",
+                "visitor_id": "vis_3m9q7",
+                "path": "/product/desk-lamp",
+                "title": "Desk lamp"
+            },
+            {
+                "type": "event",
+                "event_name": "add_to_cart",
+                "session_id": "sess_8f2k1",
+                "visitor_id": "vis_3m9q7",
+                "path": "/product/desk-lamp",
+                "properties": {
+                    "product_id": 106724,
+                    "quantity": 1
+                }
+            }
+        ]
+    }
+)
+
+print(response.status_code, response.json())
+```
+
+```php PHP
+<?php
+
+$ch = curl_init("https://front.rmz.gg/api/storefront/analytics/collect/batch");
+curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+curl_setopt($ch, CURLOPT_CUSTOMREQUEST, "POST");
+curl_setopt($ch, CURLOPT_HTTPHEADER, [
+    "Origin: https://shop.example.com",
+    "Content-Type: application/json",
+    "Accept: application/json"
+]);
+curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode([
+    "events" => [
+        [
+            "type" => "pageview",
+            "session_id" => "sess_8f2k1",
+            "visitor_id" => "vis_3m9q7",
+            "path" => "/product/desk-lamp",
+            "title" => "Desk lamp"
+        ],
+        [
+            "type" => "event",
+            "event_name" => "add_to_cart",
+            "session_id" => "sess_8f2k1",
+            "visitor_id" => "vis_3m9q7",
+            "path" => "/product/desk-lamp",
+            "properties" => [
+                "product_id" => 106724,
+                "quantity" => 1
+            ]
+        ]
     ]
-})
+]));
+
+$result = json_decode(curl_exec($ch), true);
+$status = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+
+print_r([$status, $result]);
 ```
 </CodeGroup>
 
-### Response
+### Success response
 
-#### Success (202)
+Status `202`. `processed` is the number of events that were handled, up to 30. It also counts types that are not saved.
 
 ```json
 {
@@ -200,27 +357,11 @@ requests.post("https://front.rmz.gg/api/storefront/analytics/collect/batch", jso
 }
 ```
 
-The `processed` field indicates how many events from the batch were successfully processed.
+### Errors
 
-#### Error Responses
-
-| Status | Description |
-|--------|-------------|
-| 400 | `events` array is missing or empty, or `store_id` could not be resolved |
-| 429 | Rate limit exceeded (each event in the batch counts against the 120/min limit) |
-
-<Warning>
-Batches are capped at 30 events. Any events beyond the 30th are silently dropped. If your storefront generates more than 30 events between flushes, send multiple batch requests.
-</Warning>
-
-## Supported Event Types
-
-| Type | Description |
-|------|-------------|
-| `pageview` | Page view with title, referrer, and screen width |
-| `event` | Custom named event with arbitrary properties |
-| `outbound_click` | Click on an external link with destination URL and text |
-
-<Note>
-The event types `web_vital`, `js_error`, `time_on_page`, and `scroll_depth` are silently skipped by the server and will not be recorded.
-</Note>
+| Status | Message | When |
+|---|---|---|
+| `400` | قائمة الأحداث مطلوبة | `events` is missing or empty. The message means "The list of events is required" |
+| `404` | `Store not found. Please ensure you have valid API tokens configured.` | The address in `Origin` isn't a site domain of an active key, or keys of more than one store use the same domain |
+| `413` | حجم الطلب كبير جداً | The body is too large |
+| `429` | `{"status": "rate_limited"}` | Too many events. See [limits](#limits) |

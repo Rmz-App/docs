@@ -1,33 +1,103 @@
 ---
-title: "Verification Endpoint"
-description: "API reference for the license verification endpoint. Verify keys, auto-activate devices, and retrieve full license details in one call."
+title: "Verify a license"
+description: "Check a license key and activate the device in one call. Every parameter, response field and status code."
 ---
 
-## `POST https://license.rmz.gg/verify`
+`POST https://license.rmz.gg/verify`
 
-Verifies a license key and auto-activates the device in a single call. No separate activation step is needed.
+Checks a license key. If the product is locked to a device or an IP address, the same call also activates it. There is no separate activation call.
+
+This endpoint needs no API token.
+
+## Headers
+
+| Header | Value | Required |
+|--------|-------|----------|
+| `Content-Type` | `application/json` | Yes |
+| `Accept` | `application/json` | Yes |
+
+## Body parameters
+
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| `product_id` | integer | Yes | The ID of your license product. |
+| `license_key` | string | Yes | The customer's key. |
+| `hwid` | string | Only for keys locked to a device ID | A value that identifies the device. Up to 255 characters. It is ignored for other lock types. |
 
 ## Request
 
-Send a JSON body with the following fields:
+<CodeGroup>
 
-| Field | Type | Required | Description |
-|-------|------|----------|-------------|
-| `product_id` | integer | Yes | Your product ID from the dashboard |
-| `license_key` | string | Yes | The customer's license key |
-| `hwid` | string | No | Hardware ID -- required if lock type is `hwid` |
-
-```bash
+```bash cURL
 curl -X POST https://license.rmz.gg/verify \
   -H "Content-Type: application/json" \
+  -H "Accept: application/json" \
   -d '{
     "product_id": 123,
-    "license_key": "MYAPP-XXXX-XXXX-XXXX-XXXX",
+    "license_key": "NOVA-7K2M-QX4D-9RTB-H5WC",
     "hwid": "a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4"
   }'
 ```
 
-## Success Response (200)
+```javascript Node.js
+const response = await fetch("https://license.rmz.gg/verify", {
+  method: "POST",
+  headers: { "Content-Type": "application/json", Accept: "application/json" },
+  body: JSON.stringify({
+    product_id: 123,
+    license_key: "NOVA-7K2M-QX4D-9RTB-H5WC",
+    hwid: "a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4",
+  }),
+});
+
+console.log(response.status, await response.json());
+```
+
+```python Python
+import requests
+
+response = requests.post(
+    "https://license.rmz.gg/verify",
+    json={
+        "product_id": 123,
+        "license_key": "NOVA-7K2M-QX4D-9RTB-H5WC",
+        "hwid": "a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4",
+    },
+    headers={"Accept": "application/json"},
+    timeout=10,
+)
+
+print(response.status_code, response.json())
+```
+
+```php PHP
+<?php
+
+$curl = curl_init('https://license.rmz.gg/verify');
+curl_setopt_array($curl, [
+    CURLOPT_POST => true,
+    CURLOPT_POSTFIELDS => json_encode([
+        'product_id' => 123,
+        'license_key' => 'NOVA-7K2M-QX4D-9RTB-H5WC',
+        'hwid' => 'a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4',
+    ]),
+    CURLOPT_HTTPHEADER => ['Content-Type: application/json', 'Accept: application/json'],
+    CURLOPT_RETURNTRANSFER => true,
+    CURLOPT_TIMEOUT => 10,
+]);
+
+$body = json_decode(curl_exec($curl), true);
+echo curl_getinfo($curl, CURLINFO_HTTP_CODE), "\n";
+print_r($body);
+```
+
+</CodeGroup>
+
+These are the shortest working calls. The [examples](/licensing/examples/javascript) also handle errors, timeouts and encrypted answers.
+
+## Success response
+
+HTTP 200. This key was sold on a yearly plan:
 
 ```json
 {
@@ -37,72 +107,109 @@ curl -X POST https://license.rmz.gg/verify \
     "lock_type": "hwid",
     "product": {
       "id": 123,
-      "name": "My Script Pro"
+      "name": "Nova Script Pro"
     },
     "plan": {
       "duration": "annually",
       "duration_label": "سنه",
-      "start_date": "2026-03-23 12:00:00",
-      "end_date": "2027-03-23 12:00:00",
+      "start_date": "2026-12-30 06:59:08",
+      "end_date": "2027-12-30 06:59:08",
       "is_active": true
     },
-    "expires_at": "2027-03-23T12:00:00+00:00",
-    "expires_in_days": 365,
+    "expires_at": "2027-12-30T06:59:08+03:00",
+    "expires_in_days": 364,
     "activations": {
       "current": 1,
       "max": 3,
       "remaining": 2
+    },
+    "metadata": {
+      "plan": {
+        "price": 399,
+        "duration": "annually",
+        "variant_id": 8,
+        "duration_text": "سنه"
+      }
+    }
+  }
+}
+```
+
+A key you issued yourself, with no end date and no device limit:
+
+```json
+{
+  "success": true,
+  "data": {
+    "status": "active",
+    "lock_type": "hwid",
+    "product": {
+      "id": 123,
+      "name": "Nova Script Pro"
+    },
+    "plan": null,
+    "expires_at": null,
+    "expires_in_days": null,
+    "activations": {
+      "current": 1,
+      "max": 0,
+      "remaining": null
     },
     "metadata": null
   }
 }
 ```
 
-## Response Field Reference
+### Response fields
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `success` | boolean | `true` if the license is valid |
-| `data.status` | string | `active`, `expired`, `suspended`, or `revoked` |
-| `data.lock_type` | string | `none`, `hwid`, or `ip` |
-| `data.product.id` | integer | Product ID |
-| `data.product.name` | string | Product display name |
-| `data.plan` | object \| null | Subscription plan details (`null` if no plan) |
-| `data.plan.duration` | string | Raw duration key: `monthly`, `quarterly`, `semiAnnual`, `annually`, `biennial`, `quinquennial`, `decennial` |
-| `data.plan.duration_label` | string | Arabic display name for the duration |
-| `data.plan.start_date` | string | Plan start date (`YYYY-MM-DD HH:MM:SS` format) |
-| `data.plan.end_date` | string | Plan end date (`YYYY-MM-DD HH:MM:SS` format) |
-| `data.plan.is_active` | boolean | Whether the subscription is currently active |
-| `data.expires_at` | string \| null | ISO 8601 expiry date (e.g., `2027-03-23T12:00:00+00:00`). `null` means lifetime license |
-| `data.expires_in_days` | integer \| null | Days remaining until expiry. `null` means lifetime |
-| `data.activations.current` | integer | Number of devices currently activated |
-| `data.activations.max` | integer \| null | Maximum allowed activations. `null` means unlimited |
-| `data.activations.remaining` | integer \| null | Activation slots remaining. `null` means unlimited |
-| `data.metadata` | object \| null | Custom JSON data from product settings |
+| `success` | boolean | `true` when the key is valid. |
+| `data.status` | string | Always `active`. A key in any other state returns an error. |
+| `data.lock_type` | string | `none`, `hwid` or `ip`. See [Lock types](/licensing/lock-types). |
+| `data.product.id` | integer | The product's ID. |
+| `data.product.name` | string | The product's name. |
+| `data.plan` | object or null | The subscription behind the key. `null` for keys you issued yourself and keys from manual orders you recorded as paid. |
+| `data.plan.duration` | string | `monthly`, `quarterly`, `semiAnnual`, `annually`, `biennial`, `quinquennial` or `decennial`. |
+| `data.plan.duration_label` | string | The duration's name in Arabic. |
+| `data.plan.start_date` | string | When the subscription started. It stays the same after a renewal. Written as `YYYY-MM-DD HH:MM:SS` in Saudi time. |
+| `data.plan.end_date` | string | When the current period ends, in the same format. |
+| `data.plan.is_active` | boolean | Whether the subscription is running now. |
+| `data.expires_at` | string or null | When the key ends, in ISO 8601 with the `+03:00` offset. `null` means it never ends. |
+| `data.expires_in_days` | integer or null | Full days left, rounded down. `0` means it ends within 24 hours. `null` means it never ends. |
+| `data.activations.current` | integer | How many devices or IP addresses use the key now. With the lock type `none` it is `0`, unless the product had another lock type before. |
+| `data.activations.max` | integer or null | The limit. `0` or `null` means unlimited. |
+| `data.activations.remaining` | integer or null | How many more can use the key. `null` means unlimited. |
+| `data.metadata` | object or null | Extra details saved with the key. A key sold on a plan has a `plan` object with the `price`, `duration`, `variant_id` (the plan's ID) and `duration_text`. |
 
-## Error Response
+<Tip>
+  Read the end date from `expires_at`. It is there for every key that ends, with or without a plan.
+</Tip>
+
+## Errors
 
 ```json
 {
   "success": false,
-  "error": "LICENSE_NOT_FOUND",
-  "message": "License not found"
+  "error": "ACTIVATION_LIMIT",
+  "message": "Maximum activations reached"
 }
 ```
 
-See [Error Codes](/licensing/error-codes) for the full list of error codes, messages, and their HTTP status codes.
+| Error code | HTTP status | Message | When you get it |
+|------------|-------------|---------|-----------------|
+| `LICENSE_NOT_FOUND` | 404 | License not found | The key doesn't exist, or it belongs to another product. |
+| `LICENSE_EXPIRED` | 403 | License has expired | The key passed its end date, or the subscription behind it ended, was cancelled or was refunded. |
+| `LICENSE_REVOKED` | 403 | License has been revoked | You revoked the key, or you cancelled or refunded the manual order that issued it. |
+| `LICENSE_SUSPENDED` | 403 | License is suspended | You suspended the key. It works again when you reactivate it. |
+| `HWID_REQUIRED` | 403 | HWID is required for this license | The product is locked to a device ID and the request has no `hwid`. |
+| `ACTIVATION_LIMIT` | 429 | Maximum activations reached | The key is already used on its maximum number of devices, and this is a new one. |
+| `VALIDATION_ERROR` | 422 | product_id and license_key are required | `product_id` or `license_key` is missing. |
+| `INVALID_JSON` | 400 | Request body must be valid JSON | The request body isn't valid JSON. |
+| `UPSTREAM_ERROR` | 502 | Invalid response from verification service | A parameter has the wrong type, or the check couldn't be done right now. |
 
-<Note>
-  When [E2EE](/licensing/e2ee) is enabled on the product, both success and error responses are AES-256-GCM encrypted. The response structure changes to:
+You can send 60 requests per minute from one IP address. See [Error codes](/licensing/error-codes) for what to do about each error.
 
-  ```json
-  {
-    "encrypted": true,
-    "payload": "base64-encoded-ciphertext",
-    "nonce": "base64-encoded-nonce",
-    "tag": "base64-encoded-tag"
-  }
-  ```
+## Encrypted answers
 
-  Decrypt the `payload` using AES-256-GCM with your product's encryption key, the `nonce`, and the `tag` to get the original JSON response.
-</Note>
+If you turn on **Encrypted responses (E2EE)** for the product, license answers and license errors come back encrypted, with the same HTTP status. See [Encrypted responses](/licensing/e2ee).

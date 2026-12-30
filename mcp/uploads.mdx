@@ -1,0 +1,178 @@
+---
+title: "Upload files"
+description: "Send product images, delivery files and store media with a short-lived upload link."
+---
+
+File bytes never go inside a tool call. An upload has three steps:
+
+1. A `prepare_…_upload` tool returns a link that works for 15 minutes.
+2. Your app sends the file to that link.
+3. Another tool puts the file in use.
+
+Uploads need the **RMZ+** plan. An AI app can upload only if it can send a file over HTTP. Command-line apps such as Claude Code and Codex can. Many chat apps cannot.
+
+| Tool | For | Formats | Largest size | Permission |
+|---|---|---|---|---|
+| `prepare_product_image_upload` | Product images | JPEG, PNG, GIF, WebP | 10 MiB, 20 megapixels, 8192 px a side | `mcp:media:upload` |
+| `prepare_product_file_upload` | Files customers buy | JPEG, PNG, GIF, MP4, PDF, ZIP, DOCX, PPTX, TXT | 123,125,760 bytes | `mcp:digital:write` |
+| `prepare_store_media_upload` | Logo, favicon, banner, link and complaint images | JPEG, PNG, GIF, WebP | 10 MiB | `mcp:media:manage` |
+| `prepare_store_media_upload` | Campaign image (`broadcast`) | JPEG, PNG | 5 MiB | `mcp:media:manage` |
+| `prepare_store_media_upload` | VAT certificate | JPEG, PNG, GIF | 5 MiB | `mcp:media:manage` |
+| `prepare_store_media_upload` | Requirement document | JPEG, PNG, PDF | 10 MiB | `mcp:media:manage` |
+| `prepare_design_font_upload` | A font for the design editor | WOFF2, WOFF, TTF, OTF | 2 MiB | `mcp:design:draft` |
+| `prepare_theme_asset_upload` | Images and fonts of a custom theme | PNG, JPEG, WebP, GIF, WOFF, WOFF2 | 2 MiB | `mcp:themes:draft` |
+
+The design editor and custom themes are not open to every store yet.
+
+A store can upload up to 500 MiB a day through MCP. Deleted files count too.
+
+## Example: a product image
+
+### 1. Get the link
+
+Send the exact size and SHA-256 of the file.
+
+```json
+{
+  "name": "prepare_product_image_upload",
+  "arguments": {
+    "store_id": 9,
+    "idempotency_key": "backpack-image-2026-12-30",
+    "filename": "product.png",
+    "size_bytes": 2339,
+    "sha256": "f42fb11cb4bc4d1a3ced3c7c3674c9c2f8791e4ec5aa8e7b564b7af876838469",
+    "kind": "main"
+  }
+}
+```
+
+```json
+{
+  "upload_id": "01a2c524-c59b-7db2-8ffe-6735c329714e",
+  "upload_url": "https://mcp.rmz.gg/media/uploads/01a2c524-c59b-7db2-8ffe-6735c329714e?expires=1798604161&signature=YOUR_SIGNATURE",
+  "method": "POST",
+  "encoding": "multipart/form-data",
+  "file_field": "file",
+  "expires_at": "2026-12-30T07:25:51+03:00",
+  "max_bytes": 10485760,
+  "kind": "main",
+  "notice": "Upload the exact file with a local HTTP client or attachment integration. Treat this URL as a secret until it expires. The response returns media_id/image_id. Delivery files bind through attach_product_file; product images bind through product tools; other kinds bind through attach_store_media or their homepage/complaint/requirement tools. No merchant API key is needed."
+}
+```
+
+Treat `upload_url` as a secret until it expires.
+
+### 2. Send the file
+
+Send a `POST` form with one field, `file`. No token is needed: the link is signed.
+
+<CodeGroup>
+
+```bash cURL
+curl -X POST "YOUR_UPLOAD_URL" -F "file=@product.png"
+```
+
+```javascript JavaScript
+import { readFile } from 'node:fs/promises';
+
+const form = new FormData();
+form.append('file', new Blob([await readFile('product.png')], { type: 'image/png' }), 'product.png');
+
+const response = await fetch('YOUR_UPLOAD_URL', { method: 'POST', body: form });
+console.log(await response.json());
+```
+
+```python Python
+import requests
+
+with open("product.png", "rb") as file:
+    response = requests.post("YOUR_UPLOAD_URL", files={"file": file})
+print(response.json())
+```
+
+```php PHP
+<?php
+$ch = curl_init('YOUR_UPLOAD_URL');
+curl_setopt_array($ch, [
+    CURLOPT_RETURNTRANSFER => true,
+    CURLOPT_POST => true,
+    CURLOPT_POSTFIELDS => ['file' => new CURLFile('product.png', 'image/png')],
+]);
+print_r(json_decode(curl_exec($ch), true));
+```
+
+</CodeGroup>
+
+```json
+{
+  "image_id": 5622,
+  "media_id": 5622,
+  "kind": "main",
+  "filename": "product.png",
+  "mime_type": "image/png",
+  "size_bytes": 2339,
+  "product_id": null,
+  "url": "https://cdn.rmz.gg/products/images/mcp/01a2c524-c59b-7db2-8ffe-6735c329714e-tr9gmd7e.png"
+}
+```
+
+Sending the same file again returns the same answer, so a retry is safe.
+
+### 3. Use the image
+
+Pass `image_id` to `create_product` or `update_product`. For more pictures, prepare each one with `"kind": "extra"` and pass them in `extra_image_ids`.
+
+```json
+{
+  "name": "update_product",
+  "arguments": {
+    "store_id": 9,
+    "idempotency_key": "backpack-image-use-0001",
+    "product_id": 22,
+    "data": {
+      "image_id": 5622
+    }
+  }
+}
+```
+
+```json
+{
+  "id": 22,
+  "store_id": 9,
+  "name": "Everyday backpack",
+  "slug": "everyday-backpack",
+  "type": "product",
+  "price": "199.00",
+  "cost_price": "80.00",
+  "stock": 45,
+  "status": 1,
+  "updated_at": "2026-12-30T04:07:55.000000Z"
+}
+```
+
+## Put other files in use
+
+| File | Next tool |
+|---|---|
+| Delivery file | `attach_product_file`. Five files a product at most |
+| Logo, favicon, VAT certificate | `attach_store_media`, with the permission for that place too |
+| Campaign image | `attach_store_media`, with `mcp:marketing:drafts` and the ID of the draft campaign as `target_id` |
+| Banner or link image | A home page tool |
+| Complaint evidence | `reply_complaint` with `attachment_ids` |
+| Requirement document | `submit_store_requirement` |
+
+A store that uses the design editor or a custom theme refuses a logo or favicon from `attach_store_media`.
+
+## Upload errors
+
+Send `Accept: application/json` to get errors as JSON.
+
+| Status | Cause |
+|---|---|
+| `403` | The link expired or was changed, or the connection may no longer upload |
+| `413` | The request is too large |
+| `422` | The file is the wrong type or too large, or does not match: `The file does not match the declared size and SHA-256.` |
+| `429` | The daily 500 MiB is used, or the link was called more than 10 times in a minute |
+
+If a link expired, prepare a new one with a new `idempotency_key`.

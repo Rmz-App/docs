@@ -1,108 +1,121 @@
 ---
 title: "Reviews"
-description: "Retrieve store reviews, filter by rating, submit product reviews, and view statistics using sdk.reviews."
+description: "Show store reviews and let customers review the products they bought."
 ---
 
-The `sdk.reviews` namespace provides methods to fetch store-wide reviews, get review statistics, and submit new reviews. Listing reviews is public; submitting a review requires authentication.
+Reading reviews needs only the public key. Writing one needs a [signed-in customer](/storefront-sdk/authentication#sign-a-customer-in).
 
-## Methods
+## `reviews.getAll(params?)`
 
-### `reviews.getAll(params?)`
-
-Get a paginated list of store reviews, optionally filtered by rating.
-
-```typescript
-const { data: reviews, pagination } = await sdk.reviews.getAll({
-  page: 1,
-  per_page: 10,
-  rating: 5 // only 5-star reviews
-});
+```javascript
+const { data, pagination } = await sdk.reviews.getAll({ rating: 5, per_page: 1 });
 ```
 
-**Parameters:**
-
-| Field | Type | Description |
-|-------|------|-------------|
-| `page` | `number` | Page number |
-| `per_page` | `number` | Reviews per page |
-| `rating` | `number` | Filter by rating (1-5) |
-
-**Returns:** `{ data: Review[]; pagination?: Pagination }`
-
----
-
-### `reviews.getRecent(limit?)`
-
-Get the most recent reviews.
-
-```typescript
-const recent = await sdk.reviews.getRecent(6);
-```
-
-**Parameters:**
-
-| Field | Type | Default | Description |
-|-------|------|---------|-------------|
-| `limit` | `number` | `6` | Number of reviews to return |
-
-**Returns:** `Review[]`
-
----
-
-### `reviews.submit(productId, data)`
-
-Submit a review for a product. Requires authentication.
-
-```typescript
-const review = await sdk.reviews.submit(42, {
-  rating: 5,
-  comment: 'Great product, highly recommended!'
-});
-```
-
-**Parameters:**
-
-| Field | Type | Description |
-|-------|------|-------------|
-| `productId` | `number` | Product to review |
-| `data.rating` | `number` | Rating from 1 to 5 |
-| `data.comment` | `string` | Review text |
-
-**Returns:** `Review`
-
----
-
-### `reviews.getStats()`
-
-Get aggregate review statistics for the store.
-
-```typescript
-const stats = await sdk.reviews.getStats();
-```
-
-**Returns:** Review statistics object (varies by store configuration).
-
-## Types
-
-```typescript
-interface Review {
-  id: number;
-  rating: number;
-  comment: string;
-  reviewer: {
-    id: number;
-    name: string;
-    email?: string;
-  } | null;
-  product?: {
-    id: number;
-    name: string;
-    slug: string;
-  } | null;
-  created_at: string;
+```json
+{
+  "data": [
+    {
+      "id": 101,
+      "rating": 5,
+      "comment": "Fast delivery, thank you",
+      "created_at": "2026-12-26T09:37:29.000000Z",
+      "reviewer": null,
+      "product": null
+    }
+  ],
+  "pagination": {
+    "current_page": 1,
+    "last_page": 12,
+    "per_page": 1,
+    "total": 12,
+    "from": 1,
+    "to": 1,
+    "has_more_pages": true,
+    "next_page_url": "https://front.rmz.gg/api/reviews?page=2",
+    "prev_page_url": null
+  }
 }
 ```
 
-<Note>
-You can also fetch reviews for a specific product using `sdk.products.getReviews(productId)`. See [Products](/storefront-sdk/products).
-</Note>
+| Parameter | Type | Default | Description |
+|-----------|------|---------|-------------|
+| `page` | `number` | `1` | Page number |
+| `per_page` | `number` | `15` | 1 to 50 |
+| `rating` | `number` | None | Only reviews with this rating, 1 to 5 |
+| `type` | `string` | None | `store` or `product` |
+| `product_id` | `number` | None | Reviews of one product |
+| `sort` | `string` | None | `newest`, `oldest`, `highest` or `lowest` |
+
+The last three work, but aren't in the TypeScript types. `reviewer` and `product` can be `null`.
+
+## `reviews.getRecent(limit?)`
+
+```javascript
+const recent = await sdk.reviews.getRecent(6);
+```
+
+Returns a list of the newest store reviews with 4 or 5 stars, 1 to 50.
+
+## `reviews.getStats()`
+
+```javascript
+const stats = await sdk.reviews.getStats();
+console.log(stats.average_rating, stats.total_reviews);
+```
+
+```json
+{
+  "total_reviews": 20,
+  "average_rating": 4.4,
+  "rating_distribution": {
+    "1": 0,
+    "2": 0,
+    "3": 4,
+    "4": 4,
+    "5": 12
+  }
+}
+```
+
+## `reviews.submit(productId, review)`
+
+The customer must have bought the product.
+
+```javascript
+const review = await sdk.reviews.submit(9, {
+  rating: 5,
+  comment: 'Great product, highly recommended!',
+});
+```
+
+The result also has a `product` object, left out below. Its `id` is the product's id:
+
+```json
+{
+  "id": 118,
+  "rating": 5,
+  "comment": "Great product, highly recommended!",
+  "is_published": false,
+  "created_at": "2026-12-30T04:01:46.000000Z",
+  "updated_at": "2026-12-30T04:01:46.000000Z"
+}
+```
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `rating` | `number` | 1 to 5 |
+| `comment` | `string` | 3 to 1000 characters |
+
+`is_published` tells you if the review is already public. Here the merchant has to approve it first.
+
+| Status | Message |
+|--------|---------|
+| 401 | `Authentication is required` |
+| 403 | `You can only review products you have purchased` |
+| 409 | `You have already reviewed this product` |
+| 422 | A validation message about the rating or comment |
+
+## Related methods
+
+- Reviews of one product: [`products.getReviews()`](/storefront-sdk/products)
+- Review an order: [`orders.submitReview()`](/storefront-sdk/orders)

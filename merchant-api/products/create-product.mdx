@@ -1,275 +1,648 @@
 ---
-title: Create Product
-description: Create a product of any type — digital codes, files, subscriptions, licenses, or courses.
+title: "Create product"
+description: "Create a digital, code, service, subscription, license or course product with the Merchant API."
 ---
 
-# Create Product
+import AuthBearerHeader from "/snippets/auth-bearer-header.mdx";
+import RmzPlusRequired from "/snippets/rmz-plus-required.mdx";
 
 <div className="flex items-center gap-2 mb-4">
   <span className="px-2 py-1 bg-blue-100 text-blue-800 rounded text-sm font-mono font-bold">POST</span>
   <code>/products</code>
 </div>
 
-Creates a product of any type (`product`, `code`, `service`, `subscription`, `license`, `course`). The API accepts the full product model — the same fields the dashboard uses — including media, custom fields, variants, course content, discounts, metadata, and SEO.
+Creates a product in your store. The product type decides which extra fields you send.
 
-<Snippet file="rmz-plus-required.mdx" />
+<RmzPlusRequired />
+
+## Permission
+
+The API key needs the **Products: Read & write** permission (`products:write`) or **All permissions**. See [API key permissions](/merchant-api/overview#api-key-permissions).
 
 ## Authentication
 
-<Snippet file="auth-bearer-header.mdx" />
+<AuthBearerHeader />
 
 ## Headers
 
 | Header | Value | Required |
 |--------|-------|----------|
 | `Authorization` | `Bearer YOUR_API_TOKEN` | Yes |
-| `Accept` | `application/json` | Recommended |
 | `Content-Type` | `application/json` | Yes |
+| `Accept` | `application/json` | Recommended |
 
-## Body Parameters
+## Before you start
 
-### Core
+Every product needs a main image. Upload it first with [Upload product media](/merchant-api/products/upload-product-media), then send the returned `id` as `image.file.response.id`. Upload a new image for each product: an image that another of your products uses moves to the new one.
 
-| Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| `name` | string | Yes | Product name |
-| `type` | string | Yes | One of `product`, `code`, `service`, `subscription`, `license`, `course` |
-| `price` | number | Yes | Selling price |
-| `cost_price` | number | Yes | Your cost price |
-| `slug` | string | No | URL slug — auto-generated from `name` if omitted. Must be unique within your store |
-| `description` | string | No | Product description. HTML allowed (sanitized server-side) |
-| `marketing_title` | string | No | Optional marketing headline |
-| `activation_info` | string | No | Post-purchase activation instructions. HTML allowed (sanitized) |
-| `status` | integer | No | `1` = active |
-| `show_reviews` | boolean | No | Whether to show reviews on the product page |
-| `is_noticeable` | boolean | No | Highlight/feature flag |
+## Product types
 
-### Pricing & inventory
+| `type` | What it sells | Also send |
+|--------|---------------|-----------|
+| `product` | Files to download | `product_files` |
+| `code` | Codes, keys or cards, one per unit | `codes` (required) |
+| `service` | Work you deliver yourself | `fields`, when you need details from the customer |
+| `subscription` | Recurring access | `subscriptionVariants` (required) |
+| `license` | Software license keys | `subscriptionVariants` (required), `license_config`, `product_files` |
+| `course` | Lessons | `course` (required) |
 
-| Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| `discount_price` | number | No | Discounted price |
-| `discount_expiry` | date | No | Discount expiry, `YYYY-MM-DD` |
-| `stock` | integer | No | Stock quantity (non-`code` types) |
-| `min_qty` | number | No | Minimum order quantity |
-| `max_purchase_count` | integer | No | Max units one customer can buy |
+<Note>
+  Physical products (`physical`) are created in the dashboard, because they need options, variants and delivery settings. The API refuses this type here. You can still [read](/merchant-api/products/get-product) and [update](/merchant-api/products/update-product) them.
+</Note>
 
-### Media
-
-Upload files first via [Upload Product Media](/merchant-api/products/upload-product-media) to get a media `id`, then reference it here.
+## Request body
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| `image.file.response.id` | integer | Yes | Main product image media id |
-| `image_ulid` | string | No | Optional client-side reference |
-| `product_files` | array | No | Digital files (`product`/`license` types): `[{ "file": { "response": { "id": <media_id> } } }]` |
-| `extra_images` | array | No | Additional gallery images: `[{ "file": { "response": { "id": <media_id> } } }]` |
+| `name` | string | Yes | Up to 255 characters |
+| `type` | string | Yes | One of the [product types](#product-types) |
+| `price` | number | Yes | Price in the store currency. For subscriptions and licenses it is a one-time amount added to the first payment, and renewals charge only the plan price, plus VAT when your prices do not include it. Send `0` when the plan holds the full price |
+| `cost_price` | number | Yes | Your cost. Send `0` when there is none |
+| `image.file.response.id` | integer | Yes | ID of an upload of type `image` |
+| `slug` | string | No | The last part of the product URL, unique in your store. When left out, RMZ makes one from the name and a random digit. That slug can already be taken, so send your own |
+| `description` | string | No | HTML, up to 20,000 characters. Unsafe tags and attributes are removed |
+| `marketing_title` | string | No | A short promotional line, up to 255 characters |
+| `activation_info` | string | No | HTML shown to the customer after purchase. Up to 5,000 readable characters, and 20,000 with markup |
+| `status` | integer | No | `1` active (default), `2` hidden from the store but sold through its direct link, `3` not for sale |
+| `stock` | integer | No | Units left, `0` or more. `null` means unlimited. Ignored for type `code`, where the stock is the number of unsold codes |
+| `min_qty` | number | No | Smallest quantity per order. Subscriptions, licenses and courses are always sold one at a time |
+| `max_purchase_count` | integer | No | Total number of sales allowed. When `purchase_count` reaches it, the product is sold out. `null` means no limit |
+| `discount_price` | number | No | Sale price, above `0` and lower than `price` |
+| `discount_expiry` | date | No | When the sale price ends, for example `2027-01-31` |
+| `is_noticeable` | boolean | No | Lets the customer add a note to the order |
+| `show_reviews` | boolean | No | Shows reviews on the product page. Default: `true` |
+| `categories` | integer[] | No | IDs of your categories. See [Categories](/merchant-api/categories). Automatic categories choose their products by their own rules |
+| `benefits` | integer[] | No | IDs of benefits you made in the dashboard |
+| `tags` | string[] | No | Up to 20 tags of up to 40 characters. Extra tags are dropped and longer ones are cut |
+| `related_products` | integer[] | No | Up to 12 IDs of your other products, in the order to show them |
+| `fields` | object[] | No | Questions the customer answers when buying. See [Custom fields](#custom-fields) |
+| `metadata.display` | object | No | Booleans: `show_discount_countdown`, `show_discount_savings`, `show_monthly_breakdown` |
+| `custom_data` | object | No | Values of the custom fields your store defines for products, such as `{"warranty": "2 years"}`. Use the key of each field. Unknown keys are ignored |
+| `seo` | object | No | Search and sharing text. See [SEO](#seo) |
+| `extra_images` | object[] | No | Gallery images. Each item is `{"file": {"response": {"id": 48219}}}`, from an upload of type `extra_image` |
+| `product_files` | object[] | No | Files the customer downloads, for types `product` and `license`. Same item shape, from an upload of type `file` |
 
-<Note>Media you reference must have been uploaded by your store. Unknown or foreign media ids return `404`.</Note>
+<Warning>
+  Send only the parameters on this page. An unknown parameter makes the request fail with `500`.
+</Warning>
 
-### Categories, benefits & custom fields
+### Codes
+
+For type `code`:
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| `categories` | array | No | Array of category ids belonging to your store |
-| `benefits` | array | No | Array of benefit ids |
-| `fields` | array | No | Custom order fields — see shape below |
+| `codes` | object[] | Yes | Up to 20,000 items |
+| `codes[].code` | string | Yes | The text the customer receives, up to 1,000 characters. The same value sent twice counts as two units |
 
-```json
-"fields": [
-  {
-    "type": "select",
-    "name": "Region",
-    "placeholder": "Choose a region",
-    "required": true,
-    "options": [ { "name": "EU", "price": 0 }, { "name": "US", "price": 5 } ]
-  }
-]
+### Subscription and license plans
+
+For types `subscription` and `license`:
+
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| `subscriptionVariants` | object[] | Yes | At least one plan |
+| `subscriptionVariants[].duration` | string | Yes | The billing period. Use a value from the table below |
+| `subscriptionVariants[].price` | number | No | Price of one period. Default: `0` |
+| `subscriptionVariants[].badge` | string | No | A label such as "Best value", up to 40 characters |
+| `subscriptionVariants[].features[].name` | string | No | A line in the list of what the plan includes |
+| `subscriptionVariants[].features[].description` | string | No | More detail about that line |
+| `trial_days` | integer | No | `0` to `90`. Default: `0`. The trial applies only when the customer pays nothing for this product at checkout |
+| `auto_renew_default` | boolean | No | Whether a subscription bought on the [hosted checkout](/merchant-api/subscriptions/create-checkout-session) renews by itself. In your own store it is the choice selected first, and the customer can change it. Default: `false` |
+| `cancel_behavior` | string | No | `end_of_period` (default) or `immediate`. Saved with the product. The [cancel endpoint](/merchant-api/subscriptions/cancel-subscription) uses its own `effective` parameter |
+| `grace_period_days` | integer | No | `0` to `30`. Default: `7`. Saved with the product. It does not change the [renewal retries](/guides/subscriptions#automatic-renewal) |
+
+| Value | Period |
+|-------|--------|
+| `monthly` | 1 month |
+| `quarterly` | 3 months |
+| `semiAnnual` | 6 months |
+| `annually` | 1 year |
+| `biennial` | 2 years |
+| `quinquennial` | 5 years |
+| `decennial` | 10 years |
+
+<Warning>
+  Send the duration exactly as written. The API does not refuse other values such as `30` or `yearly`: it bills them as monthly.
+</Warning>
+
+### License settings
+
+For type `license`. The store's plan must include the license system.
+
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| `license_config.lock_type` | string | No | `none`, `hwid` (locked to a device) or `ip` |
+| `license_config.prefix` | string | No | Up to 8 letters and digits at the start of each key |
+| `license_config.expiry_type` | string | No | `lifetime` or `timed`. A license follows its plan: it is valid for the period the customer paid for, whatever you set here |
+| `license_config.expiry_days` | integer | No | `1` to `3650`. Used with `timed` |
+| `license_config.max_activations` | integer | No | `0` to `100` |
+| `license_config.e2ee` | boolean | No | Turns on encrypted responses. RMZ then adds `license_config.encryption_key`, 64 hexadecimal characters |
+
+<Warning>
+  `encryption_key` is a secret, and product responses include it. Do not pass these responses to a browser or an app.
+</Warning>
+
+### Course content
+
+For type `course`:
+
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| `course.instructor` | string | No | Name of the instructor |
+| `course.level` | string | No | `beginner`, `intermediate` or `advanced` |
+| `course.sections` | object[] | Yes | At least one section |
+| `course.sections[].title` | string | Yes | Up to 255 characters |
+| `course.sections[].description` | string | No | Text about the section |
+| `course.sections[].sort_index` | integer | No | Position. Default: `0` |
+| `course.sections[].modules[]` | object[] | No | The lessons |
+| `course.sections[].modules[].title` | string | Yes | Up to 255 characters |
+| `course.sections[].modules[].type` | string | Yes | `text` or `media` |
+| `course.sections[].modules[].content` | string | No | Lesson text |
+| `course.sections[].modules[].media_uri` | string | For `media` | Direct link to a video file, such as an `.mp4` |
+| `course.sections[].modules[].description` | string | No | Text about the lesson |
+| `course.sections[].modules[].sort_index` | integer | No | Position. Default: `0` |
+
+<Note>
+  Create reads the video link from `media_uri` and update reads it from `video_uri`. Send both keys with the same value, and one body works for both.
+</Note>
+
+### Custom fields
+
+Each item of `fields` is one question:
+
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| `type` | string | Yes | `text`, `number`, `email`, `select`, `file` or `image` |
+| `name` | string | Yes | The label the customer sees |
+| `placeholder` | string | No | Hint inside the input |
+| `required` | boolean | No | Whether the customer must answer. A `select` field must be answered unless you send `false` |
+| `options` | object[] | For `select` | The choices |
+| `options[].name` | string | For `select` | The label of the choice |
+| `options[].price` | number | No | Added to the product price when chosen |
+| `options[].cost` | number | No | Your cost for the choice, `0` to `99999999`. Never shown to customers. Only [Get product](/merchant-api/products/get-product) returns it |
+
+### SEO
+
+| Parameter | Type | Limit |
+|-----------|------|-------|
+| `seo.meta_title` | string | 70 characters |
+| `seo.meta_description` | string | 320 characters |
+| `seo.meta_keywords` | string | 255 characters |
+| `seo.og_title` | string | 70 characters |
+| `seo.og_description` | string | 320 characters |
+| `seo.canonical_url` | string | A URL of up to 500 characters |
+| `seo.robots` | string | 50 characters |
+| `seo.extra_meta` | object | No limit |
+
+## Example request
+
+<CodeGroup>
+```bash cURL
+curl -X POST "https://merchant-api.rmz.gg/shawarma/products" \
+  -H "Authorization: Bearer YOUR_API_TOKEN" \
+  -H "Content-Type: application/json" \
+  -H "Accept: application/json" \
+  -d '{
+    "name": "Game key",
+    "slug": "game-key",
+    "type": "code",
+    "price": 49.99,
+    "cost_price": 30,
+    "status": 1,
+    "description": "<p>Activate the key on the game'\''s website.</p>",
+    "categories": [1],
+    "image": { "file": { "response": { "id": 48213 } } },
+    "codes": [
+      { "code": "AAAA-BBBB-CCCC" },
+      { "code": "DDDD-EEEE-FFFF" }
+    ]
+  }'
 ```
 
-### Digital codes (`type: code`)
-
-| Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| `codes` | array | For `code` | Codes added to inventory: `[{ "code": "..." }]` |
-
-### Subscription / License variants (`type: subscription` or `license`)
-
-| Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| `subscriptionVariants` | array | For `subscription`/`license` | Plan variants — see shape below |
-
-```json
-"subscriptionVariants": [
+```javascript JavaScript
+const response = await fetch(
+  "https://merchant-api.rmz.gg/shawarma/products",
   {
-    "duration": 30,
-    "price": 19.99,
-    "badge": "Most popular",
-    "features": [ { "name": "Priority support", "description": "24/7" } ]
+    method: "POST",
+    headers: {
+      Authorization: "Bearer YOUR_API_TOKEN",
+      "Content-Type": "application/json",
+      Accept: "application/json"
+    },
+    body: JSON.stringify({
+      name: "Game key",
+      slug: "game-key",
+      type: "code",
+      price: 49.99,
+      cost_price: 30,
+      status: 1,
+      description: "<p>Activate the key on the game's website.</p>",
+      categories: [1],
+      image: { file: { response: { id: 48213 } } },
+      codes: [
+        { code: "AAAA-BBBB-CCCC" },
+        { code: "DDDD-EEEE-FFFF" }
+      ]
+    })
   }
-]
+);
+const result = await response.json();
+
+console.log(response.status, result);
 ```
 
-### License configuration (`type: license`)
+```python Python
+import requests
 
-| Parameter | Type | Description |
-|-----------|------|-------------|
-| `license_config.lock_type` | string | `none`, `hwid`, or `ip` |
-| `license_config.prefix` | string | Up to 8 alphanumeric chars |
-| `license_config.expiry_type` | string | `lifetime` or `timed` |
-| `license_config.expiry_days` | integer | 1–3650 (for `timed`) |
-| `license_config.max_activations` | integer | 0–100 |
-| `license_config.e2ee` | boolean | Enables end-to-end encryption; an encryption key is generated automatically |
+response = requests.post(
+    "https://merchant-api.rmz.gg/shawarma/products",
+    headers={
+        "Authorization": "Bearer YOUR_API_TOKEN",
+        "Content-Type": "application/json",
+        "Accept": "application/json"
+    },
+    json={
+        "name": "Game key",
+        "slug": "game-key",
+        "type": "code",
+        "price": 49.99,
+        "cost_price": 30,
+        "status": 1,
+        "description": "<p>Activate the key on the game's website.</p>",
+        "categories": [1],
+        "image": {"file": {"response": {"id": 48213}}},
+        "codes": [
+            {"code": "AAAA-BBBB-CCCC"},
+            {"code": "DDDD-EEEE-FFFF"}
+        ]
+    }
+)
+result = response.json()
 
-### Subscription configuration (`type: subscription`)
+print(response.status_code, result)
+```
 
-| Parameter | Type | Description |
-|-----------|------|-------------|
-| `trial_days` | integer | 0–90 |
-| `cancel_behavior` | string | `end_of_period` or `immediate` |
-| `auto_renew_default` | boolean | Default auto-renew state |
-| `grace_period_days` | integer | 0–30 |
+```php PHP
+<?php
 
-### Course content (`type: course`)
+$ch = curl_init("https://merchant-api.rmz.gg/shawarma/products");
+curl_setopt($ch, CURLOPT_POST, true);
+curl_setopt($ch, CURLOPT_HTTPHEADER, [
+    "Authorization: Bearer YOUR_API_TOKEN",
+    "Content-Type: application/json",
+    "Accept: application/json"
+]);
+curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode([
+    "name" => "Game key",
+    "slug" => "game-key",
+    "type" => "code",
+    "price" => 49.99,
+    "cost_price" => 30,
+    "status" => 1,
+    "description" => "<p>Activate the key on the game's website.</p>",
+    "categories" => [1],
+    "image" => ["file" => ["response" => ["id" => 48213]]],
+    "codes" => [
+        ["code" => "AAAA-BBBB-CCCC"],
+        ["code" => "DDDD-EEEE-FFFF"]
+    ]
+]));
+curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+$result = json_decode(curl_exec($ch), true);
+$status = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+
+print_r([$status, $result]);
+```
+</CodeGroup>
+
+## Success response
+
+Returns `201` with the new product. The message means "Product created successfully".
 
 ```json
-"course": {
-  "instructor": "Jane Doe",
-  "level": "beginner",
-  "sections": [
+{
+  "message": "تم إنشاء المنتج بنجاح",
+  "data": {
+    "id": 106801,
+    "name": "Game key",
+    "slug": "game-key",
+    "description": "<p>Activate the key on the game's website.</p>",
+    "type": "code",
+    "trial_days": 0,
+    "cancel_behavior": "end_of_period",
+    "auto_renew_default": false,
+    "grace_period_days": 7,
+    "license_config": null,
+    "min_qty": null,
+    "purchase_count": null,
+    "max_purchase_count": null,
+    "stock": null,
+    "has_variants": false,
+    "sku": null,
+    "weight": null,
+    "price": "49.99",
+    "cost_price": "30.00",
+    "discount_price": null,
+    "discount_expiry": null,
+    "status": 1,
+    "show_reviews": 1,
+    "is_noticeable": false,
+    "fields": null,
+    "metadata": null,
+    "activation_info": null,
+    "requires_manual_review": false,
+    "store_id": 1,
+    "deleted_at": null,
+    "created_at": "2026-12-30T04:08:00.000000Z",
+    "updated_at": "2026-12-30T04:08:00.000000Z",
+    "marketing_title": null,
+    "custom_data": null,
+    "tags": null,
+    "actual_price": "49.99",
+    "current_stock": 2,
+    "is_new": true,
+    "is_discounted": false,
+    "is_discount_expired": false,
+    "show_discount_countdown": false,
+    "show_discount_savings": false,
+    "discount_savings_amount": 0,
+    "codes": [
+      {
+        "id": 70211,
+        "code": "AAAA-BBBB-CCCC",
+        "order_product_id": null,
+        "product_id": 106801,
+        "store_id": 1,
+        "deleted_at": null,
+        "created_at": "2026-12-30T04:08:00.000000Z",
+        "updated_at": "2026-12-30T04:08:00.000000Z"
+      },
+      {
+        "id": 70212,
+        "code": "DDDD-EEEE-FFFF",
+        "order_product_id": null,
+        "product_id": 106801,
+        "store_id": 1,
+        "deleted_at": null,
+        "created_at": "2026-12-30T04:08:00.000000Z",
+        "updated_at": "2026-12-30T04:08:00.000000Z"
+      }
+    ],
+    "image": {
+      "id": 48213,
+      "type": "main_product_image",
+      "model_type": "App\\Models\\StoreProduct",
+      "model_id": 106801,
+      "name": "product.png",
+      "file_name": "c9d7e79a2dd54f28fdb2a69235ad003b9fe91edd.png",
+      "path": "products/images/",
+      "mime_type": "image/png",
+      "metadata": { "uploader": "user" },
+      "size": 3689,
+      "added_by": 1,
+      "deleted_at": null,
+      "created_at": "2026-12-30T04:07:57.000000Z",
+      "updated_at": "2026-12-30T04:08:00.000000Z",
+      "full_link": "https://cdn.rmz.gg/products/images/c9d7e79a2dd54f28fdb2a69235ad003b9fe91edd.png"
+    },
+    "subscription_variants": [],
+    "categories": [
+      {
+        "id": 1,
+        "slug": "games",
+        "title": "Games",
+        "description": "PC and console games",
+        "metadata": null,
+        "is_active": true,
+        "parent_id": null,
+        "store_id": 1,
+        "deleted_at": null,
+        "created_at": "2026-12-26T03:39:06.000000Z",
+        "updated_at": "2026-12-26T03:39:06.000000Z",
+        "sort_index": 1,
+        "custom_data": null,
+        "rules": null,
+        "pivot": {
+          "product_id": 106801,
+          "category_id": 1
+        }
+      }
+    ]
+  },
+  "api": "rmz.shawarma",
+  "timestamp": 1798603680
+}
+```
+
+The response does not include files, gallery images, benefits, SEO text, plan features or course content. See [Get product](/merchant-api/products/get-product) for what each field means.
+
+## More examples
+
+Each body below goes to the same endpoint.
+
+### Digital product
+
+With a sale price, a gallery image and a file to download.
+
+```json
+{
+  "name": "Icon pack",
+  "slug": "icon-pack",
+  "type": "product",
+  "price": 29,
+  "cost_price": 0,
+  "status": 1,
+  "discount_price": 19,
+  "discount_expiry": "2027-01-31",
+  "image": { "file": { "response": { "id": 48214 } } },
+  "extra_images": [
+    { "file": { "response": { "id": 48219 } } }
+  ],
+  "product_files": [
+    { "file": { "response": { "id": 48220 } } }
+  ],
+  "tags": ["icons", "design"],
+  "seo": {
+    "meta_title": "Icon pack for apps",
+    "meta_description": "400 icons in SVG and PNG."
+  }
+}
+```
+
+### Service
+
+With a text question and a choice that changes the price.
+
+```json
+{
+  "name": "Logo design",
+  "slug": "logo-design",
+  "type": "service",
+  "price": 250,
+  "cost_price": 0,
+  "status": 1,
+  "stock": 5,
+  "image": { "file": { "response": { "id": 48215 } } },
+  "activation_info": "<p>We contact you within one working day.</p>",
+  "fields": [
     {
-      "title": "Getting started",
-      "description": "Intro",
-      "sort_index": 0,
-      "modules": [
-        { "title": "Welcome", "type": "media", "video_uri": "https://...", "sort_index": 0 },
-        { "title": "Notes", "type": "text", "content": "<p>...</p>", "sort_index": 1 }
+      "type": "text",
+      "name": "Brand name",
+      "placeholder": "Example Coffee",
+      "required": true
+    },
+    {
+      "type": "select",
+      "name": "Delivery time",
+      "required": true,
+      "options": [
+        {
+          "name": "7 days",
+          "price": 0,
+          "cost": 0
+        },
+        {
+          "name": "2 days",
+          "price": 80,
+          "cost": 25
+        }
       ]
     }
   ]
 }
 ```
 
-| Field | Type | Description |
-|-------|------|-------------|
-| `course.instructor` | string | Instructor name |
-| `course.level` | string | Course level |
-| `course.sections[].title` | string | Section title (required for course) |
-| `course.sections[].modules[].type` | string | `media` or `text` |
-| `course.sections[].modules[].video_uri` | string | Media URL (for `media` modules) |
-| `course.sections[].modules[].content` | string | HTML content (for `text` modules) |
+### Subscription
 
-### Display metadata & SEO
-
-| Parameter | Type | Description |
-|-----------|------|-------------|
-| `metadata.display.show_discount_countdown` | boolean | Show a discount countdown |
-| `metadata.display.show_discount_savings` | boolean | Show savings amount |
-| `metadata.display.show_monthly_breakdown` | boolean | Show monthly price breakdown |
-| `seo.meta_title` | string | ≤ 70 chars |
-| `seo.meta_description` | string | ≤ 320 chars |
-| `seo.meta_keywords` | string | ≤ 255 chars |
-| `seo.og_title` | string | ≤ 70 chars |
-| `seo.og_description` | string | ≤ 320 chars |
-| `seo.canonical_url` | string (url) | ≤ 500 chars |
-| `seo.robots` | string | ≤ 50 chars |
-| `seo.extra_meta` | array | Additional meta entries |
-
-## Example Requests
-
-<CodeGroup>
-```bash Code product (cURL)
-curl -X POST "https://merchant-api.rmz.gg/shawarma/products" \
-  -H "Authorization: Bearer YOUR_API_TOKEN" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "name": "Premium Key",
-    "type": "code",
-    "price": 49.99,
-    "cost_price": 20,
-    "image": { "file": { "response": { "id": 9001 } } },
-    "categories": [12],
-    "codes": [ { "code": "KEY-AAA-111" }, { "code": "KEY-BBB-222" } ]
-  }'
-```
-
-```json Subscription (body)
+```json
 {
-  "name": "Pro Plan",
+  "name": "Pro plan",
+  "slug": "pro-plan",
   "type": "subscription",
-  "price": 19.99,
+  "price": 0,
   "cost_price": 0,
-  "image": { "file": { "response": { "id": 9001 } } },
-  "trial_days": 7,
-  "cancel_behavior": "end_of_period",
+  "status": 1,
+  "image": { "file": { "response": { "id": 48216 } } },
   "auto_renew_default": true,
   "subscriptionVariants": [
-    { "duration": 30, "price": 19.99, "badge": "Monthly", "features": [{ "name": "Priority support" }] },
-    { "duration": 365, "price": 199, "badge": "Yearly", "features": [] }
-  ],
-  "metadata": { "display": { "show_monthly_breakdown": true } }
+    {
+      "duration": "monthly",
+      "price": 59,
+      "features": [
+        { "name": "Unlimited projects" },
+        { "name": "Email support" }
+      ]
+    },
+    {
+      "duration": "annually",
+      "price": 590,
+      "badge": "2 months free",
+      "features": [
+        { "name": "Unlimited projects" },
+        { "name": "Priority support" }
+      ]
+    }
+  ]
 }
 ```
 
-```json License (body)
+### License
+
+```json
 {
-  "name": "App License",
+  "name": "Photo editor",
+  "slug": "photo-editor",
   "type": "license",
-  "price": 99,
-  "cost_price": 10,
-  "image": { "file": { "response": { "id": 9001 } } },
-  "license_config": { "lock_type": "hwid", "expiry_type": "timed", "expiry_days": 365, "max_activations": 3, "e2ee": true },
-  "subscriptionVariants": [ { "duration": 365, "price": 99, "features": [] } ],
-  "product_files": [ { "file": { "response": { "id": 9002 } } } ]
+  "price": 0,
+  "cost_price": 0,
+  "status": 1,
+  "image": { "file": { "response": { "id": 48217 } } },
+  "product_files": [
+    { "file": { "response": { "id": 48221 } } }
+  ],
+  "subscriptionVariants": [
+    {
+      "duration": "annually",
+      "price": 180
+    }
+  ],
+  "license_config": {
+    "lock_type": "hwid",
+    "prefix": "PHOTO",
+    "expiry_type": "timed",
+    "expiry_days": 365,
+    "max_activations": 2,
+    "e2ee": false
+  }
 }
 ```
 
-```json Course (body)
+### Course
+
+```json
 {
-  "name": "Mastering X",
+  "name": "Photography basics",
+  "slug": "photography-basics",
   "type": "course",
-  "price": 49,
+  "price": 149,
   "cost_price": 0,
-  "image": { "file": { "response": { "id": 9001 } } },
+  "status": 1,
+  "image": { "file": { "response": { "id": 48218 } } },
   "course": {
-    "instructor": "Jane Doe",
+    "instructor": "Nora Khalid",
     "level": "beginner",
     "sections": [
-      { "title": "Intro", "modules": [ { "title": "Welcome", "type": "media", "video_uri": "https://..." } ] }
+      {
+        "title": "Getting started",
+        "sort_index": 0,
+        "modules": [
+          {
+            "title": "Welcome",
+            "type": "text",
+            "content": "<p>What you will learn.</p>",
+            "sort_index": 0
+          },
+          {
+            "title": "Camera settings",
+            "type": "media",
+            "media_uri": "https://videos.example.com/camera-settings.mp4",
+            "video_uri": "https://videos.example.com/camera-settings.mp4",
+            "sort_index": 1
+          }
+        ]
+      }
     ]
   }
 }
 ```
-</CodeGroup>
 
-## Success Response
+## Error responses
 
-`201 Created`
+| Code | Message | Cause |
+|------|---------|-------|
+| `400` | Your plan does not have the API Feature, please upgrade through https://app.rmz.gg/platform/pricing | The store is not on a plan with API access |
+| `401` | Unauthenticated. | The key is missing, wrong or revoked |
+| `403` | مفتاح الـ API لا يملك صلاحية write لهذا المورد | "The API key does not have the write permission for this resource". `data.required_scope` is `products:write` |
+| `403` | عذراً، تم تقييد إنشاء المنتجات. | "Creating products is restricted": RMZ limited this store. `data.feature` is `create_product`. Contact support |
+| `403` | ميزة نظام التراخيص متاحة فقط في باقة رمز بلس+ | "The license system is available only on the RMZ+ plan": you sent type `license` |
+| `404` | Names the missing record | An image or file ID that is not yours, or was uploaded with another `type` |
+| `422` | The first invalid field | A field is missing or wrong. `data` lists each field with its messages |
+| `422` | الرابط المختصر مُستخدم من قبل. | "The slug is already used": send another `slug` |
+| `422` | حقل فئات الاشتراك مطلوب. | "The subscription plans field is required": send `subscriptionVariants` |
+| `500` | حدث خطأ غير متوقع | "An unexpected error happened": you sent an unknown parameter, or a plan without `duration` |
+| `429` | Too Many Attempts. | You passed 60 product writes and uploads in a minute, or another [rate limit](/merchant-api/overview#rate-limits). Wait a minute, then retry |
+
+A validation error looks like this:
 
 ```json
 {
-  "message": "تم إنشاء المنتج بنجاح",
+  "message": "الرابط المختصر مُستخدم من قبل.",
   "data": {
-    "id": 103,
-    "name": "Premium Key",
-    "slug": "premium-key",
-    "type": "code",
-    "price": 49.99,
-    "codes": [ { "id": 5001, "code": "KEY-AAA-111" }, { "id": 5002, "code": "KEY-BBB-222" } ],
-    "image": { "id": 9001 },
-    "categories": [ { "id": 12 } ],
-    "subscriptionVariants": []
+    "slug": ["الرابط المختصر مُستخدم من قبل."]
   },
   "api": "rmz.shawarma",
-  "timestamp": 1699999999
+  "timestamp": 1798603693,
+  "error": true
 }
 ```
-
-## Error Responses
-
-| Code | Description |
-|------|-------------|
-| `401` | Unauthorized — invalid or missing token |
-| `403` | Plan does not include the API feature, or `license` type requires a plan with license integration |
-| `404` | A referenced media id (image / product_files / extra_images) does not belong to your store |
-| `422` | Validation error (missing `name`/`price`/`type`, invalid `type`, duplicate `slug`, category not in your store, etc.). The `data` object contains field errors. |

@@ -1,190 +1,180 @@
 ---
-title: "End-to-End Encryption (E2EE)"
-description: "Encrypt all license verification responses with AES-256-GCM to prevent man-in-the-middle attacks and proxy spoofing."
+title: "Encrypted responses (E2EE)"
+description: "Encrypt license answers with AES-256-GCM, so your software only accepts answers made with your key."
 ---
 
-When E2EE is enabled on a license product, **all** API responses (both success and error) are encrypted with AES-256-GCM. Your software decrypts the response locally using a shared encryption key.
+Turn on encrypted responses to have RMZ encrypt every license answer with a key that belongs to your product. Your software decrypts the answer with the same key. If an answer was changed, or made without the key, it doesn't decrypt.
 
-## Why Use E2EE
-
-Without encryption, an attacker can intercept or modify the API response before it reaches your software. Common attacks include:
-
-- **Man-in-the-middle** -- intercepting and tampering with the response in transit
-- **Local proxy spoofing** -- setting up a fake local server that always returns `"success": true`
-- **Response sniffing** -- reading license details, plan info, or activation data
-
-E2EE prevents all three. Even if the response is intercepted, it cannot be read or modified without the encryption key.
-
-## Setup
+## Turn it on
 
 <Steps>
-  <Step title="Enable E2EE">
-    Edit your license product in the dashboard and toggle **E2EE** on.
+  <Step title="Edit the product">
+    Open your license product in the dashboard. Under **License settings**, turn on **Encrypted responses (E2EE)** and save.
   </Step>
   <Step title="Copy the encryption key">
-    After saving, copy the **encryption key** -- a 64-character hex string (representing 32 bytes).
+    The key is created when you save. Open the product again, select **Show** next to **Encryption key**, and copy it. It has 64 characters.
   </Step>
-  <Step title="Embed the key in your software">
-    Store the key in your application. Your code will use it to decrypt every API response.
+  <Step title="Add the key to your software">
+    Your software needs it to read every answer.
   </Step>
 </Steps>
 
-## Encrypted Response Format
+<Warning>
+  Versions of your software that expect plain answers stop working as soon as you save. Turn this on before you start selling. If you already sell, have the update ready, and release it with the new key right after you save.
+</Warning>
 
-When E2EE is enabled, the API always responds with this structure (regardless of success or error):
+## What an encrypted answer looks like
 
 ```json
 {
   "encrypted": true,
-  "payload": "base64-encoded-ciphertext",
-  "nonce": "base64-encoded-12-byte-nonce",
-  "tag": "base64-encoded-16-byte-auth-tag"
+  "payload": "E67Jk7q7xFMR7z9ljjByduWepjPAp2EQVYnXJJXthCbR07twzcl4k2jnYW3jDTnvKMPyI8NsvMKv5pLyDYwiEDH6Lxd94JA//Gwk",
+  "nonce": "H8xDv+zLYmI55Yqv",
+  "tag": "MNN2KHkjqiA+otx+yhKvhA=="
 }
 ```
 
 | Field | Description |
 |-------|-------------|
-| `encrypted` | Always `true` when E2EE is active |
-| `payload` | Base64-encoded AES-256-GCM ciphertext |
-| `nonce` | Base64-encoded 12-byte initialization vector |
-| `tag` | Base64-encoded 16-byte authentication tag |
+| `encrypted` | Always `true`. |
+| `payload` | The encrypted answer, in Base64. |
+| `nonce` | 12 bytes, in Base64. It is different in every answer. |
+| `tag` | 16 bytes, in Base64. It proves that the answer was not changed. |
 
-## Decryption Steps
+The HTTP status is the same as for a plain answer. For example, an expired key still returns 403.
 
-1. Base64-decode `payload`, `nonce`, and `tag`
-2. Convert your 64-character hex key to 32 raw bytes
-3. Decrypt using AES-256-GCM with the key, nonce, and tag
-4. Parse the resulting plaintext as JSON -- this is the same response you would get without E2EE
+These two answers are never encrypted, because they are not about a license:
 
-## Decryption by Language
+- `VALIDATION_ERROR` and `INVALID_JSON`, when the request is wrong.
+- `UPSTREAM_ERROR`, when the check couldn't be done. Wait and try again.
 
-<Tabs>
-  <Tab title="Node.js">
-    Uses the built-in `crypto` module. No dependencies needed.
+## Decrypt an answer
 
-    ```javascript
-    const crypto = require("crypto");
+1. Decode `payload`, `nonce` and `tag` from Base64.
+2. Turn the 64-character key into 32 bytes from hex.
+3. Decrypt with AES-256-GCM.
+4. Read the result as JSON. It is the same answer you would get without encryption.
 
-    function decryptResponse(body, hexKey) {
-      const key = Buffer.from(hexKey, "hex");
-      const nonce = Buffer.from(body.nonce, "base64");
-      const tag = Buffer.from(body.tag, "base64");
-      const ciphertext = Buffer.from(body.payload, "base64");
+Run one of these to test your setup. Each one uses a test key and a real answer that was encrypted with it. In Python, install the library first with `pip install cryptography`.
 
-      const decipher = crypto.createDecipheriv("aes-256-gcm", key, nonce);
-      decipher.setAuthTag(tag);
+<CodeGroup>
 
-      let plaintext = decipher.update(ciphertext, null, "utf8");
-      plaintext += decipher.final("utf8");
+```javascript Node.js
+const crypto = require("crypto");
 
-      return JSON.parse(plaintext);
+function decryptResponse(body, encryptionKey) {
+  const decipher = crypto.createDecipheriv(
+    "aes-256-gcm",
+    Buffer.from(encryptionKey, "hex"),
+    Buffer.from(body.nonce, "base64"),
+    { authTagLength: 16 },
+  );
+  decipher.setAuthTag(Buffer.from(body.tag, "base64"));
+
+  // final() throws if the answer wasn't made with this key.
+  const plaintext = Buffer.concat([decipher.update(Buffer.from(body.payload, "base64")), decipher.final()]);
+  return JSON.parse(plaintext.toString("utf8"));
+}
+
+const testKey = "1f2aa658c26a2772b0ee356c9312b0955bff471a255fe4baa1df6760c627a04b";
+const testAnswer = {
+  encrypted: true,
+  payload: "E67Jk7q7xFMR7z9ljjByduWepjPAp2EQVYnXJJXthCbR07twzcl4k2jnYW3jDTnvKMPyI8NsvMKv5pLyDYwiEDH6Lxd94JA//Gwk",
+  nonce: "H8xDv+zLYmI55Yqv",
+  tag: "MNN2KHkjqiA+otx+yhKvhA==",
+};
+
+console.log(decryptResponse(testAnswer, testKey));
+```
+
+```python Python
+import base64
+import json
+
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+
+
+def decrypt_response(body, encryption_key):
+    nonce = base64.b64decode(body["nonce"])
+    tag = base64.b64decode(body["tag"])
+    ciphertext = base64.b64decode(body["payload"])
+
+    # decrypt() raises InvalidTag if the answer wasn't made with this key.
+    plaintext = AESGCM(bytes.fromhex(encryption_key)).decrypt(nonce, ciphertext + tag, None)
+    return json.loads(plaintext)
+
+
+test_key = "1f2aa658c26a2772b0ee356c9312b0955bff471a255fe4baa1df6760c627a04b"
+test_answer = {
+    "encrypted": True,
+    "payload": "E67Jk7q7xFMR7z9ljjByduWepjPAp2EQVYnXJJXthCbR07twzcl4k2jnYW3jDTnvKMPyI8NsvMKv5pLyDYwiEDH6Lxd94JA//Gwk",
+    "nonce": "H8xDv+zLYmI55Yqv",
+    "tag": "MNN2KHkjqiA+otx+yhKvhA==",
+}
+
+print(decrypt_response(test_answer, test_key))
+```
+
+```php PHP
+<?php
+
+function decrypt_response(array $body, string $encryptionKey): ?array
+{
+    $tag = base64_decode($body['tag'] ?? '');
+    if (strlen($tag) !== 16) {
+        return null; // OpenSSL doesn't check the tag's length for you
     }
-    ```
-  </Tab>
-  <Tab title="Python">
-    Requires the `cryptography` library: `pip install cryptography`
 
-    ```python
-    import json, base64
-    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+    $plaintext = openssl_decrypt(
+        base64_decode($body['payload'] ?? ''),
+        'aes-256-gcm',
+        hex2bin($encryptionKey),
+        OPENSSL_RAW_DATA,
+        base64_decode($body['nonce'] ?? ''),
+        $tag
+    );
 
-    def decrypt_response(body, hex_key):
-        key = bytes.fromhex(hex_key)
-        nonce = base64.b64decode(body["nonce"])
-        tag = base64.b64decode(body["tag"])
-        ciphertext = base64.b64decode(body["payload"])
+    // false means the answer wasn't made with this key.
+    return $plaintext === false ? null : json_decode($plaintext, true);
+}
 
-        aesgcm = AESGCM(key)
-        plaintext = aesgcm.decrypt(nonce, ciphertext + tag, None)
-        return json.loads(plaintext)
-    ```
-  </Tab>
-  <Tab title="PHP">
-    Uses the built-in OpenSSL extension (enabled by default in PHP 7.1+).
+$testKey = '1f2aa658c26a2772b0ee356c9312b0955bff471a255fe4baa1df6760c627a04b';
+$testAnswer = [
+    'encrypted' => true,
+    'payload' => 'E67Jk7q7xFMR7z9ljjByduWepjPAp2EQVYnXJJXthCbR07twzcl4k2jnYW3jDTnvKMPyI8NsvMKv5pLyDYwiEDH6Lxd94JA//Gwk',
+    'nonce' => 'H8xDv+zLYmI55Yqv',
+    'tag' => 'MNN2KHkjqiA+otx+yhKvhA==',
+];
 
-    ```php
-    function decrypt_response(array $body, string $hexKey): ?array
-    {
-        $key = hex2bin($hexKey);
-        $nonce = base64_decode($body['nonce']);
-        $tag = base64_decode($body['tag']);
-        $ciphertext = base64_decode($body['payload']);
+print_r(decrypt_response($testAnswer, $testKey));
+```
 
-        $plaintext = openssl_decrypt(
-            $ciphertext, 'aes-256-gcm', $key,
-            OPENSSL_RAW_DATA, $nonce, $tag
-        );
+</CodeGroup>
 
-        if ($plaintext === false) {
-            return null;
-        }
+All three print this answer:
 
-        return json_decode($plaintext, true);
-    }
-    ```
-  </Tab>
-  <Tab title="Lua / FiveM">
-    FiveM's Lua runtime does not have built-in AES-256-GCM support. The recommended approach is to run a small Node.js helper that handles decryption, and call it from Lua via HTTP.
+```json
+{
+  "success": false,
+  "error": "LICENSE_NOT_FOUND",
+  "message": "License not found"
+}
+```
 
-    ```lua
-    local DECRYPT_URL = "http://127.0.0.1:3999/decrypt"
+FiveM's Lua has no AES-256-GCM. Use a small JavaScript file in the same resource, as shown in the [FiveM example](/licensing/examples/lua-fivem#encrypted-responses).
 
-    local function DecryptResponse(encryptedBody, callback)
-        local payload = json.encode({
-            payload = encryptedBody.payload,
-            nonce = encryptedBody.nonce,
-            tag = encryptedBody.tag,
-            key = ENCRYPTION_KEY,
-        })
+## Refuse plain answers
 
-        PerformHttpRequest(DECRYPT_URL, function(statusCode, responseText)
-            if statusCode == 200 then
-                callback(json.decode(responseText))
-            else
-                callback(nil)
-            end
-        end, "POST", payload, { ["Content-Type"] = "application/json" })
-    end
-    ```
+Once encryption is on, your software must never accept a plain answer that says the key is valid. Treat an answer without `"encrypted": true` as a failed check. All the [examples](/licensing/examples/javascript) do this.
 
-    See the [Lua / FiveM example](/licensing/examples/lua-fivem) for the full implementation.
-  </Tab>
-</Tabs>
+## Change the encryption key
 
-## Key Rotation
+Under **License settings**, select **Rotate** next to the encryption key, then confirm with **Rotate key**. RMZ uses the new key right away, and copies of your software with the old key can no longer read the answers. Release an update with the new key at the same time.
 
-You can rotate the encryption key at any time from the product edit page in your dashboard. When you rotate:
+If you turn encryption off and save, the key is deleted. Turning it on again creates a new one.
 
-- A new 64-character hex key is generated
-- The old key stops working **immediately**
-- You must update the key in your software and push a new version to your users
+## Keep the key safe
 
-<Warning>
-  After rotating the key, any running instances of your software using the old key will fail to decrypt responses. Plan key rotations alongside software updates.
-</Warning>
-
-## Security Considerations
-
-### What E2EE protects against
-
-- Intercepting and modifying API responses in transit
-- Setting up a fake local server that always returns `"success": true`
-- Sniffing license details, plan info, or activation data from the network
-
-### What E2EE does not protect against
-
-- Reverse engineering your compiled binary to extract the encryption key or bypass the check entirely
-- Memory dumping at runtime to read decrypted responses
-- Patching your binary to skip the verification call
-
-### Recommendations
-
-<Tip>
-  E2EE raises the bar significantly, but treat it as one layer in a defense-in-depth approach, not a silver bullet.
-</Tip>
-
-- **Obfuscate your code** -- make it harder to read and reverse engineer
-- **Embed verification deep** in your application logic, not in a single easily-patchable function
-- **Use native compilation** (not interpreted scripts) when possible
-- **Combine license verification** with other integrity checks
-- **Don't store the encryption key as a plain string** -- derive it at runtime from multiple values
+- Don't publish the encryption key or put it in a public repository.
+- Use a different license product for each app, so each has its own key.
+- Encryption protects the answer on its way to your software. It doesn't protect your software's own code, so protect that too.

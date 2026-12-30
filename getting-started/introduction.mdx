@@ -1,54 +1,52 @@
 ---
 title: Introduction
-description: Learn about the RMZ platform and its developer ecosystem.
+description: What RMZ is, what you can build with it, and which API to choose.
 ---
 
-# Introduction to RMZ
+RMZ is an e-commerce platform for stores in the MENA region. Each merchant gets a store with its own address, payments, customer accounts and dashboard.
 
-RMZ is a multi-tenant e-commerce platform built for **digital products** in the MENA region. Merchants create stores to sell digital codes, software licenses, subscriptions, online courses, and services — all with built-in payment processing, customer management, and hosted storefronts.
+## What stores sell
 
-## What You Can Build
+| Product type | What it is |
+|--------------|------------|
+| `product` | A digital product, such as files to download |
+| `physical` | A product you ship |
+| `code` | Digital codes, such as gift cards |
+| `service` | A service you do for the customer |
+| `subscription` | Access that renews by plan |
+| `license` | A license key for software |
+| `course` | An online course |
 
-### Custom Storefronts
-Use the **Storefront API** or **Storefront SDK** to build a fully custom shopping experience. Browse products, manage carts, process checkout, and handle customer authentication — all headlessly.
+## Which tool do I need?
 
-### Store Automation
-Use the **Merchant API** to programmatically manage your store. List orders, create orders on behalf of customers, update statuses, and pull statistics into your own dashboards or CRMs.
+| I want to | Use |
+|-----------|-----|
+| Connect my store to my own system | [Merchant API](/merchant-api/overview) |
+| Know when something happens in my store | [Webhooks](/webhooks/overview) |
+| Manage my store by talking to an AI app | [MCP](/mcp/overview) |
+| Sell on a website I already have | [Embedded checkout](/embed-api/overview) |
+| Build my own storefront from zero | [Storefront API](/storefront-api/overview) or its [SDK](/storefront-sdk/overview) |
+| Sell and check software licenses | [License verification](/licensing/overview) |
+| Deliver items on a FiveM server | [FiveM](/fivem/overview) |
+| Bill my users by subscription | [Subscriptions guide](/guides/subscriptions) |
 
-### Embedded Checkout
-Use the **Embed API** to drop a quick-purchase widget onto any external website. Customers can buy a product without leaving your site.
+## The APIs at a glance
 
-### Software Licensing
-Use the **License Verification API** to protect your software. Customers purchase license keys from your store, and your software verifies them with a single API call. Supports hardware ID locking, IP locking, activation limits, and end-to-end encryption.
+| API | Base URL | You sign in with |
+|-----|----------|------------------|
+| Merchant API | `https://merchant-api.rmz.gg/shawarma` | An API key |
+| MCP | `https://mcp.rmz.gg/mcp` | OAuth, approved by the store owner |
+| Storefront API | `https://front.rmz.gg/api` | A storefront key pair |
+| License API | `https://license.rmz.gg` | The product ID and the license key |
+| FiveM API | `https://fivem.rmz.gg/api/fivem` | Your server's key |
 
-### FiveM Scripts
-Use the **FiveM integration** to sell and protect FiveM server scripts with automatic license key generation and verification.
-
-## Platform Highlights
-
-- **Digital-first** — purpose-built for digital products, not physical goods
-- **MENA-focused** — supports Saudi Arabia, UAE, Bahrain, Qatar, Oman, and Kuwait
-- **Multi-payment** — integrated payment gateways for the region
-- **Arabic-native** — full Arabic language support and RTL layouts
-- **Multi-tenant** — each merchant gets an isolated store with its own subdomain or custom domain
-
-## APIs at a Glance
-
-| API | Base URL | Auth | Purpose |
-|-----|----------|------|---------|
-| Merchant API | `https://merchant-api.rmz.gg/shawarma` | Bearer token | Store management |
-| Storefront API | `https://front.rmz.gg/api` | OTP + Bearer token | Customer-facing shopping |
-| Embed API | `https://embed.rmz.gg/api/embed` | X-Embed-Key header | Embedded checkout widget |
-| License API | `https://license.rmz.gg` | None (product_id in body) | Software license verification |
-| FiveM API | `https://fivem.rmz.gg` | None (product_id in body) | FiveM license verification |
-
-## Next Steps
+## Next steps
 
 <CardGroup cols={2}>
   <Card title="Quickstart" icon="rocket" href="/getting-started/quickstart">
-    Make your first API call in 5 minutes.
+    Make your first API call.
   </Card>
   <Card title="Authentication" icon="lock" href="/getting-started/authentication">
-    Understand how auth works across all APIs.
+    See which key each API needs.
   </Card>
 </CardGroup>

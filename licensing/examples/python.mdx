@@ -1,247 +1,215 @@
 ---
-title: "Python Examples"
-description: "Complete Python examples for license verification, with and without end-to-end encryption."
+title: "Python"
+description: "Check a license key from Python, with or without encrypted responses."
 ---
 
-Full working Python examples for the RMZ license verification API.
+Check a license key from a Python app. Both examples are complete files you can run.
 
-All examples are available on GitHub: [github.com/Rmz-App/rmz-license-examples](https://github.com/Rmz-App/rmz-license-examples)
+## Before you start
 
-## Dependencies
+- Python 3.8 or newer.
+- The `requests` library: `pip install requests`. For encrypted responses, also `pip install cryptography`.
+- Your product's ID.
+- A license key to test with. You can issue one from the **Licenses** page in your dashboard.
 
-| Mode | Install |
-|------|---------|
-| Without E2EE | `pip install requests` |
-| With E2EE | `pip install requests cryptography` |
+## Plain responses
 
-## Plain Verification
-
-<CodeGroup>
+Use this when **Encrypted responses (E2EE)** is off for the product.
 
 ```python verify.py
-"""
-RMZ License Verification — Python (without E2EE)
-https://license.rmz.gg
-
-Requirements:
-    pip install requests
-"""
-
-import requests
+# RMZ license check for Python 3.8 or newer. Needs: pip install requests
+# Run it with: python verify.py YOUR_LICENSE_KEY
 import hashlib
 import platform
+import sys
 import uuid
 
-# =============================================
-# Configuration — change these values
-# =============================================
-PRODUCT_ID = 61200  # Replace with your product ID from the dashboard
+import requests
+
 API_URL = "https://license.rmz.gg/verify"
+PRODUCT_ID = 123  # The ID of your license product
 
 
 def get_hwid():
-    """Generate a unique hardware ID for this machine."""
+    """A value that stays the same on this machine and differs on others."""
     raw = f"{platform.node()}-{platform.machine()}-{uuid.getnode()}"
     return hashlib.sha256(raw.encode()).hexdigest()[:32]
 
 
 def verify_license(license_key, hwid=None):
-    """
-    Verify a license key with the RMZ API.
-
-    Returns:
-        dict — { "valid": True, "data": {...} } on success
-             — { "valid": False, "error": "...", "message": "..." } on failure
-    """
-    payload = {
-        "product_id": PRODUCT_ID,
-        "license_key": license_key,
-    }
-    if hwid:
-        payload["hwid"] = hwid
-
     try:
-        resp = requests.post(API_URL, json=payload, timeout=10)
-        body = resp.json()
+        response = requests.post(
+            API_URL,
+            json={"product_id": PRODUCT_ID, "license_key": license_key, "hwid": hwid},
+            headers={"Accept": "application/json"},
+            timeout=10,
+        )
+        body = response.json()
+    except (requests.RequestException, ValueError) as error:
+        return {"valid": False, "error": "CONNECTION_ERROR", "message": str(error)}
 
-        if resp.status_code == 200 and body.get("success"):
-            return {"valid": True, "data": body["data"]}
-        else:
-            return {
-                "valid": False,
-                "error": body.get("error", "UNKNOWN"),
-                "message": body.get("message", "Unknown error"),
-            }
-    except requests.RequestException as e:
-        return {"valid": False, "error": "CONNECTION_ERROR", "message": str(e)}
+    if response.status_code == 200 and body.get("success") is True:
+        return {"valid": True, "data": body["data"]}
+    if response.status_code == 429 and "error" not in body:
+        return {"valid": False, "error": "RATE_LIMITED", "message": body.get("message")}
+    return {
+        "valid": False,
+        "error": body.get("error", f"HTTP_{response.status_code}"),
+        "message": body.get("message", "Unexpected answer"),
+    }
 
 
-# =============================================
-# Example usage
-# =============================================
-if __name__ == "__main__":
-    hwid = get_hwid()
-    print(f"Machine HWID: {hwid}")
+def main():
+    result = verify_license(sys.argv[1], get_hwid())
 
-    license_key = input("Enter your license key: ").strip()
-    result = verify_license(license_key, hwid=hwid)
+    if not result["valid"]:
+        print(f"{result['error']}: {result['message']}")
+        sys.exit(1)
 
-    if result["valid"]:
-        info = result["data"]
-        print(f"\n  Status:  {info['status']}")
-        print(f"  Product: {info['product']['name']}")
-        if info.get("plan"):
-            print(f"  Plan:    {info['plan']['duration_label']}")
-            print(f"  Start:   {info['plan']['start_date']}")
-            print(f"  End:     {info['plan']['end_date']}")
-        if info.get("expires_at"):
-            print(f"  Expires: {info['expires_at']} ({info['expires_in_days']} days left)")
-        print(f"  Devices: {info['activations']['current']}/{info['activations']['max'] or 'unlimited'}")
+    data = result["data"]
+    print(f"Valid license for {data['product']['name']}")
+    if data["expires_at"]:
+        print(f"Expires: {data['expires_at']} ({data['expires_in_days']} days left)")
     else:
-        print(f"\n  Error:   {result['error']}")
-        print(f"  Message: {result['message']}")
+        print("Expires: never")
+    print(f"Devices: {data['activations']['current']} of {data['activations']['max'] or 'unlimited'}")
+
+
+if __name__ == "__main__":
+    main()
 ```
 
-</CodeGroup>
+Set `PRODUCT_ID`, then run it:
 
-## With E2EE
+```bash
+python verify.py NOVA-7K2M-QX4D-9RTB-H5WC
+```
 
-When E2EE is enabled, all responses are AES-256-GCM encrypted. This example uses the `cryptography` library to decrypt them.
+A valid key prints:
 
-<CodeGroup>
+```text
+Valid license for Nova Script Pro
+Expires: 2027-12-30T06:59:08+03:00 (364 days left)
+Devices: 1 of 3
+```
+
+An expired key prints:
+
+```text
+LICENSE_EXPIRED: License has expired
+```
+
+## Encrypted responses
+
+Use this when **Encrypted responses (E2EE)** is on. Copy the encryption key from the product's license settings.
 
 ```python verify_e2ee.py
-"""
-RMZ License Verification — Python (with E2EE)
-https://license.rmz.gg
-
-All API responses are AES-256-GCM encrypted. This prevents
-man-in-the-middle attacks and local proxy spoofing.
-
-Requirements:
-    pip install requests cryptography
-"""
+# RMZ license check with encrypted responses, for Python 3.8 or newer.
+# Needs: pip install requests cryptography
+# Run it with: python verify_e2ee.py YOUR_LICENSE_KEY
+import base64
+import hashlib
+import json
+import platform
+import sys
+import uuid
 
 import requests
-import hashlib
-import platform
-import uuid
-import json
-import base64
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
-# =============================================
-# Configuration — change these values
-# =============================================
-PRODUCT_ID = 61200  # Replace with your product ID from the dashboard
-ENCRYPTION_KEY = "0f53ec151f1267d547b73978afe2cea559821b0d3b4c6bf809cc23a7b2003c18"  # Replace with your 64-character hex key from product settings
 API_URL = "https://license.rmz.gg/verify"
+PRODUCT_ID = 123  # The ID of your license product
+ENCRYPTION_KEY = "YOUR_64_CHARACTER_ENCRYPTION_KEY"  # From the product's license settings
 
 
 def get_hwid():
-    """Generate a unique hardware ID for this machine."""
+    """A value that stays the same on this machine and differs on others."""
     raw = f"{platform.node()}-{platform.machine()}-{uuid.getnode()}"
     return hashlib.sha256(raw.encode()).hexdigest()[:32]
 
 
-def decrypt_response(body, hex_key):
-    """
-    Decrypt an AES-256-GCM encrypted API response.
-
-    Args:
-        body: The JSON response with 'payload', 'nonce', 'tag' fields
-        hex_key: The 64-character hex encryption key from product settings
-
-    Returns:
-        dict — the decrypted JSON data, or None if decryption fails
-    """
+def decrypt_response(body):
+    """Returns the decrypted answer, or None if it wasn't made with your key."""
     try:
-        key = bytes.fromhex(hex_key)
         nonce = base64.b64decode(body["nonce"])
         tag = base64.b64decode(body["tag"])
         ciphertext = base64.b64decode(body["payload"])
-
-        aesgcm = AESGCM(key)
-        plaintext = aesgcm.decrypt(nonce, ciphertext + tag, None)
+        plaintext = AESGCM(bytes.fromhex(ENCRYPTION_KEY)).decrypt(nonce, ciphertext + tag, None)
         return json.loads(plaintext)
     except Exception:
         return None
 
 
 def verify_license(license_key, hwid=None):
-    """
-    Verify a license key with the RMZ API (E2EE mode).
-    Both success and error responses are encrypted.
-
-    Returns:
-        dict — { "valid": True, "data": {...} } on success
-             — { "valid": False, "error": "...", "message": "..." } on failure
-    """
-    payload = {
-        "product_id": PRODUCT_ID,
-        "license_key": license_key,
-    }
-    if hwid:
-        payload["hwid"] = hwid
-
     try:
-        resp = requests.post(API_URL, json=payload, timeout=10)
-        body = resp.json()
+        response = requests.post(
+            API_URL,
+            json={"product_id": PRODUCT_ID, "license_key": license_key, "hwid": hwid},
+            headers={"Accept": "application/json"},
+            timeout=10,
+        )
+        body = response.json()
+    except (requests.RequestException, ValueError) as error:
+        return {"valid": False, "error": "CONNECTION_ERROR", "message": str(error)}
 
-        # All responses are encrypted when E2EE is enabled
-        if body.get("encrypted"):
-            body = decrypt_response(body, ENCRYPTION_KEY)
-            if body is None:
-                return {"valid": False, "error": "DECRYPTION_FAILED", "message": "Wrong encryption key"}
+    # Never accept a plain answer: every license answer for this product is encrypted.
+    if body.get("encrypted") is not True:
+        if response.status_code == 429:
+            return {"valid": False, "error": "RATE_LIMITED", "message": body.get("message")}
+        return {"valid": False, "error": "NOT_ENCRYPTED", "message": "The answer was not encrypted"}
 
-        if body.get("success"):
-            return {"valid": True, "data": body["data"]}
-        else:
-            return {
-                "valid": False,
-                "error": body.get("error", "UNKNOWN"),
-                "message": body.get("message", "Unknown error"),
-            }
-    except requests.RequestException as e:
-        return {"valid": False, "error": "CONNECTION_ERROR", "message": str(e)}
+    answer = decrypt_response(body)
+    if answer is None:
+        return {
+            "valid": False,
+            "error": "DECRYPTION_FAILED",
+            "message": "The answer does not match the encryption key",
+        }
+    if answer["success"] is True:
+        return {"valid": True, "data": answer["data"]}
+    return {"valid": False, "error": answer["error"], "message": answer["message"]}
 
 
-# =============================================
-# Example usage
-# =============================================
-if __name__ == "__main__":
-    hwid = get_hwid()
-    print(f"Machine HWID: {hwid}")
+def main():
+    result = verify_license(sys.argv[1], get_hwid())
 
-    license_key = input("Enter your license key: ").strip()
-    result = verify_license(license_key, hwid=hwid)
+    if not result["valid"]:
+        print(f"{result['error']}: {result['message']}")
+        sys.exit(1)
 
-    if result["valid"]:
-        info = result["data"]
-        print(f"\n  Status:  {info['status']}")
-        print(f"  Product: {info['product']['name']}")
-        if info.get("plan"):
-            print(f"  Plan:    {info['plan']['duration_label']}")
-            print(f"  Start:   {info['plan']['start_date']}")
-            print(f"  End:     {info['plan']['end_date']}")
-        if info.get("expires_at"):
-            print(f"  Expires: {info['expires_at']} ({info['expires_in_days']} days left)")
-        print(f"  Devices: {info['activations']['current']}/{info['activations']['max'] or 'unlimited'}")
+    data = result["data"]
+    print(f"Valid license for {data['product']['name']}")
+    if data["expires_at"]:
+        print(f"Expires: {data['expires_at']} ({data['expires_in_days']} days left)")
     else:
-        print(f"\n  Error:   {result['error']}")
-        print(f"  Message: {result['message']}")
+        print("Expires: never")
+    print(f"Devices: {data['activations']['current']} of {data['activations']['max'] or 'unlimited'}")
+
+
+if __name__ == "__main__":
+    main()
 ```
 
-</CodeGroup>
+Set `PRODUCT_ID` and `ENCRYPTION_KEY`, then run it:
 
-## Key Functions
+```bash
+python verify_e2ee.py NOVA-7K2M-QX4D-9RTB-H5WC
+```
 
-| Function | Description |
-|----------|-------------|
-| `get_hwid()` | Generates a SHA-256 hash from hostname, machine architecture, and MAC address |
-| `verify_license(key, hwid)` | Sends a POST request to the API and returns `{ "valid", "data" }` or `{ "valid", "error", "message" }` |
-| `decrypt_response(body, hex_key)` | (E2EE only) Decrypts AES-256-GCM response using the `cryptography` library |
+## Error codes in these examples
+
+The examples return every code from the [license API](/licensing/error-codes), and add a few of their own:
+
+| Code | Meaning |
+|------|---------|
+| `CONNECTION_ERROR` | No usable answer came back. Check the connection and try again. |
+| `RATE_LIMITED` | Too many requests in one minute. Wait, then try again. |
+| `NOT_ENCRYPTED` | The answer wasn't encrypted. Check that encryption is on for this product and that the parameters are correct, then try again. The answer is not trusted. |
+| `DECRYPTION_FAILED` | The answer wasn't made with your encryption key. Check that the key is right. |
+| `VALIDATION_ERROR` | `product_id` or `license_key` is missing. In the encrypted version you get `NOT_ENCRYPTED` instead. |
+| `UPSTREAM_ERROR` | The check couldn't be done right now. Wait, then try again. In the encrypted version you get `NOT_ENCRYPTED` instead. |
+
 
 <Note>
-  The `AESGCM` class from `cryptography` expects the ciphertext and tag concatenated together. That is why the decryption call passes `ciphertext + tag` as a single value.
+  `get_hwid` in this example uses the machine's name. See [Lock types](/licensing/lock-types#choose-a-device-id) to choose another device ID. If the product isn't locked to a device ID, the value is ignored.
 </Note>

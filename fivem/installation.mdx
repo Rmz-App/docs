@@ -1,52 +1,47 @@
 ---
 title: "Installation"
-description: "Download, configure, and start the RMZ FiveM resource on your game server."
+description: "Connect your FiveM server to your store and install the rmz-fivem resource."
 ---
 
-## Installation Steps
-
 <Steps>
-  <Step title="Download the resource">
-    Choose one of the following methods:
+  <Step title="Connect the server in your dashboard">
+    Go to **FiveM servers** in your [dashboard](https://app.rmz.gg) and select **Connect server**.
 
-    **Option A -- Git clone:**
+    - **Server name**: any name that helps you recognize it.
+    - **Address** (optional): your server's public IP address. If you fill it in, RMZ only accepts requests from that address.
+
+    Select **Create key**, then copy the key. You see it only once.
+  </Step>
+  <Step title="Download the resource">
+    Put it in your server's `resources` folder, in a folder named `rmz-fivem`:
+
     ```bash
     cd resources
-    git clone https://github.com/Rmz-App/rmz-fivem.git rmz-fivem
+    git clone https://github.com/Rmz-App/rmz-fivem.git
     ```
 
-    **Option B -- Download ZIP:**
-    1. Go to [github.com/Rmz-App/rmz-fivem](https://github.com/Rmz-App/rmz-fivem)
-    2. Click the green **Code** button and select **Download ZIP**
-    3. Extract the folder into your server's `resources/` directory
-    4. Rename the folder to `rmz-fivem` if needed
+    Without Git, open [the resource on GitHub](https://github.com/Rmz-App/rmz-fivem), select **Code**, then **Download ZIP**. Extract it into `resources` and rename the folder to `rmz-fivem`.
   </Step>
-  <Step title="Get your secret key">
-    1. Go to your [RMZ dashboard](https://app.rmz.gg)
-    2. Navigate to **Benefits** > **FiveM Servers**
-    3. Click **Add Server**
-    4. Copy the generated secret key
-  </Step>
-  <Step title="Configure config.lua">
-    Open `config.lua` in the resource folder and set your secret key:
+  <Step title="Add your key">
+    Open `config.lua` in the resource and replace the sample key with yours:
 
-    ```lua
+    ```lua config.lua
     Config.SecretKey = 'rmz_fivem_YOUR_SECRET_KEY_HERE'
     ```
-
-    See [Configuration](/fivem/configuration) for all available settings.
   </Step>
-  <Step title="Add to server.cfg">
-    Add the following line to your `server.cfg`:
+  <Step title="Start the resource">
+    Add this line to your `server.cfg`, below the scripts whose commands you want to run:
 
-    ```
+    ```bash server.cfg
     ensure rmz-fivem
     ```
-  </Step>
-  <Step title="Restart your server">
-    Restart the server (or run `restart rmz-fivem` in the console). You should see the following output in your server console:
 
-    ```
+    Then restart the server.
+  </Step>
+  <Step title="Check the console">
+    After about 5 seconds, the server console shows:
+
+    ```text
     [RMZ] =============================================
     [RMZ]  RMZ FiveM Integration v1.0.0
     [RMZ]  Poll interval: 10s
@@ -55,28 +50,27 @@ description: "Download, configure, and start the RMZ FiveM resource on your game
     [RMZ] =============================================
     ```
 
-    If you see this output, the resource is running and polling for commands.
+    This means the resource started. It doesn't mean the key is right, so check the next step too.
+  </Step>
+  <Step title="Check your dashboard">
+    The server shows as **Online** on the **FiveM servers** page after its first connection. If it stays **Offline**, see [Troubleshooting](/fivem/troubleshooting#the-server-stays-offline).
   </Step>
 </Steps>
 
-## Verify the Connection
+## Allow restricted commands
 
-After starting the resource, check the **FiveM Servers** page in your RMZ dashboard:
+Some commands only run for people or resources with permission. If the console shows `Access denied for command givevip`, allow it for the resource in `server.cfg`, above the `ensure` line. Use your command's name instead of `givevip`:
 
-- **Connected** (green) -- the resource is polling successfully
-- **Disconnected** (grey) -- no poll received in the last 2 minutes
+```bash server.cfg
+add_ace resource.rmz-fivem command.givevip allow
+```
+
+Add one line for each command.
 
 <Warning>
-  Never share your secret key or commit your modified `config.lua` to a public repository. Add it to your `.gitignore` file.
+  Never share your key, and don't upload your `config.lua` to a public repository. If someone else saw the key, create a new one from the server's menu with **New key**. The old key stops right away, so put the new one in `config.lua` and restart the resource.
 </Warning>
 
-## Next Steps
+## Next step
 
-<CardGroup cols={2}>
-  <Card title="Configuration" icon="gear" href="/fivem/configuration">
-    Adjust poll interval, debug mode, and notifications
-  </Card>
-  <Card title="Product Setup" icon="box" href="/fivem/product-setup">
-    Create products with FiveM commands
-  </Card>
-</CardGroup>
+Choose which commands run when someone buys: [Product setup](/fivem/product-setup).

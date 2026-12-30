@@ -1,142 +1,406 @@
 ---
-title: "Vue 3"
-description: "Use the Storefront SDK with Vue 3 Composition API and Nuxt."
+title: "Vue and Nuxt"
+description: "Build a storefront with the RMZ Storefront SDK in Vue 3 and Nuxt 4."
 ---
 
-The SDK provides a Vue 3 composable and works with both the Composition API and Nuxt.
+This guide builds a small storefront: products, cart, sign-in, checkout and the return page. It was built and run with Vue 3.5, Vite 8 and `rmz-storefront-sdk` 2.1.2. For Nuxt, see [Nuxt](#nuxt).
 
-## Vue Composable
+## Set up
 
-The SDK exports a `useStorefront` composable:
+```bash
+npm install rmz-storefront-sdk@2.1.2
+```
 
-```vue
-<script setup>
-import { useStorefront } from 'rmz-storefront-sdk';
-import { ref, onMounted } from 'vue';
+```bash .env
+VITE_RMZ_PUBLIC_KEY=YOUR_PUBLIC_KEY
+```
 
-const sdk = useStorefront({
-  apiUrl: import.meta.env.VITE_RMZ_API_URL,
-  publicKey: import.meta.env.VITE_RMZ_PUBLIC_KEY,
-});
+<Warning>
+Vite puts every variable that starts with `VITE_` in browser code. Never store the secret key in one.
+</Warning>
 
-const products = ref([]);
-const loading = ref(true);
+Add `localhost` and your live domain to the key's [site domains](/storefront-sdk/authentication#create-a-key). `localhost` works on every port.
+
+Copy the [`rmz-types.ts` file](/storefront-sdk/configuration#typescript-types) to `src/rmz-types.ts`.
+
+## The SDK module
+
+This file creates the SDK once and saves both tokens, because the SDK forgets them when the page reloads.
+
+```typescript src/rmz.ts
+import { createStorefrontSDK, type SecureStorefrontSDK } from 'rmz-storefront-sdk';
+import type { ApiError, SignInResult, StoreCart, StoreProduct } from './rmz-types';
+
+const PUBLIC_KEY = import.meta.env.VITE_RMZ_PUBLIC_KEY;
+
+let sdk: SecureStorefrontSDK | undefined;
+
+export function getSdk(): SecureStorefrontSDK {
+  if (typeof window === 'undefined') {
+    throw new Error('Call getSdk() in the browser only.');
+  }
+  if (!sdk) {
+    sdk = createStorefrontSDK({ apiUrl: 'https://front.rmz.gg/api', publicKey: PUBLIC_KEY });
+    sdk.setCartToken(localStorage.getItem('rmz_cart_token'));
+    sdk.setAuthToken(localStorage.getItem('rmz_auth_token'));
+  }
+  return sdk;
+}
+
+// Every cart method returns the full cart. The SDK keeps the token in memory only.
+function saveCart(cart: unknown): StoreCart {
+  const current = cart as StoreCart;
+  localStorage.setItem('rmz_cart_token', current.cart_token);
+  return current;
+}
+
+export async function listProducts(page = 1) {
+  const { data, pagination } = await getSdk().products.getAll({ page, per_page: 12 });
+  return { products: data as unknown as StoreProduct[], pagination };
+}
+
+export const getCart = async () => saveCart(await getSdk().cart.get());
+export const addToCart = async (productId: number) => saveCart(await getSdk().cart.addItem(productId, 1));
+export const removeFromCart = async (productId: number) =>
+  saveCart(await getSdk().cart.removeItem(String(productId)));
+
+export const isSignedIn = () => Boolean(getSdk().getAuthToken());
+
+export function setAuthToken(token: string | null) {
+  getSdk().setAuthToken(token);
+  if (token) localStorage.setItem('rmz_auth_token', token);
+  else localStorage.removeItem('rmz_auth_token');
+}
+
+export async function verifyCode(code: string, sessionToken: string): Promise<SignInResult> {
+  const result = (await getSdk().auth.verifyOTP(code, sessionToken)) as unknown as SignInResult;
+  if ('token' in result) setAuthToken(result.token);
+  return result;
+}
+
+export async function startCheckout() {
+  const checkout = await getSdk().checkout.create();
+  if (checkout.type === 'payment_required') window.location.href = checkout.redirect_url!;
+  return checkout;
+}
+
+// The SDK throws plain objects, not Error instances.
+export function errorMessage(error: unknown): string {
+  return (error as ApiError)?.message ?? 'Something went wrong';
+}
+```
+
+## Cart composable
+
+The state is outside the function, so all components share one cart.
+
+```typescript src/composables/useCart.ts
+import { ref } from 'vue';
+import { addToCart, errorMessage, getCart, removeFromCart } from '../rmz';
+import type { StoreCart } from '../rmz-types';
+
+const cart = ref<StoreCart | null>(null);
+const error = ref<string | null>(null);
+
+async function run(action: () => Promise<StoreCart>) {
+  try {
+    cart.value = await action();
+    error.value = null;
+  } catch (e) {
+    error.value = errorMessage(e);
+  }
+}
+
+export function useCart() {
+  return {
+    cart,
+    error,
+    load: () => run(getCart),
+    add: (productId: number) => run(() => addToCart(productId)),
+    remove: (productId: number) => run(() => removeFromCart(productId)),
+  };
+}
+```
+
+## Products
+
+```vue src/components/ProductList.vue
+<script setup lang="ts">
+import { onMounted, ref } from 'vue';
+import { useCart } from '../composables/useCart';
+import { errorMessage, listProducts } from '../rmz';
+import type { StoreProduct } from '../rmz-types';
+
+const { add } = useCart();
+const products = ref<StoreProduct[]>([]);
+const error = ref<string | null>(null);
 
 onMounted(async () => {
   try {
-    const { data } = await sdk.value.products.getAll({ per_page: 12 });
-    products.value = data;
-  } finally {
-    loading.value = false;
+    products.value = (await listProducts()).products;
+  } catch (e) {
+    error.value = errorMessage(e);
   }
 });
 </script>
 
 <template>
-  <div v-if="loading">Loading...</div>
-  <div v-else class="grid grid-cols-3 gap-4">
-    <div v-for="product in products" :key="product.id">
-      <h3>{{ product.name }}</h3>
-      <p>{{ product.price }}</p>
-    </div>
-  </div>
+  <p v-if="error" role="alert">{{ error }}</p>
+  <ul>
+    <li v-for="product in products" :key="product.id">
+      <img v-if="product.image" :src="product.image.url" :alt="product.image.alt_text ?? product.name" width="200" />
+      <h2>{{ product.name }}</h2>
+      <p>{{ product.price.formatted }} {{ product.price.currency }}</p>
+      <button :disabled="!product.stock.is_in_stock" @click="add(product.id)">
+        {{ product.stock.is_in_stock ? 'Add to cart' : 'Out of stock' }}
+      </button>
+    </li>
+  </ul>
 </template>
 ```
 
-## Direct Initialization
+Products with required custom fields, variants or plans need more input before they can be added. See [Cart](/storefront-sdk/cart#custom-fields).
 
-You can also use `createStorefrontSDK` directly and provide it via Vue's dependency injection:
+## Sign-in
 
-```typescript
-// plugins/storefront.ts
-import { createStorefrontSDK } from 'rmz-storefront-sdk';
-import type { App } from 'vue';
+One form with three steps: phone, code, and details for a new customer.
 
-const sdk = createStorefrontSDK({
-  apiUrl: import.meta.env.VITE_RMZ_API_URL || 'https://front.rmz.gg/api',
-  publicKey: import.meta.env.VITE_RMZ_PUBLIC_KEY,
-});
+```vue src/components/SignIn.vue
+<script setup lang="ts">
+import { reactive, ref } from 'vue';
+import { errorMessage, getSdk, setAuthToken, verifyCode } from '../rmz';
 
-export const StorefrontKey = Symbol('storefront');
+const emit = defineEmits<{ done: [] }>();
+const step = ref<'phone' | 'code' | 'details'>('phone');
+const error = ref<string | null>(null);
+const form = reactive({ phone: '', code: '', firstName: '', lastName: '', email: '', sessionToken: '' });
 
-export default {
-  install(app: App) {
-    app.provide(StorefrontKey, sdk);
-  }
-};
-```
-
-```typescript
-// main.ts
-import { createApp } from 'vue';
-import App from './App.vue';
-import storefrontPlugin from './plugins/storefront';
-
-createApp(App).use(storefrontPlugin).mount('#app');
-```
-
-```vue
-<!-- In any component -->
-<script setup>
-import { inject } from 'vue';
-import { StorefrontKey } from '@/plugins/storefront';
-
-const sdk = inject(StorefrontKey);
-</script>
-```
-
-## Cart Composable Example
-
-```typescript
-// composables/useCart.ts
-import { ref, readonly } from 'vue';
-import { createStorefrontSDK } from 'rmz-storefront-sdk';
-
-const sdk = createStorefrontSDK({
-  apiUrl: import.meta.env.VITE_RMZ_API_URL || 'https://front.rmz.gg/api',
-  publicKey: import.meta.env.VITE_RMZ_PUBLIC_KEY,
-});
-
-const cart = ref(null);
-const count = ref(0);
-const loading = ref(false);
-
-export function useCart() {
-  async function addItem(productId: number, quantity = 1) {
-    loading.value = true;
-    try {
-      const updated = await sdk.cart.addItem(productId, quantity);
-      cart.value = updated;
-      count.value = updated.count;
-    } finally {
-      loading.value = false;
+async function submit() {
+  error.value = null;
+  try {
+    if (step.value === 'phone') {
+      form.sessionToken = (await getSdk().auth.startPhoneAuth(form.phone, '966')).session_token;
+      step.value = 'code';
+    } else if (step.value === 'code') {
+      const result = await verifyCode(form.code, form.sessionToken);
+      if ('token' in result) emit('done');
+      else step.value = 'details';
+    } else {
+      const { firstName, lastName, email, sessionToken } = form;
+      setAuthToken((await getSdk().auth.completeRegistration({ firstName, lastName, email, sessionToken })).token);
+      emit('done');
     }
+  } catch (e) {
+    error.value = errorMessage(e);
   }
+}
+</script>
 
-  async function refresh() {
-    const current = await sdk.cart.get();
-    cart.value = current;
-    count.value = current.count;
+<template>
+  <form @submit.prevent="submit">
+    <input v-if="step === 'phone'" v-model="form.phone" name="phone" type="tel" placeholder="5XXXXXXXX" required />
+    <input v-if="step === 'code'" v-model="form.code" name="code" maxlength="8" placeholder="Code" required />
+    <template v-if="step === 'details'">
+      <input v-model="form.firstName" name="firstName" placeholder="First name" required />
+      <input v-model="form.lastName" name="lastName" placeholder="Last name" required />
+      <input v-model="form.email" name="email" type="email" placeholder="Email" required />
+    </template>
+    <button type="submit">Continue</button>
+    <p v-if="error" role="alert">{{ error }}</p>
+  </form>
+</template>
+```
+
+## Cart and checkout
+
+```vue src/components/ShoppingCart.vue
+<script setup lang="ts">
+import { onMounted, ref } from 'vue';
+import { useCart } from '../composables/useCart';
+import { errorMessage, isSignedIn, startCheckout } from '../rmz';
+import SignIn from './SignIn.vue';
+
+const { cart, error, load, remove } = useCart();
+const signingIn = ref(false);
+const message = ref<string | null>(null);
+
+onMounted(load);
+
+async function checkout() {
+  if (!isSignedIn()) {
+    signingIn.value = true;
+    return;
   }
+  try {
+    const result = await startCheckout();
+    if (result.type === 'free_order') message.value = `Order ${result.order_id} is complete`;
+  } catch (e) {
+    message.value = errorMessage(e);
+  }
+}
 
-  return {
-    cart: readonly(cart),
-    count: readonly(count),
-    loading: readonly(loading),
-    addItem,
-    refresh,
-  };
+async function signedIn() {
+  signingIn.value = false;
+  await load();
+}
+</script>
+
+<template>
+  <section v-if="cart">
+    <h2>Cart ({{ cart.count }})</h2>
+    <p v-for="item in cart.items" :key="item.id">
+      {{ item.name }} x {{ item.quantity }}: {{ item.total_price }} {{ cart.currency }}
+      <button @click="remove(item.product_id)">Remove</button>
+    </p>
+    <p>Total: {{ cart.total }} {{ cart.currency }}</p>
+    <SignIn v-if="signingIn" @done="signedIn" />
+    <button v-else :disabled="cart.count === 0" @click="checkout">Check out</button>
+  </section>
+  <p v-if="message ?? error" role="alert">{{ message ?? error }}</p>
+</template>
+```
+
+## The return page
+
+After payment, RMZ sends the customer to `/checkout` on your domain, with the checkout code in the address. Show this component there:
+
+```vue src/components/CheckoutReturn.vue
+<script setup lang="ts">
+import { onMounted, ref } from 'vue';
+import { errorMessage, getSdk } from '../rmz';
+
+const text = ref('Checking your payment');
+
+onMounted(async () => {
+  const code = new URLSearchParams(window.location.search).get('checkout');
+  if (!code) {
+    text.value = 'No checkout found';
+    return;
+  }
+  try {
+    const result = (await getSdk().checkout.getResult(code)) as unknown as { order: { id: number; status: string } };
+    text.value = `Thank you. Order ${result.order.id} is ${result.order.status}.`;
+  } catch (e) {
+    text.value = errorMessage(e);
+  }
+});
+</script>
+
+<template>
+  <p>{{ text }}</p>
+</template>
+```
+
+While the payment is being confirmed, the result answers `404`. To ask again for a minute, use [`waitForResult()`](/storefront-sdk/checkout#the-return-page).
+
+A small app without a router can choose by path:
+
+```vue src/App.vue
+<script setup lang="ts">
+import CheckoutReturn from './components/CheckoutReturn.vue';
+import ProductList from './components/ProductList.vue';
+import ShoppingCart from './components/ShoppingCart.vue';
+
+const isReturn = window.location.pathname === '/checkout';
+</script>
+
+<template>
+  <CheckoutReturn v-if="isReturn" />
+  <main v-else>
+    <ProductList />
+    <ShoppingCart />
+  </main>
+</template>
+```
+
+With Vue Router, add a `/checkout` route instead.
+
+## Nuxt
+
+The SDK throws on the server, so create it in a client-only plugin. This was built and run with Nuxt 4.7.
+
+Install the package and add your [site domains](#set-up) as above. The keys come from these files:
+
+```typescript nuxt.config.ts
+export default defineNuxtConfig({
+  compatibilityDate: '2026-12-01',
+  runtimeConfig: {
+    rmzSecretKey: '',
+    public: { rmzPublicKey: '' },
+  },
+});
+```
+
+```bash .env
+NUXT_PUBLIC_RMZ_PUBLIC_KEY=YOUR_PUBLIC_KEY
+NUXT_RMZ_SECRET_KEY=YOUR_SECRET_KEY
+```
+
+The `.client` part of the file name keeps this plugin out of the server:
+
+```typescript app/plugins/rmz.client.ts
+import { createStorefrontSDK } from 'rmz-storefront-sdk';
+
+export default defineNuxtPlugin(() => {
+  const sdk = createStorefrontSDK({
+    apiUrl: 'https://front.rmz.gg/api',
+    publicKey: useRuntimeConfig().public.rmzPublicKey,
+  });
+  sdk.setCartToken(localStorage.getItem('rmz_cart_token'));
+  sdk.setAuthToken(localStorage.getItem('rmz_auth_token'));
+
+  return { provide: { rmz: sdk } };
+});
+```
+
+For pages rendered on the server, call the API from a server route with the secret key:
+
+```typescript server/api/products/[slug].get.ts
+export default defineEventHandler(async (event) => {
+  const config = useRuntimeConfig(event);
+  const slug = encodeURIComponent(getRouterParam(event, 'slug') ?? '');
+
+  const { data } = await $fetch<{ data: Record<string, unknown> }>(`https://front.rmz.gg/api/products/${slug}`, {
+    headers: {
+      Accept: 'application/json',
+      'X-Public-Key': config.public.rmzPublicKey,
+      'X-Secret-Key': config.rmzSecretKey,
+      'X-Timestamp': String(Math.floor(Date.now() / 1000)),
+    },
+  });
+  return data;
+});
+```
+
+Use `$rmz` only in `onMounted` or in event handlers. Replace `smart-watch` with the slug of one of your products:
+
+```vue app/pages/index.vue
+<script setup lang="ts">
+const { data: product } = await useFetch('/api/products/smart-watch');
+const count = ref<number | null>(null);
+
+onMounted(async () => {
+  const { $rmz } = useNuxtApp();
+  count.value = await $rmz.cart.getCount();
+});
+</script>
+
+<template>
+  <main>
+    <h1>{{ product?.name }}</h1>
+    <p>Items in cart: {{ count ?? 'loading' }}</p>
+  </main>
+</template>
+```
+
+To use the components from this page in Nuxt, put the `src` files in `app/`. In `app/rmz.ts`, remove `PUBLIC_KEY` and the `sdk` variable, and let the plugin give you the SDK:
+
+```typescript
+export function getSdk(): SecureStorefrontSDK {
+  return useNuxtApp().$rmz as SecureStorefrontSDK;
 }
 ```
 
-## Environment Variables
+## The composable in the package
 
-```bash
-# .env
-VITE_RMZ_API_URL=https://front.rmz.gg/api
-VITE_RMZ_PUBLIC_KEY=pk_your_public_key
-```
-
-<Note>
-Vite exposes environment variables prefixed with `VITE_` to client-side code. Never prefix secret keys with `VITE_`.
-</Note>
+The package exports `useStorefront()`. It returns a computed value only when `window.Vue` exists. In a bundled app it returns the SDK itself, so `sdk.value` is `undefined`. Use `getSdk()` as shown above.

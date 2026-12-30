@@ -1,92 +1,61 @@
 ---
 title: "Wishlist"
-description: "Manage the customer's wishlist — add, remove, check, and clear items using sdk.wishlist."
+description: "Save products for a signed-in customer with the SDK."
 ---
 
-The `sdk.wishlist` namespace manages the authenticated customer's wishlist. All methods require a Bearer token (set via `sdk.setAuthToken()`).
+The wishlist needs a [signed-in customer](/storefront-sdk/authentication#sign-a-customer-in). A merchant can turn it off: check `features.wishlist_enabled` in [`store.get()`](/storefront-sdk/store) before you show it.
 
-## Methods
+## `wishlist.get()`
 
-### `wishlist.get()`
-
-Retrieve the customer's full wishlist.
-
-```typescript
+```javascript
 const { items, count } = await sdk.wishlist.get();
-console.log(`${count} items in wishlist`);
+console.log(count, items.map((product) => product.name));
 ```
 
-**Returns:** `{ items: Product[]; count: number }`
+`items` is a list of products with the same fields as [`products.getAll()`](/storefront-sdk/products#product-fields).
 
----
+## `wishlist.addItem(productId)`
 
-### `wishlist.addItem(productId)`
-
-Add a product to the wishlist.
-
-```typescript
-await sdk.wishlist.addItem(42);
+```javascript
+await sdk.wishlist.addItem(9);
 ```
 
-**Parameters:**
+## `wishlist.check(productId)`
 
-| Field | Type | Description |
-|-------|------|-------------|
-| `productId` | `number` | Product ID to add |
-
-**Returns:** `void`
-
----
-
-### `wishlist.removeItem(productId)`
-
-Remove a product from the wishlist.
-
-```typescript
-await sdk.wishlist.removeItem(42);
+```javascript
+const { in_wishlist: saved } = await sdk.wishlist.check(9);
 ```
 
-**Returns:** `void`
-
----
-
-### `wishlist.check(productId)`
-
-Check whether a specific product is in the customer's wishlist.
-
-```typescript
-const { in_wishlist } = await sdk.wishlist.check(42);
-if (in_wishlist) {
-  console.log('Product is wishlisted');
+```json
+{
+  "in_wishlist": true
 }
 ```
 
-**Returns:** `{ in_wishlist: boolean }`
+## `wishlist.removeItem(productId)`
 
----
-
-### `wishlist.clear()`
-
-Remove all items from the wishlist.
-
-```typescript
-await sdk.wishlist.clear();
+```javascript
+await sdk.wishlist.removeItem(9);
 ```
 
-**Returns:** `void`
+`addItem()` and `removeItem()` return nothing.
 
-## Example: Wishlist Toggle Button
+## Empty the wishlist
 
-```typescript
-async function toggleWishlist(productId: number) {
-  const { in_wishlist } = await sdk.wishlist.check(productId);
+`wishlist.clear()` doesn't work and answers `404`. Remove the products one by one:
 
-  if (in_wishlist) {
-    await sdk.wishlist.removeItem(productId);
-    return false; // removed
-  } else {
-    await sdk.wishlist.addItem(productId);
-    return true; // added
-  }
+```javascript
+const { items } = await sdk.wishlist.get();
+
+for (const product of items) {
+  await sdk.wishlist.removeItem(product.id);
 }
 ```
+
+## Errors
+
+| Status | Message |
+|--------|---------|
+| 400 | `Product already in wishlist` |
+| 401 | `Authentication is required` |
+| 404 | `Product not found in wishlist` |

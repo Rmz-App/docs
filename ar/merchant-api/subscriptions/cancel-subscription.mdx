@@ -1,135 +1,182 @@
 ---
-title: "إلغاء الاشتراك"
-description: "إلغاء اشتراك عميل فورًا أو في نهاية الفترة الحالية."
+title: "إلغاء اشتراك"
+description: "ألغِ اشتراكًا فورًا أو بنهاية الفترة المدفوعة."
 ---
 
-# إلغاء الاشتراك
+# إلغاء اشتراك
 
 <div className="flex items-center gap-2 mb-4">
   <span className="px-2 py-1 bg-blue-100 text-blue-800 rounded text-sm font-mono font-bold">POST</span>
   <code>/subscriptions/{"{id}"}/cancel</code>
 </div>
 
-يقوم بإلغاء اشتراك عميل. يمكنك الإلغاء فورًا (يُسحب الوصول على الفور) أو في نهاية فترة الفوترة الحالية (يحتفظ العميل بالوصول حتى انتهاء الفترة).
+يوقف تجديد الاشتراك. يحتفظ العميل عادةً بالوصول حتى نهاية الفترة التي دفعها، ويمكنك أيضًا إنهاء الوصول فورًا.
 
 <Snippet file="rmz-plus-required.mdx" />
+
+## الصلاحية
+
+يحتاج مفتاح الـ API إلى صلاحية `subscriptions:write` أو إلى كل الصلاحيات. راجع [صلاحيات مفاتيح الـ API](/merchant-api/overview#api-key-permissions).
 
 ## المصادقة
 
 <Snippet file="auth-bearer-header.mdx" />
 
-## الترويسات (Headers)
+<Note>
+  حد هذا المسار 10 طلبات في الدقيقة لكل متجر. تشترك مسارات البحث وجلسات الدفع وجلسات البوابة والإلغاء والإيقاف والاستئناف والتمديد في عدّاد واحد: عشرة طلبات بحث في الدقيقة تكفي لرفض طلب إلغاء يليها. احفظ نتائج البحث مؤقتًا لديك.
+</Note>
+
+## الترويسات
 
 | الترويسة | القيمة | مطلوبة |
-|--------|-------|----------|
+|----------|--------|--------|
 | `Authorization` | `Bearer YOUR_API_TOKEN` | نعم |
 | `Content-Type` | `application/json` | نعم |
-| `Accept` | `application/json` | مُستحسنة |
+| `Accept` | `application/json` | مستحسنة |
 
-## معاملات المسار (Path Parameters)
+## معاملات المسار
 
 | المعامل | النوع | مطلوب | الوصف |
-|-----------|------|----------|-------------|
+|---------|-------|-------|-------|
 | `id` | integer | نعم | معرّف الاشتراك |
 
-## جسم الطلب (Request Body)
+## جسم الطلب
 
 | المعامل | النوع | مطلوب | الوصف |
-|-----------|------|----------|-------------|
-| `effective` | string | لا | `immediate` أو `end_of_period` (الافتراضي: `end_of_period`) |
+|---------|-------|-------|-------|
+| `effective` | string | لا | `end_of_period` (الافتراضي) أو `immediate` |
 
-## مثال طلب
+| القيمة | النتيجة |
+|--------|---------|
+| `end_of_period` | تبقى الحالة كما هي، و`cancel_at_period_end` تصبح `true`، و`auto_renew` تصبح `false`. عند نهاية الفترة ينتهي الوصول وتصبح الحالة `canceled` أو `expired`، فتعامل مع الاثنتين |
+| `immediate` | تصبح الحالة `canceled` و`is_active` تصبح `false` في الحال |
+
+لا يعيد الإلغاء أي مبلغ. لا يوجد مسار للتراجع عن الإلغاء. بعد الإلغاء الفوري يستطيع العميل استئناف اشتراكه من [بوابة الفوترة](/merchant-api/portal-sessions/create-portal-session) حتى نهاية الفترة المدفوعة.
+
+## مثال على الطلب
 
 <CodeGroup>
 ```bash cURL
-curl -X POST "https://merchant-api.rmz.gg/shawarma/subscriptions/501/cancel" \
+curl -X POST "https://merchant-api.rmz.gg/shawarma/subscriptions/5201/cancel" \
   -H "Authorization: Bearer YOUR_API_TOKEN" \
   -H "Content-Type: application/json" \
-  -d '{"effective": "end_of_period"}'
+  -H "Accept: application/json" \
+  -d '{ "effective": "end_of_period" }'
 ```
 
 ```javascript JavaScript
 const response = await fetch(
-  "https://merchant-api.rmz.gg/shawarma/subscriptions/501/cancel",
+  "https://merchant-api.rmz.gg/shawarma/subscriptions/5201/cancel",
   {
     method: "POST",
     headers: {
-      "Authorization": "Bearer YOUR_API_TOKEN",
-      "Content-Type": "application/json"
+      Authorization: "Bearer YOUR_API_TOKEN",
+      "Content-Type": "application/json",
+      Accept: "application/json"
     },
     body: JSON.stringify({ effective: "end_of_period" })
   }
 );
-const result = await response.json();
+const { data } = await response.json();
 ```
 
 ```python Python
 import requests
 
 response = requests.post(
-    "https://merchant-api.rmz.gg/shawarma/subscriptions/501/cancel",
+    "https://merchant-api.rmz.gg/shawarma/subscriptions/5201/cancel",
     headers={
         "Authorization": "Bearer YOUR_API_TOKEN",
-        "Content-Type": "application/json"
+        "Content-Type": "application/json",
+        "Accept": "application/json"
     },
     json={"effective": "end_of_period"}
 )
-result = response.json()
+data = response.json()["data"]
 ```
 
 ```php PHP
-$ch = curl_init("https://merchant-api.rmz.gg/shawarma/subscriptions/501/cancel");
+$ch = curl_init("https://merchant-api.rmz.gg/shawarma/subscriptions/5201/cancel");
+curl_setopt($ch, CURLOPT_POST, true);
 curl_setopt($ch, CURLOPT_HTTPHEADER, [
     "Authorization: Bearer YOUR_API_TOKEN",
-    "Content-Type: application/json"
+    "Content-Type: application/json",
+    "Accept: application/json"
 ]);
-curl_setopt($ch, CURLOPT_POST, true);
 curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode(["effective" => "end_of_period"]));
 curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-$response = json_decode(curl_exec($ch), true);
+$data = json_decode(curl_exec($ch), true)["data"];
 ```
 </CodeGroup>
 
 ## استجابة النجاح
 
-يُرجع كائن الاشتراك الكامل بالشكل القياسي `SubscriptionResource` — مطابق لكلٍّ من [عرض اشتراك](./get-subscription) و[قائمة الاشتراكات](./list-subscriptions) و[البحث عن الاشتراكات](./lookup-subscriptions). فيما يلي أكثر الحقول صلة بعملية الإلغاء — راجع [عرض اشتراك](./get-subscription) للاطلاع على قائمة الحقول الكاملة.
+تعيد الاستجابة كائن الاشتراك كاملًا بعد التغيير. راجع [عرض اشتراك](./get-subscription) لمعنى كل حقل.
 
 ```json
 {
   "message": "Subscription canceled successfully",
   "data": {
-    "id": 501,
+    "id": 5201,
     "status": "active",
-    "external_customer_id": "usr_abc123",
+    "external_customer_id": "user_1024",
+    "starts_at": "2026-12-30 07:07:58",
+    "ends_at": "2027-01-30 07:07:58",
+    "start_date": "2026-12-30 07:07:58",
+    "end_date": "2027-01-30 07:07:58",
+    "current_period_start": "2026-12-30T04:07:58.000000Z",
+    "current_period_end": "2027-01-30T04:07:58.000000Z",
+    "trial_ends_at": null,
     "cancel_at_period_end": true,
-    "canceled_at": "2025-06-15T12:00:00.000000Z",
-    "current_period_end": "2025-07-01T00:00:00.000000Z"
+    "canceled_at": "2026-12-30T04:08:06.000000Z",
+    "duration": "monthly",
+    "order_id": 78901,
+    "auto_renew": false,
+    "price": {
+      "amount": "59.00",
+      "formatted": "59.00",
+      "currency": "SAR"
+    },
+    "product": {
+      "id": 106804,
+      "name": "Pro plan",
+      "slug": "pro-plan",
+      "type": "subscription"
+    },
+    "variant": {
+      "id": 1501,
+      "duration": "monthly",
+      "duration_text": "شهر",
+      "price": "59.00"
+    },
+    "payment_method": {
+      "last_four": "4242",
+      "scheme": "visa"
+    },
+    "metadata": { "plan": "pro" },
+    "features": null,
+    "is_active": true,
+    "is_expired": false,
+    "days_remaining": 30,
+    "created_at": "2026-12-30T04:07:58.000000Z",
+    "updated_at": "2026-12-30T04:08:06.000000Z"
   },
   "api": "rmz.shawarma",
-  "timestamp": 1699999999
+  "timestamp": 1798603686
 }
 ```
 
-## خيارات السلوك
-
-| السلوك | الوصف |
-|----------|-------------|
-| `end_of_period` | يبقى الاشتراك نشطًا حتى `current_period_end`. لن تُجرى أي محاولة تجديد. هذا هو الخيار الافتراضي والموصى به. |
-| `immediate` | يُلغى الاشتراك ويُسحب الوصول فورًا. تتحول الحالة إلى `canceled`. |
-
-<Note>
-  عند استخدام `end_of_period`، تظل حالة الاشتراك `active` ويُضبط `cancel_at_period_end` على `true`. سينتقل الاشتراك إلى حالة `expired` عند انتهاء الفترة.
-</Note>
-
-<Warning>
-  لا يمكن التراجع عن الإلغاء الفوري. سيحتاج العميل إلى إنشاء اشتراك جديد. فكِّر في استخدام `end_of_period` لمنح العميل القيمة الكاملة لفترة فوترته الحالية.
-</Warning>
+يُرسل webhook الحدث `subscription.canceled` عند الطلب، وفيه `behavior` و`effective_date`.
 
 ## استجابات الأخطاء
 
-| الرمز | الوصف |
-|------|-------------|
-| `401` | غير مُصرّح — رمز الوصول غير صالح أو مفقود |
-| `404` | الاشتراك غير موجود |
-| `409` | الاشتراك مُلغى أو منتهي بالفعل |
-| `422` | خطأ في التحقق — قيمة `effective` غير صالحة، أو الاشتراك مُلغى/منتهٍ بالفعل |
+| الرمز | الرسالة | السبب |
+|-------|---------|-------|
+| `400` | Your plan does not have the API Feature, please upgrade through https://app.rmz.gg/platform/pricing | باقة المتجر لا تشمل الوصول إلى الـ API |
+| `401` | Unauthenticated. | المفتاح مفقود أو خاطئ أو ملغى |
+| `403` | مفتاح الـ API لا يملك صلاحية write لهذا المورد | المفتاح لا يملك الصلاحية المطلوبة. قيمة `data.required_scope` هي `subscriptions:write` |
+| `404` | تذكر السجل غير الموجود | لا يوجد اشتراك بهذا المعرّف في متجرك |
+| `409` | يتم الآن تجديد هذا الاشتراك، يرجى المحاولة بعد دقيقة | يجري خصم التجديد الآن. أعد المحاولة بعد دقيقة |
+| `422` | Cannot cancel an already canceled or expired subscription | انتهى الاشتراك من قبل |
+| `422` | effective المحدد غير صالح. | أرسل `end_of_period` أو `immediate` |
+| `429` | Too Many Attempts. | بلغ عدّاد المتجر 10 طلبات في الدقيقة. راجع الملاحظة أعلاه، وانتظر دقيقة ثم أعد المحاولة |

@@ -1,293 +1,407 @@
 ---
 title: "Categories"
-description: "Browse store categories and their products."
+description: "List the store's categories and the products in each one."
 ---
 
-## GET /categories
+These endpoints need a key and no customer token. They return only active categories.
 
-List all active categories for the store, ordered by sort index.
+<Note>
+The JavaScript samples run in the browser with the public key only. The cURL, Python and PHP samples run on your server with the secret key. Never put the secret key in a browser.
+</Note>
 
-### Authentication
+## List categories
 
-None required.
+<div className="flex items-center gap-2 mb-4">
+  <span className="px-2 py-1 bg-green-100 text-green-800 rounded text-sm font-mono font-bold">GET</span>
+  <code>/categories</code>
+</div>
 
-### Example Request
+Returns every active category in the merchant's order. The list has no pages.
+
+### Headers
+
+| Header | Value | Required |
+|--------|-------|----------|
+| X-Public-Key | Your public key | Yes |
+| X-Timestamp | Current Unix time in seconds | Yes |
+| X-Secret-Key | Your secret key | Server calls |
+| Origin | A domain allowed for your key. Browsers add it. | Browser calls |
+| Accept | `application/json` | Yes |
+
+### Example request
 
 <CodeGroup>
 ```bash cURL
-curl "https://front.rmz.gg/api/categories"
+curl "https://front.rmz.gg/api/categories" \
+  -H "Accept: application/json" \
+  -H "X-Public-Key: YOUR_PUBLIC_KEY" \
+  -H "X-Secret-Key: YOUR_SECRET_KEY" \
+  -H "X-Timestamp: $(date +%s)"
 ```
 
 ```javascript JavaScript
-const response = await fetch("https://front.rmz.gg/api/categories");
+const response = await fetch("https://front.rmz.gg/api/categories", {
+  headers: {
+    "Accept": "application/json",
+    "X-Public-Key": "YOUR_PUBLIC_KEY",
+    "X-Timestamp": Math.floor(Date.now() / 1000).toString()
+  }
+});
 const data = await response.json();
 ```
 
 ```python Python
-response = requests.get("https://front.rmz.gg/api/categories")
+import time
+import requests
+
+response = requests.get(
+    "https://front.rmz.gg/api/categories",
+    headers={
+        "Accept": "application/json",
+        "X-Public-Key": "YOUR_PUBLIC_KEY",
+        "X-Secret-Key": "YOUR_SECRET_KEY",
+        "X-Timestamp": str(int(time.time())),
+    },
+)
 data = response.json()
 ```
 
-```php PHP
-$response = Http::get("https://front.rmz.gg/api/categories");
+```php PHP (Laravel)
+use Illuminate\Support\Facades\Http;
+
+$response = Http::withHeaders([
+    "Accept" => "application/json",
+    "X-Public-Key" => "YOUR_PUBLIC_KEY",
+    "X-Secret-Key" => "YOUR_SECRET_KEY",
+    "X-Timestamp" => (string) time(),
+])->get("https://front.rmz.gg/api/categories");
 $data = $response->json();
 ```
 </CodeGroup>
 
 ### Response
 
-#### Success (200)
-
 ```json
 {
   "success": true,
   "data": [
     {
-      "id": 1,
+      "id": 3,
       "name": "Games",
       "slug": "games",
       "description": null,
       "image": null,
       "icon": null,
       "is_active": true,
-      "sort_order": 0,
-      "products_count": 24,
-      "created_at": "2024-01-01T00:00:00.000000Z",
-      "updated_at": "2024-06-15T10:30:00.000000Z"
+      "sort_order": null,
+      "products_count": 6,
+      "created_at": "2026-12-26T03:39:07.000000Z",
+      "updated_at": "2026-12-30T03:57:45.000000Z"
     },
     {
-      "id": 2,
-      "name": "Software",
-      "slug": "software",
-      "description": null,
+      "id": 11,
+      "name": "Clothing",
+      "slug": "clothing",
+      "description": "T-shirts and hoodies",
       "image": null,
       "icon": null,
       "is_active": true,
-      "sort_order": 1,
-      "products_count": 12,
-      "created_at": "2024-01-01T00:00:00.000000Z",
-      "updated_at": "2024-06-15T10:30:00.000000Z"
+      "sort_order": null,
+      "products_count": 0,
+      "created_at": "2026-12-26T09:34:35.000000Z",
+      "updated_at": "2026-12-26T09:34:35.000000Z"
     }
   ]
 }
 ```
 
----
+| Field | Type | Description |
+|-------|------|-------------|
+| `slug` | string | Use it in the URLs below and in the `category` filter of the [product list](/storefront-api/products/list-products) |
+| `products_count` | integer | The number of active products in the category. Products of subcategories count only when you get one category. |
+| `sort_order` | null | Not filled. Keep the order of the list. |
 
-## GET /categories/{slug}
+### Errors
 
-Get a single category by slug, including product count from child categories.
+| Status | Message | Cause |
+|--------|---------|-------|
+| 401 | See [key errors](/storefront-api/authentication/request-signing#errors) | Wrong key, time or domain |
 
-### Authentication
+## Get a category
 
-None required.
+<div className="flex items-center gap-2 mb-4">
+  <span className="px-2 py-1 bg-green-100 text-green-800 rounded text-sm font-mono font-bold">GET</span>
+  <code>/categories/{"{slug}"}</code>
+</div>
 
-### Path Parameters
+### Headers
+
+| Header | Value | Required |
+|--------|-------|----------|
+| X-Public-Key | Your public key | Yes |
+| X-Timestamp | Current Unix time in seconds | Yes |
+| X-Secret-Key | Your secret key | Server calls |
+| Origin | A domain allowed for your key. Browsers add it. | Browser calls |
+| Accept | `application/json` | Yes |
+
+### Path parameters
 
 | Parameter | Type | Description |
 |-----------|------|-------------|
-| slug | string | Category URL slug |
+| `slug` | string | The category's slug |
 
-### Example Request
+### Example request
 
 <CodeGroup>
 ```bash cURL
-curl "https://front.rmz.gg/api/categories/games"
+curl "https://front.rmz.gg/api/categories/games" \
+  -H "Accept: application/json" \
+  -H "X-Public-Key: YOUR_PUBLIC_KEY" \
+  -H "X-Secret-Key: YOUR_SECRET_KEY" \
+  -H "X-Timestamp: $(date +%s)"
 ```
 
 ```javascript JavaScript
-const response = await fetch("https://front.rmz.gg/api/categories/games");
+const response = await fetch("https://front.rmz.gg/api/categories/games", {
+  headers: {
+    "Accept": "application/json",
+    "X-Public-Key": "YOUR_PUBLIC_KEY",
+    "X-Timestamp": Math.floor(Date.now() / 1000).toString()
+  }
+});
 const data = await response.json();
 ```
 
 ```python Python
-response = requests.get("https://front.rmz.gg/api/categories/games")
+import time
+import requests
+
+response = requests.get(
+    "https://front.rmz.gg/api/categories/games",
+    headers={
+        "Accept": "application/json",
+        "X-Public-Key": "YOUR_PUBLIC_KEY",
+        "X-Secret-Key": "YOUR_SECRET_KEY",
+        "X-Timestamp": str(int(time.time())),
+    },
+)
 data = response.json()
 ```
 
-```php PHP
-$response = Http::get("https://front.rmz.gg/api/categories/games");
+```php PHP (Laravel)
+use Illuminate\Support\Facades\Http;
+
+$response = Http::withHeaders([
+    "Accept" => "application/json",
+    "X-Public-Key" => "YOUR_PUBLIC_KEY",
+    "X-Secret-Key" => "YOUR_SECRET_KEY",
+    "X-Timestamp" => (string) time(),
+])->get("https://front.rmz.gg/api/categories/games");
 $data = $response->json();
 ```
 </CodeGroup>
 
 ### Response
 
-#### Success (200)
-
 ```json
 {
   "success": true,
   "data": {
-    "id": 1,
+    "id": 3,
     "name": "Games",
     "slug": "games",
     "description": null,
     "image": null,
     "icon": null,
     "is_active": true,
-    "sort_order": 0,
-    "products_count": 36,
-    "created_at": "2024-01-01T00:00:00.000000Z",
-    "updated_at": "2024-06-15T10:30:00.000000Z"
+    "sort_order": null,
+    "products_count": 6,
+    "created_at": "2026-12-26T03:39:07.000000Z",
+    "updated_at": "2026-12-30T03:57:45.000000Z"
   }
 }
 ```
 
-<Note>
-The `products_count` includes products from both the parent category and all its active child categories.
-</Note>
+### Errors
 
-#### Error Responses
+| Status | Cause |
+|--------|-------|
+| 401 | Wrong key, time or domain |
+| 404 | No active category has this slug |
 
-| Status | Description |
-|--------|-------------|
-| 404 | Category not found or inactive |
+## List products of a category
 
----
+<div className="flex items-center gap-2 mb-4">
+  <span className="px-2 py-1 bg-green-100 text-green-800 rounded text-sm font-mono font-bold">GET</span>
+  <code>/categories/{"{slug}"}/products</code>
+</div>
 
-## GET /categories/{slug}/products
+Returns the products of the category and of its direct subcategories, in pages.
 
-Get products within a category. Includes products from child categories of the specified parent.
+### Headers
 
-### Authentication
+| Header | Value | Required |
+|--------|-------|----------|
+| X-Public-Key | Your public key | Yes |
+| X-Timestamp | Current Unix time in seconds | Yes |
+| X-Secret-Key | Your secret key | Server calls |
+| Origin | A domain allowed for your key. Browsers add it. | Browser calls |
+| Accept | `application/json` | Yes |
 
-None required.
-
-### Path Parameters
+### Path parameters
 
 | Parameter | Type | Description |
 |-----------|------|-------------|
-| slug | string | Category URL slug |
+| `slug` | string | The category's slug |
 
-### Query Parameters
+### Query parameters
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| search | string | No | Search within category products (max 255 chars) |
-| sort | string | No | Sort order: `price_asc`, `price_desc`, `name_asc`, `name_desc`, `created_asc`, `created_desc`. Default: newest first |
-| per_page | integer | No | Items per page (1-50). Default: `19` |
-| type | string | No | Filter by type: `digital`, `subscription`, `course` |
-| price_min | number | No | Minimum price filter |
-| price_max | number | No | Maximum price filter |
-| in_stock | boolean | No | Filter to only in-stock products |
+| `search` | string | No | Text to find in the name and the description, up to 255 characters |
+| `type` | string | No | `subscription` or `course`. Other product types cannot be filtered yet. |
+| `price_min` | number | No | Lowest base price, before any discount |
+| `price_max` | number | No | Highest base price, before any discount |
+| `in_stock` | integer | No | `1` hides `code` products without codes and products that reached their purchase limit. It does not check stock counts: read `stock.is_in_stock` too. |
+| `sort` | string | No | `price_asc`, `price_desc`, `name_asc`, `name_desc`, `created_asc` or `created_desc`. Default: newest first |
+| `per_page` | integer | No | 1 to 50. Default: `19` |
+| `page` | integer | No | Default: `1` |
 
-### Example Request
+### Example request
 
 <CodeGroup>
 ```bash cURL
-curl "https://front.rmz.gg/api/categories/games/products?sort=price_asc&per_page=12"
+curl "https://front.rmz.gg/api/categories/games/products?per_page=1" \
+  -H "Accept: application/json" \
+  -H "X-Public-Key: YOUR_PUBLIC_KEY" \
+  -H "X-Secret-Key: YOUR_SECRET_KEY" \
+  -H "X-Timestamp: $(date +%s)"
 ```
 
 ```javascript JavaScript
-const response = await fetch("https://front.rmz.gg/api/categories/games/products?sort=price_asc&per_page=12");
+const response = await fetch("https://front.rmz.gg/api/categories/games/products?per_page=1", {
+  headers: {
+    "Accept": "application/json",
+    "X-Public-Key": "YOUR_PUBLIC_KEY",
+    "X-Timestamp": Math.floor(Date.now() / 1000).toString()
+  }
+});
 const data = await response.json();
 ```
 
 ```python Python
-response = requests.get("https://front.rmz.gg/api/categories/games/products", params={
-    "sort": "price_asc",
-    "per_page": 12
-})
+import time
+import requests
+
+response = requests.get(
+    "https://front.rmz.gg/api/categories/games/products?per_page=1",
+    headers={
+        "Accept": "application/json",
+        "X-Public-Key": "YOUR_PUBLIC_KEY",
+        "X-Secret-Key": "YOUR_SECRET_KEY",
+        "X-Timestamp": str(int(time.time())),
+    },
+)
 data = response.json()
 ```
 
-```php PHP
-$response = Http::get("https://front.rmz.gg/api/categories/games/products", [
-    "sort" => "price_asc",
-    "per_page" => 12
-]);
+```php PHP (Laravel)
+use Illuminate\Support\Facades\Http;
+
+$response = Http::withHeaders([
+    "Accept" => "application/json",
+    "X-Public-Key" => "YOUR_PUBLIC_KEY",
+    "X-Secret-Key" => "YOUR_SECRET_KEY",
+    "X-Timestamp" => (string) time(),
+])->get("https://front.rmz.gg/api/categories/games/products?per_page=1");
 $data = $response->json();
 ```
 </CodeGroup>
 
 ### Response
 
-#### Success (200)
-
-Products use the same `ProductResource` structure as `GET /products`. See [List Products](/storefront-api/products/list-products) for the full response schema.
+Each product has the same fields as in the [product list](/storefront-api/products/list-products), without `categories` and `course`.
 
 ```json
 {
   "success": true,
   "data": [
     {
-      "id": 101,
-      "name": "Premium Game Key",
+      "id": 106737,
+      "name": "Cotton t-shirt",
       "marketing_title": null,
-      "slug": "premium-game-key",
-      "description": "Premium game activation key for PC",
-      "short_description": "Premium game activation key for PC...",
-      "type": "code",
+      "slug": "cotton-t-shirt",
+      "description": "Heavy cotton.",
+      "short_description": "Heavy cotton....",
+      "type": "physical",
       "status": 1,
       "is_featured": false,
       "is_noticeable": false,
-      "is_new": false,
+      "is_new": true,
       "is_discounted": false,
       "is_discount_expired": false,
-      "show_reviews": true,
+      "show_reviews": 1,
       "price": {
-        "original": 199.99,
-        "actual": 199.99,
+        "original": "80.00",
+        "actual": "80.00",
         "discount": null,
         "discount_expiry": null,
         "show_discount_countdown": false,
         "show_discount_savings": false,
         "savings_amount": 0,
-        "formatted": "199.99 ر.س",
-        "formatted_original": "199.99 ر.س",
+        "formatted": "80.00",
+        "formatted_original": "80.00",
         "discount_percentage": 0,
         "currency": "SAR"
       },
+      "bnpl": {
+        "enabled": false,
+        "currency": "SAR",
+        "providers": []
+      },
       "stock": {
-        "available": 50,
-        "unlimited": false,
-        "min_qty": 1,
-        "codes_count": 50,
+        "available": 7,
+        "unlimited": null,
+        "min_qty": null,
+        "codes_count": 0,
         "is_in_stock": true
       },
       "sales": {
         "badge": null
       },
-      "image": {
-        "id": 1,
-        "url": "https://...",
-        "full_link": "https://...",
-        "path": "...",
-        "filename": "image.webp",
-        "alt_text": "Premium Game Key"
-      },
-      "categories": [],
+      "image": null,
       "fields": null,
       "meta": null,
       "metadata": null,
+      "custom": [],
       "tags": null,
       "seo": {
         "meta_title": null,
         "meta_description": null,
         "meta_keywords": null
       },
-      "created_at": "2024-06-15T10:30:00.000000Z",
-      "updated_at": "2024-06-15T10:30:00.000000Z"
+      "created_at": "2026-12-30T03:58:06.000000Z",
+      "updated_at": "2026-12-30T03:58:06.000000Z"
     }
   ],
   "pagination": {
     "current_page": 1,
-    "last_page": 3,
-    "per_page": 19,
-    "total": 36,
+    "last_page": 6,
+    "per_page": 1,
+    "total": 6,
     "from": 1,
-    "to": 19,
+    "to": 1,
     "has_more_pages": true,
-    "next_page_url": "...",
+    "next_page_url": "https://front.rmz.gg/api/categories/games/products?page=2",
     "prev_page_url": null
   }
 }
 ```
 
-#### Error Responses
+### Errors
 
-| Status | Description |
-|--------|-------------|
-| 404 | Category not found or inactive |
-| 422 | Validation error on query parameters |
+| Status | Cause |
+|--------|-------|
+| 401 | Wrong key, time or domain |
+| 404 | No active category has this slug |
+| 422 | A query parameter is wrong |

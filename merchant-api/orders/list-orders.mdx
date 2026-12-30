@@ -1,22 +1,27 @@
 ---
-title: List Orders
-description: Retrieve a paginated list of orders with optional filters.
+title: List orders
+description: List your store's orders, with date filters and sorting.
 ---
 
-# List Orders
+import AuthBearerHeader from "/snippets/auth-bearer-header.mdx";
+import RmzPlusRequired from "/snippets/rmz-plus-required.mdx";
 
 <div className="flex items-center gap-2 mb-4">
   <span className="px-2 py-1 bg-green-100 text-green-800 rounded text-sm font-mono font-bold">GET</span>
   <code>/orders</code>
 </div>
 
-Returns a paginated list of orders for the authenticated store. Includes customer and transaction data.
+Returns your store's orders, 15 per page, newest first. Each order includes its customer and its payment.
 
-<Snippet file="rmz-plus-required.mdx" />
+<RmzPlusRequired />
+
+## Permission
+
+The API key needs the **Orders: Read** permission (`orders:read`) or **All permissions**. See [API key permissions](/merchant-api/overview#api-key-permissions).
 
 ## Authentication
 
-<Snippet file="auth-bearer-header.mdx" />
+<AuthBearerHeader />
 
 ## Headers
 
@@ -25,36 +30,52 @@ Returns a paginated list of orders for the authenticated store. Includes custome
 | `Authorization` | `Bearer YOUR_API_TOKEN` | Yes |
 | `Accept` | `application/json` | Recommended |
 
-## Query Parameters
+## Query parameters
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| `page` | integer | No | Page number (default: 1) |
-| `created_from` | date | No | Filter orders created on or after this date (e.g., `2024-01-01`) |
-| `created_to` | date | No | Filter orders created on or before this date |
-| `orderBy` | string | No | Sort field: `id`, `created_at`, `updated_at`, `total` (default: `id`) |
-| `orderDirection` | string | No | Sort direction: `asc` or `desc` (default: `desc`) |
+| `page` | integer | No | Page number. Default: `1` |
+| `created_from` | date | No | Only orders created at or after this date and time |
+| `created_to` | date | No | Only orders created at or before this date and time |
+| `orderBy` | string | No | `id`, `created_at`, `updated_at` or `total`. Default: `id` |
+| `orderDirection` | string | No | `asc` or `desc`. Default: `desc` |
 
-## Example Request
+There are no other filters. To get orders of one status, read `current_status` in each order. The page size is fixed at 15.
+
+### How dates are read
+
+- Dates are read in Riyadh time (UTC+3), while the dates in the response are in UTC.
+- A date without a time means midnight at the start of that day. To get all of December, send `created_from=2026-12-01&created_to=2027-01-01`.
+- You can send a time, such as `2026-12-20 23:02:35`, or a time with an offset, such as `2026-12-20T20:02:35+00:00`. Encode `+` as `%2B` in the URL.
+- A `Z` at the end is ignored, so the time is still read in Riyadh time. Use `+00:00` for UTC.
+
+## Example request
 
 <CodeGroup>
 ```bash cURL
-curl -X GET "https://merchant-api.rmz.gg/shawarma/orders?page=1&orderBy=created_at&orderDirection=desc" \
-  -H "Authorization: Bearer YOUR_API_TOKEN"
+curl "https://merchant-api.rmz.gg/shawarma/orders?created_from=2026-12-01&created_to=2027-01-01&orderBy=total&orderDirection=desc&page=1" \
+  -H "Authorization: Bearer YOUR_API_TOKEN" \
+  -H "Accept: application/json"
 ```
 
 ```javascript JavaScript
 const params = new URLSearchParams({
-  page: "1",
-  orderBy: "created_at",
-  orderDirection: "desc"
+  created_from: "2026-12-01",
+  created_to: "2027-01-01",
+  orderBy: "total",
+  orderDirection: "desc",
+  page: "1"
 });
 
-const response = await fetch(
-  `https://merchant-api.rmz.gg/shawarma/orders?${params}`,
-  { headers: { "Authorization": "Bearer YOUR_API_TOKEN" } }
-);
-const orders = await response.json();
+const response = await fetch(`https://merchant-api.rmz.gg/shawarma/orders?${params}`, {
+  headers: {
+    "Authorization": "Bearer YOUR_API_TOKEN",
+    "Accept": "application/json"
+  }
+});
+const result = await response.json();
+
+console.log(response.status, result);
 ```
 
 ```python Python
@@ -62,68 +83,96 @@ import requests
 
 response = requests.get(
     "https://merchant-api.rmz.gg/shawarma/orders",
-    headers={"Authorization": "Bearer YOUR_API_TOKEN"},
+    headers={
+        "Authorization": "Bearer YOUR_API_TOKEN",
+        "Accept": "application/json"
+    },
     params={
-        "page": 1,
-        "orderBy": "created_at",
-        "orderDirection": "desc"
+        "created_from": "2026-12-01",
+        "created_to": "2027-01-01",
+        "orderBy": "total",
+        "orderDirection": "desc",
+        "page": 1
     }
 )
-orders = response.json()
+result = response.json()
+
+print(response.status_code, result)
 ```
 
 ```php PHP
+<?php
+
 $params = http_build_query([
-    "page" => 1,
-    "orderBy" => "created_at",
-    "orderDirection" => "desc"
+    "created_from" => "2026-12-01",
+    "created_to" => "2027-01-01",
+    "orderBy" => "total",
+    "orderDirection" => "desc",
+    "page" => 1
 ]);
 
 $ch = curl_init("https://merchant-api.rmz.gg/shawarma/orders?{$params}");
-curl_setopt($ch, CURLOPT_HTTPHEADER, [
-    "Authorization: Bearer YOUR_API_TOKEN"
-]);
 curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-$response = json_decode(curl_exec($ch), true);
+curl_setopt($ch, CURLOPT_HTTPHEADER, [
+    "Authorization: Bearer YOUR_API_TOKEN",
+    "Accept: application/json"
+]);
+
+$result = json_decode(curl_exec($ch), true);
+$status = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+
+print_r([$status, $result]);
 ```
 </CodeGroup>
 
-## Success Response
+## Success response
+
+The real page holds 15 orders. This example shows the first one.
 
 ```json
 {
   "message": null,
   "data": {
     "current_page": 1,
+    "current_page_url": "https://merchant-api.rmz.gg/shawarma/orders?page=1",
     "data": [
       {
-        "id": 78901,
-        "store_id": 1,
-        "customer_id": 123,
-        "coupon_id": null,
-        "total": 299.99,
-        "checkout_id": 55001,
-        "current_status": 4,
-        "seen_at": null,
-        "order_review_notification_sent_at": null,
-        "tax_rate": null,
-        "tax_amount": null,
-        "prices_include_tax": false,
+        "id": 83,
+        "total": "487.00",
+        "tax_rate": "0.00",
+        "tax_amount": "0.00",
+        "prices_include_tax": true,
         "tax_country_code": null,
         "tax_registration_number": null,
-        "created_at": "2024-01-15T14:30:00.000000Z",
-        "updated_at": "2024-01-15T15:00:00.000000Z",
+        "discount_amount": "0.00",
+        "balance_paid": "0.00",
+        "cost": "0.00",
+        "current_status": 4,
+        "source": "checkout",
+        "customer_note": null,
+        "meta": null,
+        "coupon_id": null,
+        "customer_id": 29,
+        "store_id": 18,
+        "auto_send_review_notification": 0,
+        "created_at": "2026-12-30T04:00:01.000000Z",
+        "updated_at": "2026-12-30T04:01:40.000000Z",
+        "seen_at": null,
+        "order_review_notification_sent_at": null,
+        "shipping_amount": "0.00",
+        "shipping_method": null,
+        "purchase_tracked_at": null,
         "human_format": {
-          "date_human": "منذ شهرين",
-          "date_normal": "Mon, Jan 15, 2024 2:30 PM"
+          "date_human": "منذ 10 دقائق",
+          "date_normal": "Wed, Dec 30, 2026 7:00 AM"
         },
         "transaction": {
-          "id": 5001,
-          "total": 299.99,
-          "deserved": 280.00,
+          "id": 4,
+          "total": "487.00",
+          "deserved": "476.26",
           "payment_method": "dokanpay",
-          "is_refunded": false,
-          "order_id": 78901,
+          "is_refunded": 0,
+          "order_id": 83,
           "human_format": {
             "payment.method": "البطائق الإئتمانية",
             "created_at": null,
@@ -133,12 +182,12 @@ $response = json_decode(curl_exec($ch), true);
           }
         },
         "customer": {
-          "id": 123,
-          "firstName": "Ahmed",
-          "lastName": "Ali",
-          "email": "ahmed@example.com",
-          "country_code": "966",
-          "phone": "501234567"
+          "id": 29,
+          "firstName": "Sara",
+          "lastName": "Ahmed",
+          "email": "sara@example.com",
+          "country_code": 966,
+          "phone": "500000001"
         }
       }
     ],
@@ -151,24 +200,71 @@ $response = json_decode(curl_exec($ch), true);
     "to": 15
   },
   "api": "rmz.shawarma",
-  "timestamp": 1699999999
+  "timestamp": 1798603805
 }
 ```
 
-<Note>
-  The `transaction.human_format` values for `created_at` and `store_balance_scheduled_at` appear as `null` in the list endpoint because only specific transaction columns are selected. The `payment.method` field returns the Arabic translation of the payment method.
-</Note>
+<Warning>
+  `next_page_url` and `prev_page_url` contain only the page number. They drop your filters and sorting. When you filter or sort, keep your own parameters and raise `page` by one until `next_page_url` is `null`.
+</Warning>
 
-## Filtering by Date Range
+## Response fields
 
-```bash
-curl -X GET "https://merchant-api.rmz.gg/shawarma/orders?created_from=2024-01-01&created_to=2024-01-31" \
-  -H "Authorization: Bearer YOUR_API_TOKEN"
+Each item of `data.data` is an order:
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `id` | integer | Order ID |
+| `total` | string | Amount of the order in SAR, after the discount, with VAT and delivery |
+| `tax_rate`, `tax_amount` | string/null | VAT percentage and amount |
+| `prices_include_tax` | boolean | `true` when VAT is inside the prices, `false` when it was added on top |
+| `tax_country_code`, `tax_registration_number` | string/null | VAT country and the store's VAT number at the time of the order |
+| `discount_amount` | string/null | Discount given by the coupon |
+| `balance_paid` | string | Part paid from the customer's store balance |
+| `cost` | string | Cost of the products to the merchant, if the merchant entered it |
+| `current_status` | integer/null | The [order status](/merchant-api/overview#order-statuses) |
+| `source` | string | Where the order came from: `checkout` (your store, or a checkout link made by this API), `embed` or `manual` (added in the dashboard). Orders made by an automatic subscription renewal also show `checkout` |
+| `customer_note` | string/null | Note the customer left |
+| `meta` | object/null | Extra data, such as `shipping_address` for a delivered order |
+| `coupon_id` | integer/null | Coupon used |
+| `customer_id`, `store_id` | integer | Customer and store |
+| `seen_at` | string/null | When the merchant first opened the order |
+| `shipping_amount` | string | Delivery fee |
+| `shipping_method` | object/null | Delivery or pickup option the customer chose |
+| `created_at`, `updated_at` | string | Dates in UTC |
+| `human_format` | object | `date_human` is the age of the order in Arabic. `date_normal` is the date in Riyadh time |
+| `transaction` | object/null | The payment. `null` when the order has no payment record, such as an unpaid order |
+| `transaction.total` | string | Amount of the payment |
+| `transaction.deserved` | string | Amount the store receives after fees |
+| `transaction.payment_method` | string | See [Payment methods](/merchant-api/orders/get-order#payment-methods) |
+| `transaction.is_refunded` | integer | `1` when the payment was returned to the customer or a card refund is in progress, else `0` |
+| `transaction.human_format` | object | `payment.method` is the payment method in Arabic, or `null`. The dates in it are always `null` here |
+| `customer` | object | The customer: `id`, `firstName`, `lastName`, `email`, `country_code` (integer) and `phone` |
+
+Get the items of an order, and what the customer received, with [Get order](/merchant-api/orders/get-order).
+
+## Error responses
+
+| Code | Message | Cause |
+|------|---------|-------|
+| `400` | Your plan does not have the API Feature, please upgrade through https://app.rmz.gg/platform/pricing | The store is not on a plan with API access |
+| `401` | Unauthenticated. | The key is missing, wrong or revoked |
+| `403` | مفتاح الـ API لا يملك صلاحية read لهذا المورد | The key lacks a permission. `data.required_scope` is `orders:read` |
+| `422` | The first invalid field | A filter is invalid. `data` lists every field |
+| `429` | Too Many Attempts. | You passed a [rate limit](/merchant-api/overview#rate-limits). Wait a minute, then retry |
+
+Example of a validation error. The message means "The selected order by is invalid":
+
+```json
+{
+  "message": "order by المحدد غير صالح.",
+  "data": {
+    "orderBy": [
+      "order by المحدد غير صالح."
+    ]
+  },
+  "api": "rmz.shawarma",
+  "timestamp": 1798603805,
+  "error": true
+}
 ```
-
-## Error Responses
-
-| Code | Description |
-|------|-------------|
-| `401` | Unauthorized — invalid or missing token |
-| `422` | Validation error — invalid filter parameters |

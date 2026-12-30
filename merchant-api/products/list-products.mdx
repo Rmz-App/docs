@@ -1,22 +1,27 @@
 ---
-title: List Products
-description: Retrieve a paginated list of products in your store.
+title: "List products"
+description: "List the products of your store, 15 per page."
 ---
 
-# List Products
+import AuthBearerHeader from "/snippets/auth-bearer-header.mdx";
+import RmzPlusRequired from "/snippets/rmz-plus-required.mdx";
 
 <div className="flex items-center gap-2 mb-4">
   <span className="px-2 py-1 bg-green-100 text-green-800 rounded text-sm font-mono font-bold">GET</span>
   <code>/products</code>
 </div>
 
-Returns a paginated list of products with basic information (ID, name, slug, type, and price).
+Returns a short record for each product, of every type and status. Use [Get product](/merchant-api/products/get-product) for the full record.
 
-<Snippet file="rmz-plus-required.mdx" />
+<RmzPlusRequired />
+
+## Permission
+
+The API key needs the **Products: Read** permission (`products:read`) or **All permissions**. See [API key permissions](/merchant-api/overview#api-key-permissions).
 
 ## Authentication
 
-<Snippet file="auth-bearer-header.mdx" />
+<AuthBearerHeader />
 
 ## Headers
 
@@ -25,27 +30,36 @@ Returns a paginated list of products with basic information (ID, name, slug, typ
 | `Authorization` | `Bearer YOUR_API_TOKEN` | Yes |
 | `Accept` | `application/json` | Recommended |
 
-## Query Parameters
+## Query parameters
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| `page` | integer | No | Page number (default: 1) |
+| `page` | integer | No | Page number. Default: `1` |
 
-<Snippet file="pagination-note.mdx" />
+There are no filters. The page size is fixed at 15.
 
-## Example Request
+## Example request
 
 <CodeGroup>
 ```bash cURL
 curl -X GET "https://merchant-api.rmz.gg/shawarma/products?page=1" \
-  -H "Authorization: Bearer YOUR_API_TOKEN"
+  -H "Authorization: Bearer YOUR_API_TOKEN" \
+  -H "Accept: application/json"
 ```
 
 ```javascript JavaScript
-const response = await fetch("https://merchant-api.rmz.gg/shawarma/products?page=1", {
-  headers: { "Authorization": "Bearer YOUR_API_TOKEN" }
-});
-const products = await response.json();
+const response = await fetch(
+  "https://merchant-api.rmz.gg/shawarma/products?page=1",
+  {
+    headers: {
+      Authorization: "Bearer YOUR_API_TOKEN",
+      Accept: "application/json"
+    }
+  }
+);
+const result = await response.json();
+
+console.log(response.status, result);
 ```
 
 ```python Python
@@ -53,38 +67,52 @@ import requests
 
 response = requests.get(
     "https://merchant-api.rmz.gg/shawarma/products",
-    headers={"Authorization": "Bearer YOUR_API_TOKEN"},
-    params={"page": 1}
+    params={"page": 1},
+    headers={
+        "Authorization": "Bearer YOUR_API_TOKEN",
+        "Accept": "application/json"
+    }
 )
-products = response.json()
+result = response.json()
+
+print(response.status_code, result)
 ```
 
 ```php PHP
+<?php
+
 $ch = curl_init("https://merchant-api.rmz.gg/shawarma/products?page=1");
 curl_setopt($ch, CURLOPT_HTTPHEADER, [
-    "Authorization: Bearer YOUR_API_TOKEN"
+    "Authorization: Bearer YOUR_API_TOKEN",
+    "Accept: application/json"
 ]);
 curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-$response = json_decode(curl_exec($ch), true);
+$result = json_decode(curl_exec($ch), true);
+$status = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+
+print_r([$status, $result]);
 ```
 </CodeGroup>
 
-## Success Response
+## Success response
+
+This store has six products. The example shows the first three.
 
 ```json
 {
   "message": null,
   "data": {
     "current_page": 1,
+    "current_page_url": "https://merchant-api.rmz.gg/shawarma/products?page=1",
     "data": [
       {
-        "id": 101,
-        "name": "Premium License",
-        "slug": "premium-license",
+        "id": 106801,
+        "name": "Game key",
+        "slug": "game-key",
         "type": "code",
-        "price": 49.99,
-        "actual_price": 49.99,
-        "current_stock": 25,
+        "price": "49.99",
+        "actual_price": "49.99",
+        "current_stock": 2,
         "is_new": false,
         "is_discounted": false,
         "is_discount_expired": false,
@@ -93,12 +121,27 @@ $response = json_decode(curl_exec($ch), true);
         "discount_savings_amount": 0
       },
       {
-        "id": 102,
-        "name": "Monthly Subscription",
-        "slug": "monthly-subscription",
-        "type": "subscription",
-        "price": 19.99,
-        "actual_price": 19.99,
+        "id": 106802,
+        "name": "Icon pack",
+        "slug": "icon-pack",
+        "type": "product",
+        "price": "29.00",
+        "actual_price": "29.00",
+        "current_stock": 10000,
+        "is_new": false,
+        "is_discounted": false,
+        "is_discount_expired": false,
+        "show_discount_countdown": false,
+        "show_discount_savings": false,
+        "discount_savings_amount": 0
+      },
+      {
+        "id": 106803,
+        "name": "Logo design",
+        "slug": "logo-design",
+        "type": "service",
+        "price": "250.00",
+        "actual_price": "250.00",
         "current_stock": 10000,
         "is_new": false,
         "is_discounted": false,
@@ -110,41 +153,40 @@ $response = json_decode(curl_exec($ch), true);
     ],
     "first_page_url": "https://merchant-api.rmz.gg/shawarma/products?page=1",
     "from": 1,
-    "next_page_url": "https://merchant-api.rmz.gg/shawarma/products?page=2",
+    "next_page_url": null,
     "path": "https://merchant-api.rmz.gg/shawarma/products",
     "per_page": 15,
     "prev_page_url": null,
-    "to": 15
+    "to": 6
   },
   "api": "rmz.shawarma",
-  "timestamp": 1699999999
+  "timestamp": 1798603680
 }
 ```
 
-<Note>
-  Only the selected fields (`id`, `name`, `slug`, `type`, `price`) are returned from the database, but the model's computed attributes (`actual_price`, `current_stock`, `is_new`, `is_discounted`, etc.) are always appended. Use the [Get Product](/merchant-api/products/get-product) endpoint for the full product object.
-</Note>
-
-## Response Fields
+## Response fields
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `id` | integer | Product ID |
+| `id` | integer | The product ID |
 | `name` | string | Product name |
-| `slug` | string | URL-friendly product identifier |
-| `type` | string | Product type: `product`, `code`, `service`, `subscription`, `course`, `license` |
-| `price` | float | Product price |
-| `actual_price` | float | Computed selling price (discount price if active, otherwise regular price) |
-| `current_stock` | integer | Current available stock |
-| `is_new` | boolean | Whether the product was created in the last 12 hours |
-| `is_discounted` | boolean | Whether an active discount is currently applied |
-| `is_discount_expired` | boolean | Whether the discount has expired |
-| `show_discount_countdown` | boolean | Whether to show a discount countdown timer |
-| `show_discount_savings` | boolean | Whether to show discount savings amount |
-| `discount_savings_amount` | float | Amount saved with discount (0 if no active discount) |
+| `slug` | string | The last part of the product URL |
+| `type` | string | `product`, `code`, `service`, `subscription`, `license`, `course` or `physical` |
+| `price` | string | The regular price, as a decimal string |
 
-## Error Responses
+<Warning>
+  Rely only on the five fields above. The list does not load sale prices, stock or dates, so `actual_price`, `current_stock`, `is_new` and the discount fields can differ from the real ones. Read them from [Get product](/merchant-api/products/get-product). In the example, "Icon pack" has a sale price of 19.00 that the list does not show.
+</Warning>
 
-| Code | Description |
-|------|-------------|
-| `401` | Unauthorized — invalid or missing token |
+## Pagination
+
+The page is in `data.data`. Request the next page until `data.next_page_url` is `null`. There is no total count.
+
+## Error responses
+
+| Code | Message | Cause |
+|------|---------|-------|
+| `400` | Your plan does not have the API Feature, please upgrade through https://app.rmz.gg/platform/pricing | The store is not on a plan with API access |
+| `401` | Unauthenticated. | The key is missing, wrong or revoked |
+| `403` | مفتاح الـ API لا يملك صلاحية read لهذا المورد | "The API key does not have the read permission for this resource". `data.required_scope` is `products:read` |
+| `429` | Too Many Attempts. | You passed a [rate limit](/merchant-api/overview#rate-limits). Wait a minute, then retry |

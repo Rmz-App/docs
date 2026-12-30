@@ -1,111 +1,126 @@
 ---
 title: "Checkout"
-description: "Create checkout sessions and handle payment results using sdk.checkout."
+description: "Start a checkout, send the customer to the payment page and read the result."
 ---
 
-The `sdk.checkout` namespace handles the checkout flow. After the customer's cart is ready, create a checkout session to initiate payment. Once payment is complete, retrieve the result.
+The customer must be [signed in](/storefront-sdk/authentication#sign-a-customer-in). The payment itself happens on RMZ's payment page, so you never handle card details.
 
-## Methods
+1. Your storefront calls `sdk.checkout.create()`.
+2. The customer pays on the payment page.
+3. RMZ sends the customer to `/checkout` on your domain.
+4. Your page calls `sdk.checkout.getResult()`.
 
-### `checkout.create()`
+## `checkout.create()`
 
-Create a new checkout session from the current cart. The response varies based on the order total:
+It takes no arguments and uses the current cart.
 
-```typescript
-const result = await sdk.checkout.create();
+```javascript
+const checkout = await sdk.checkout.create();
 
-if (result.type === 'free_order') {
-  // No payment needed — order is created immediately
-  console.log('Order created:', result.order_id);
-} else if (result.type === 'payment_required') {
-  // Redirect the customer to the payment page
-  window.location.href = result.checkout_url;
+if (checkout.type === 'payment_required') {
+  window.location.href = checkout.redirect_url;
+} else {
+  console.log(`Order ${checkout.order_id} is complete`);
 }
 ```
 
-**Returns:**
+When there is something to pay:
 
-```typescript
+```json
 {
-  type: 'free_order' | 'payment_required';
-  checkout_id?: string;       // Payment session ID
-  checkout_url?: string;      // URL to redirect customer to
-  order_id?: number;          // Order ID (for free orders)
-  amount?: number;            // Payment amount
-  redirect_url?: string;      // Post-payment redirect URL
+  "type": "payment_required",
+  "checkout_id": 27,
+  "checkout_url": "01MB2HNM02MSE0ZBG3WJ7RPKA3ZXGGDVIX",
+  "amount": 279,
+  "redirect_url": "https://pay.rmz.gg/checkout/01MB2HNM02MSE0ZBG3WJ7RPKA3ZXGGDVIX"
 }
 ```
+
+When the total is 0, for example with a 100% coupon, the order is complete at once:
+
+```json
+{
+  "type": "free_order",
+  "order_id": 83,
+  "redirect_url": null
+}
+```
+
+| Field | Description |
+|-------|-------------|
+| `type` | `payment_required` or `free_order` |
+| `redirect_url` | Address of the payment page. Send the customer here. |
+| `checkout_url` | The checkout's code, not an address. Use it with `getResult()`. |
+| `checkout_id` | A number. `getResult()` doesn't accept it. |
+| `amount` | Amount to pay, in the store's currency |
+
+### Errors
+
+| Status | Message | Cause |
+|--------|---------|-------|
+| 400 | `Cart is empty` | Nothing to buy |
+| 400 | `Cart validation failed` | An item can't be bought any more. Read the cart again. |
+| 401 | `Authentication is required` | The customer isn't signed in |
+| 422 | `المنتجات التي تُشحن تُشترى من صفحة الدفع في المتجر نفسه.` (products that ship are bought on the store's own checkout page) | The cart has a physical product and the store has shipping rates or pickup. `response.data.data.shipping_required` is `true`. |
+| 429 | Too many requests | More than 20 checkouts in a minute |
 
 <Note>
-For free orders (100% discount, free products), the order is created immediately and no payment redirect is needed. For paid orders, redirect the customer to `checkout_url` to complete payment.
+The SDK can't send checkout options, such as paying from the customer's balance. For those, call the [checkout endpoint](/storefront-api/checkout) directly.
 </Note>
 
----
+## The return page
 
-### `checkout.getResult(sessionId)`
+After payment, the customer comes back to this address:
 
-After the customer returns from payment, check the result of the checkout session.
-
-```typescript
-const { status, order } = await sdk.checkout.getResult(sessionId);
-
-if (status === 'completed') {
-  console.log('Payment successful! Order:', order.id);
-} else {
-  console.log('Payment status:', status);
-}
+```text
+https://shop.example.com/checkout?checkout=01MB2HNM02MSE0ZBG3WJ7RPKA3ZXGGDVIX&expires=1798603780&signature=9679eaac3232e2b1
 ```
 
-**Parameters:**
+Your storefront must have a page at `/checkout`. The domain is the one the checkout was started from. The address uses `https` and has no port. In local work, change `https://localhost` in the address bar to `http://localhost:3000` and keep the rest.
 
-| Field | Type | Description |
-|-------|------|-------------|
-| `sessionId` | `string` | The `checkout_id` returned by `checkout.create()` |
+This is a new page load, so [restore the saved customer token](/storefront-sdk/authentication#keep-the-session) first. Then read the `checkout` value and ask for the result:
 
-**Returns:**
+```javascript
+sdk.setAuthToken(localStorage.getItem('rmz_auth_token'));
 
-```typescript
+const code = new URLSearchParams(window.location.search).get('checkout');
+if (!code) throw new Error('No checkout in the address');
+
+async function waitForResult(tries = 20) {
+  try {
+    return await sdk.checkout.getResult(code);
+  } catch (error) {
+    if (error.status !== 404 || tries === 0) throw error;
+    await new Promise((resolve) => setTimeout(resolve, 3000));
+    return waitForResult(tries - 1);
+  }
+}
+
+const { checkout, order } = await waitForResult();
+console.log(`Order ${order.id}: ${order.status}`, checkout.payment_method);
+```
+
+```json
 {
-  status: string;    // e.g., 'completed', 'pending', 'failed'
-  order?: Order;     // The created order (if completed)
-}
-```
-
-## Complete Checkout Flow
-
-```typescript
-// 1. Validate the cart
-const validation = await sdk.cart.validate();
-if (!validation.valid) {
-  throw new Error('Cart validation failed: ' + validation.errors?.join(', '));
-}
-
-// 2. Create checkout session
-const result = await sdk.checkout.create();
-
-// 3. Handle the result
-switch (result.type) {
-  case 'free_order':
-    // Navigate to order confirmation
-    router.push(`/orders/${result.order_id}`);
-    break;
-
-  case 'payment_required':
-    // Redirect to payment gateway
-    window.location.href = result.checkout_url!;
-    break;
-}
-
-// 4. On the return/callback page, check the result
-const sessionId = new URLSearchParams(window.location.search).get('session_id');
-if (sessionId) {
-  const { status, order } = await sdk.checkout.getResult(sessionId);
-  if (status === 'completed') {
-    // Show success page
+  "checkout": {
+    "id": 25,
+    "amount": "0.00",
+    "status": "مكتمل",
+    "payment_method": "free",
+    "payment_id": "FREE-83",
+    "created_at": "2026-12-30T04:01:45.000000Z"
+  },
+  "order": {
+    "id": 83,
+    "total": "0.00",
+    "status": "مكتمل",
+    "created_at": "2026-12-30T04:01:45.000000Z"
   }
 }
 ```
 
-<Warning>
-Ensure the customer is either authenticated (Bearer token set) or has a valid cart token before calling `checkout.create()`. The API needs to identify the cart to process.
-</Warning>
+`status` is a label in Arabic. Here it means "completed".
+
+`getResult()` gives `404` while the checkout isn't paid, and for a checkout of another customer. The payment can take a moment to be confirmed, so the sample asks again every 3 seconds for about a minute. The customer must still be signed in, so save the token before you send them to pay.
+
+Don't deliver anything from this page alone. To act on paid orders, use [webhooks](/webhooks/overview).

@@ -1,0 +1,172 @@
+---
+title: "MCP permissions"
+description: "Every permission an AI app can ask for, its name on the approval page and what it opens."
+---
+
+There are 72 permissions. The store owner chooses them on the approval page when an app connects. The app cannot add one later: it must ask again.
+
+- `mcp:read` is always included. It is the only permission that starts on.
+- An app can offer fewer permissions than this list. You see only the ones it asked for.
+- **Sensitive** permissions delete, publish, spend, or affect people's access. The approval page keeps them apart. The **فعّل غير الحساسة** button turns on the others in one step.
+- Permissions that are not sensitive can still change what customers see at once. For example, **Edit products** can change prices and publish or hide a product.
+- The approval page is in Arabic, so the tables show each name as it appears there.
+
+## Permissions by plan
+
+| Plan | Permissions |
+|---|---|
+| RMZ | `mcp:read`, `mcp:design:read`, `mcp:emails:read` |
+| RMZ+ | All 72 |
+
+On the RMZ plan, `mcp:design:read` has no effect, because the design editor needs RMZ+. `mcp:emails:read` opens `get_email_design` only.
+
+When one connection has a store on each plan, the app can change the RMZ+ store and only read the RMZ store.
+
+## Read permission
+
+| Permission | What it opens | Name on the page |
+|---|---|---|
+| **Read store data**<br/>`mcp:read` | Products, orders, customers, sales, reports, withdrawal requests and settings. Does not include passwords or integration keys. | قراءة بيانات المتاجر |
+
+It covers all stores you chose. It includes customer names and contact details, so connect only apps you trust.
+
+## Other permissions
+
+### Products and content
+
+On the approval page: **المنتجات والمحتوى**.
+
+| Permission | What it opens | Name on the page | Sensitive |
+|---|---|---|---|
+| **Create products**<br/>`mcp:products:create` | Add new products to the selected stores. | إنشاء المنتجات | No |
+| **Edit products**<br/>`mcp:products:update` | Edit product details, prices, stock, publishing status and categories. | تعديل المنتجات | No |
+| **Upload product images**<br/>`mcp:media:upload` | Upload main and extra product images in the selected stores. | رفع صور المنتجات | No |
+| **Edit products in bulk**<br/>`mcp:products:bulk` | Preview and apply changes to prices, stock, publishing and categories across several products. | تعديل المنتجات جماعياً | No |
+| **Manage product options**<br/>`mcp:products:variants` | Manage and delete options, values and variants, with their prices and stock. | إدارة خيارات المنتجات | No |
+| **Duplicate products**<br/>`mcp:products:duplicate` | Copy products to new drafts, one by one or in bulk. | نسخ المنتجات | No |
+| **Manage categories**<br/>`mcp:categories:write` | Create and edit product categories. | إدارة الأقسام | No |
+| **Delete products**<br/>`mcp:products:delete` | Delete products one by one or in bulk. Past orders are kept. | حذف المنتجات | Yes |
+| **Delete and reorder categories**<br/>`mcp:categories:delete` | Delete store categories and change their order. | حذف الأقسام وترتيبها | Yes |
+| **Manage digital content**<br/>`mcp:digital:write` | Upload and attach delivery files, add codes and delete unused ones. Removing files affects the access of past customers. | إدارة المحتوى الرقمي | Yes |
+| **Manage course access**<br/>`mcp:courses:enrollments` | Give free access to courses, or turn customer enrollments on and off, without changing payments. | إدارة الوصول للدورات | Yes |
+| **Manage course content**<br/>`mcp:courses:write` | Create courses and manage their sections and lessons. Deleting content affects current students. | إدارة محتوى الدورات | Yes |
+| **Manage licenses**<br/>`mcp:licenses:write` | Create, suspend, revoke and reactivate licenses and reset their activations. | إدارة التراخيص | Yes |
+
+### Orders and subscriptions
+
+On the approval page: **الطلبات والاشتراكات**.
+
+| Permission | What it opens | Name on the page | Sensitive |
+|---|---|---|---|
+| **Fulfill and ship orders**<br/>`mcp:orders:fulfill` | Mark orders as read or in progress and manage shipping, tracking and delivery. The usual customer notifications and webhooks may be sent. Does not include cancelling, refunding or collecting payments. | تنفيذ الطلبات والشحن | No |
+| **Fulfill orders in bulk**<br/>`mcp:orders:bulk` | Mark orders as read and update fulfillment and shipping for several orders. Customer notifications may be sent. | تنفيذ الطلبات جماعياً | No |
+| **Create manual orders**<br/>`mcp:orders:create` | Record sales paid outside the platform or create payment links. Affects stock, reports and delivery. | إنشاء الطلبات اليدوية | No |
+| **Send order reminders and webhooks**<br/>`mcp:orders:notify` | Send review reminders and resend order data to the webhook. | إرسال تذكيرات الطلبات | No |
+| **Manage product benefits**<br/>`mcp:benefits:write` | Create benefits using the store's connections, edit and delete them, and attach them to products. | إدارة مزايا المنتجات | No |
+| **Complete digital orders**<br/>`mcp:orders:complete` | Complete paid orders, activate subscriptions, courses, licenses and benefits, and deliver codes. Does not include collecting payments. | إكمال الطلبات الرقمية | Yes |
+| **Deliver and revoke benefits**<br/>`mcp:benefits:fulfill` | Revoke granted access and retry StreamLabs grants. This may affect the customer's access to outside services. | تنفيذ المزايا وإلغاؤها | Yes |
+| **Stop customer subscription renewals**<br/>`mcp:subscriptions:renewal` | Stop future renewals while access continues until the end of the paid period. No refund and no charge. | إيقاف تجديد الاشتراكات | Yes |
+
+### Customers and complaints
+
+On the approval page: **العملاء والشكاوى**.
+
+| Permission | What it opens | Name on the page | Sensitive |
+|---|---|---|---|
+| **Import customers**<br/>`mcp:customers:import` | Preview and create customer records without changing their balances or sending messages. | استيراد العملاء | No |
+| **Manage customers**<br/>`mcp:customers:write` | Ban and unban customers and edit the ban reason. Does not include changing balances. | إدارة العملاء | Yes |
+| **Manage reviews**<br/>`mcp:reviews:write` | Publish, hide, delete and reply to reviews. By default, the customer gets an email about the first reply. | إدارة التقييمات | Yes |
+| **Manage complaints**<br/>`mcp:complaints:write` | Reply publicly or privately and request escalation or closure. A closure request gives the customer 48 hours to object before the complaint closes automatically. | إدارة الشكاوى | Yes |
+
+### Marketing
+
+On the approval page: **التسويق**.
+
+| Permission | What it opens | Name on the page | Sensitive |
+|---|---|---|---|
+| **Manage coupons**<br/>`mcp:coupons:write` | Create discount coupons and edit their terms. | إدارة الكوبونات | No |
+| **Manage announcements**<br/>`mcp:announcements:write` | Create and edit store announcements. | إدارة التنبيهات | No |
+| **Prepare campaigns**<br/>`mcp:marketing:drafts` | Create, edit and delete campaign drafts. Does not send messages. | إعداد الحملات | No |
+| **Manage store goals**<br/>`mcp:targets:write` | Create, edit and delete performance goals. | إدارة أهداف المتجر | No |
+| **Manage the referral code and milestones**<br/>`mcp:referral:write` | Change the store's custom referral code and mark referral milestones as seen, without changing commissions or balances. | إدارة رمز الإحالة | No |
+| **Send paid campaigns**<br/>`mcp:marketing:send` | Send customer messages within the set cost and count limits, and take the sending cost from the store balance. The request can be cancelled before it starts. | إرسال الحملات المدفوعة | Yes |
+| **Send cart reminders**<br/>`mcp:carts:notify` | Send abandoned cart reminders within the set cost limit, and take the sending cost from the store balance. | إرسال تذكيرات السلال | Yes |
+| **Delete coupons**<br/>`mcp:coupons:delete` | Stop discount coupons from being used by deleting them. Past orders do not change. | حذف الكوبونات | Yes |
+| **Delete announcements**<br/>`mcp:announcements:delete` | Delete storefront announcements. | حذف التنبيهات | Yes |
+
+### Store design
+
+On the approval page: **تصميم المتجر**.
+
+| Permission | What it opens | Name on the page | Sensitive |
+|---|---|---|---|
+| **Read the design draft**<br/>`mcp:design:read` | Read the design editor draft, page elements, theme files and earlier versions. Not open to every store yet. | قراءة مسودة التصميم | No |
+| **Edit the design draft**<br/>`mcp:design:draft` | Edit texts, links, images, styles, sections, components, store windows, theme files, CSS and JavaScript in the draft only. The app appears to collaborators in the editor; the live store does not change. Not open to every store yet. | تعديل مسودة التصميم | No |
+| **Manage store design**<br/>`mcp:design:write` | Edit the colors, font, theme and its allowed settings. | إدارة تصميم المتجر | No |
+| **Build theme packages**<br/>`mcp:themes:draft` | Create private themes for the store, edit their files, upload their images and fonts, preview them and put them in the theme draft. The live store does not change; the themes appear in the theme library under the app's name. Not open to every store yet. | بناء قوالب خاصة | No |
+| **Manage the home page**<br/>`mcp:layout:write` | Add, edit, delete and reorder home page elements and attach their images. | إدارة الصفحة الرئيسية | No |
+| **Manage pages**<br/>`mcp:pages:write` | Create and edit store pages. | إدارة الصفحات | No |
+| **Read the email design**<br/>`mcp:emails:read` | Read the design of the emails your customers get, their texts and earlier versions, and preview them with sample data. | قراءة تصميم البريد | No |
+| **Edit the email draft**<br/>`mcp:emails:draft` | Edit subjects, texts, colors and blocks in the draft only, and send a test message to your account email. The emails your customers get do not change. | تعديل مسودة البريد | No |
+| **Upload and attach store media**<br/>`mcp:media:manage` | Upload images and requirement documents. Attaching them needs the permission for that action. WhatsApp campaign images may be uploaded to Meta without sending messages. | رفع وربط الوسائط | No |
+| **Publish the store design**<br/>`mcp:design:publish` | Publish the draft to the live store or roll back to the previous design, and change the look of the payment page. Visitors see it immediately. | نشر تصميم المتجر | Yes |
+| **Publish theme packages**<br/>`mcp:themes:publish` | Publish the private theme draft or a saved theme to the live store, schedule it, roll back to the previous theme or return to the RMZ theme. Visitors see it immediately, or at the scheduled time. Not open to every store yet. | نشر القوالب الخاصة | Yes |
+| **Publish the email design**<br/>`mcp:emails:publish` | Publish the email draft. Your customers get the new design from the next message on. | نشر تصميم البريد | Yes |
+| **Delete pages**<br/>`mcp:pages:delete` | Delete store pages, including policy pages. | حذف الصفحات | Yes |
+
+### Store settings
+
+On the approval page: **إعدادات المتجر**.
+
+| Permission | What it opens | Name on the page | Sensitive |
+|---|---|---|---|
+| **Add domains**<br/>`mcp:domains:write` | Connect an external domain to the store. Requires proof of ownership and DNS setup. | إضافة النطاقات | No |
+| **Submit store requirements**<br/>`mcp:requirements:write` | Send information and documents in response to the platform's requirements for review. | تقديم متطلبات المتجر | No |
+| **Mark store notifications as read**<br/>`mcp:notifications:write` | Mark store notifications as read. | تحديد الإشعارات كمقروءة | No |
+| **Set up payment methods**<br/>`mcp:payments:configure` | Turn payment methods that are already set up on or off and edit automatic processing. Does not make payments. Buy-now-pay-later methods are turned on in the dashboard. | إعداد طرق الدفع | Yes |
+| **Manage taxes**<br/>`mcp:tax:write` | Edit the tax registration, the tax rates and whether they apply to new orders. | إدارة الضرائب | Yes |
+| **Edit store details**<br/>`mcp:profile:write` | Edit the store name, description, activity, logo and main link. | تعديل بيانات المتجر | Yes |
+| **Pause the store plan**<br/>`mcp:plan:pause` | Moves the store to the free plan, uses one of its pauses and stops MCP access. The plan can only be resumed from the dashboard. | إيقاف باقة المتجر مؤقتاً | Yes |
+| **Manage store languages and translations**<br/>`mcp:languages:write` | Add, show, hide and remove store languages, and translate products, categories, pages and posts. Visitors see it immediately in shown languages. | إدارة اللغات والترجمة | Yes |
+| **Controls and social links**<br/>`mcp:settings:write` | Edit the store controls, maintenance mode and social links. | خيارات التحكم والتواصل | Yes |
+| **Manage the default domain**<br/>`mcp:domains:configure` | Turn the store's default domain on or off. | إدارة النطاق الافتراضي | Yes |
+| **Delete domains**<br/>`mcp:domains:delete` | Disconnect external domains that are not active from the store. | حذف النطاقات | Yes |
+| **Edit DNS records**<br/>`mcp:domains:dns` | Add and delete domain records. This may affect email and other services on the domain. | تعديل سجلات DNS | Yes |
+| **Set up e-invoicing**<br/>`mcp:zatca:write` | Edit the invoicing identity and start the steps of linking with ZATCA (the Zakat, Tax and Customs Authority). | إعداد الفوترة الإلكترونية | Yes |
+
+### Staff
+
+On the approval page: **الموظفون**.
+
+| Permission | What it opens | Name on the page | Sensitive |
+|---|---|---|---|
+| **Manage staff**<br/>`mcp:staff:write` | Create staff, change their roles, and disable or delete them. An invitation may be sent to the staff member's email. | إدارة الموظفين | Yes |
+| **Manage staff roles**<br/>`mcp:staff:roles` | Create roles, edit their permissions and delete them. Sensitive staff permissions can only be granted in the dashboard. | إدارة أدوار الموظفين | Yes |
+| **Restore staff and reset sign-in**<br/>`mcp:staff:lifecycle` | Restore staff, reset passwords and send sign-in details to the staff member's email. Sending an invitation again also resets the password. | استعادة الموظفين والدخول | Yes |
+
+### Integrations
+
+On the approval page: **الربط والتكاملات**.
+
+| Permission | What it opens | Name on the page | Sensitive |
+|---|---|---|---|
+| **Resend webhooks**<br/>`mcp:webhooks:retry` | Send a recorded delivery again to the address it was first sent to. | إعادة إرسال الويب هوك | No |
+| **Sync products to outside services**<br/>`mcp:integrations:sync` | Send published product data to the Google Merchant account linked to the store. | مزامنة المنتجات الخارجية | No |
+| **Manage store tags**<br/>`mcp:tags:write` | Create, edit and delete meta tags. | إدارة وسوم المتجر | No |
+| **Manage webhooks**<br/>`mcp:webhooks:write` | Create webhooks, edit their destination and events, and delete them. Events may send store data to the chosen destination. | إدارة الويب هوك | Yes |
+| **Manage tracking integrations**<br/>`mcp:integrations:write` | Change tracking IDs and turn on sharing visitor events with analytics providers. | إدارة تكاملات التتبع | Yes |
+| **Rotate webhook keys**<br/>`mcp:webhooks:rotate` | Change the signing keys. The receiving integrations must be updated. | تدوير مفاتيح الويب هوك | Yes |
+| **Manage embedding**<br/>`mcp:embed:write` | Edit the allowed domains, turn embedding on or off and rotate the embed key. | إدارة التضمين | Yes |
+| **Manage FiveM servers**<br/>`mcp:fivem:write` | Create, edit, disable and delete the store's servers without revealing their keys. | إدارة خوادم FiveM | Yes |
+
+## Permissions that need another one
+
+| To do this | You need |
+|---|---|
+| Create a code product | `mcp:products:create` and `mcp:digital:write` |
+| Create a course | `mcp:products:create` and `mcp:courses:write` |
+| Put an uploaded logo or favicon in use | `mcp:media:manage` and `mcp:profile:write` |
+| Put an uploaded VAT certificate in use | `mcp:media:manage` and `mcp:tax:write` |
+| Publish a design after editing it | `mcp:design:draft` and `mcp:design:publish` |
+
+See the tools behind each permission in the [tools reference](/mcp/tools/overview).

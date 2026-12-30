@@ -1,0 +1,90 @@
+---
+title: "MCP troubleshooting"
+description: "Fix problems with connecting an AI app, missing tools, refused changes and expired access."
+---
+
+## The app cannot connect
+
+Check these in order:
+
+1. The address is exactly `https://mcp.rmz.gg/mcp`, with `/mcp` at the end.
+2. The client ID, client secret and API key fields are empty.
+3. The app supports remote MCP servers over HTTP. Some apps support only local servers.
+4. Your browser did not block the window that opens.
+
+## The approval page says it expired
+
+The page waits 10 minutes. Close it and start again from the app. Do not reload an old page.
+
+## I cannot find my store on the approval page
+
+You can connect a store only if:
+
+- You are signed in with the owner's account. A staff account cannot connect. Click **تبديل الحساب** (switch account) to change it.
+- The store is on the **RMZ** or **RMZ+** plan, and the plan is not paused or ended.
+- The store is not restricted.
+
+## The page says the app is not verified
+
+This is normal for every app except Claude. Check that the return address belongs to your app, and approve only if you started the connection.
+
+## The app can read but cannot change anything
+
+| Check | Fix |
+|---|---|
+| The store is on the RMZ plan | Changes need RMZ+. Upgrade, then connect again |
+| You approved reading only | Connect again and allow the permissions you need |
+| You approved before you upgraded | Connect again. The old approval has no change permissions |
+| The app asked for reading only | Some apps request only a few permissions. See below |
+
+Ask the app to call `list_stores`. `access` is `read_only` or `read_and_actions` for each store.
+
+If the approval page offers no change permissions at all, either your account has no store on RMZ+, or the app did not ask for them. In Claude Code, you can set them in `.mcp.json`:
+
+```json
+{
+  "mcpServers": {
+    "rmz": {
+      "type": "http",
+      "url": "https://mcp.rmz.gg/mcp",
+      "oauth": {
+        "scopes": "mcp:read mcp:products:update mcp:orders:fulfill"
+      }
+    }
+  }
+}
+```
+
+In Codex, use `codex mcp login rmz --scopes mcp:read,mcp:products:update`. Always include `mcp:read`. See [Permissions](/mcp/permissions) for the names.
+
+## A tool is missing
+
+The app sees only the tools you allowed. Connect again and allow the permission shown in the [tools reference](/mcp/tools/overview). If you allowed it, refresh the tool list in the app or start a new chat.
+
+## Design or theme tools do not work
+
+The design editor and custom themes are not open to every store yet. Ask the app to use the basic design tools. See [Design a store and build a theme](/mcp/design-and-themes).
+
+## It worked, then it stopped
+
+| What you see | Cause | Fix |
+|---|---|---|
+| `401` or "sign in again" | The connection was removed, or not used for 30 days | Connect again |
+| `consent_expired` | The approval is older than 180 days | Connect again |
+| "Plan includes reading only" | The store left RMZ+ | Upgrade the store |
+| `429` | More than 60 calls in a minute | Wait a minute. Ask for one report instead of many lists |
+
+## A change says "Conflict" or "changed"
+
+Someone or something changed the record first. Ask the app to read it again and repeat the change. See [Safe writes](/mcp/safe-writes).
+
+## The app says it is done, but I see nothing
+
+- Drafts are not live. Ask the app to publish or send if you want that.
+- Queued work takes time. Ask for the operation's state.
+- A new coupon starts disabled, and a new language starts hidden.
+- Check the change in the dashboard. An AI model can report something it did not do.
+
+## The app says a file is too large, or cannot upload
+
+Many chat apps cannot send files to an upload link. Use a command-line app, or upload in the dashboard. See [Upload files](/mcp/uploads).

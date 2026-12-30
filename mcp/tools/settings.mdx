@@ -1,0 +1,228 @@
+---
+title: "Settings, staff and integration tools"
+description: "Tools for payment methods, taxes, domains, languages, staff, webhooks and integrations."
+---
+
+Every tool on this page is a write unless its table says read. Writes need the **RMZ+** plan, `store_id` and `idempotency_key`, so the tables leave those two out. "Arguments" lists required arguments first, then the ones that only some cases need.
+
+## Store settings
+
+### Add domains
+
+`mcp:domains:write`. Connect an external domain to the store. Requires proof of ownership and DNS setup.
+
+| Tool | What it does | Arguments |
+|---|---|---|
+| `add_store_domain` | Queues connecting an external domain. Returns the DNS record to add. Does not buy a domain. | `data.domain` |
+| `sync_store_domain` | Queues a new check of a domain after its DNS changed. | `record_id`, `data.confirm` |
+
+### Submit store requirements
+
+`mcp:requirements:write`. Send information and documents in response to the platform's requirements for review.
+
+| Tool | What it does | Arguments |
+|---|---|---|
+| `submit_store_requirement` | Sends information RMZ asked for. | `record_id`, `data.fields`, `data.confirm` |
+
+### Mark store notifications as read
+
+`mcp:notifications:write`. Mark store notifications as read.
+
+| Tool | What it does | Arguments |
+|---|---|---|
+| `mark_store_notifications_read` | Marks chosen notifications as read. | `data.notification_ids` |
+
+### Set up payment methods
+
+`mcp:payments:configure` · sensitive. Turn payment methods that are already set up on or off and edit automatic processing. Does not make payments. Buy-now-pay-later methods are turned on in the dashboard.
+
+| Tool | What it does | Arguments |
+|---|---|---|
+| `update_payment_method` | Turns a payment method that is set up on or off, or changes automatic processing. Moves no money. Buy-now-pay-later methods are turned on in the dashboard. | `record_id`. Optional: `data.is_enabled`, `data.is_auto_process` |
+
+### Manage taxes
+
+`mcp:tax:write` · sensitive. Edit the tax registration, the tax rates and whether they apply to new orders.
+
+| Tool | What it does | Arguments |
+|---|---|---|
+| `initialize_default_tax_rates` | Adds the default GCC tax rates when the store has none. | `data.confirm` |
+| `remove_vat_certificate` | Removes the VAT certificate from the store. | `data.confirm` |
+| `update_vat_settings` | Changes the VAT registration and how VAT is shown. | Optional: `data.vat_enabled`, `data.tax_registration_number`, `data.show_tax_number_in_footer`, `data.show_tax_certificate_in_footer`, `data.display_prices_including_tax` |
+| `create_tax_rate` | Adds a tax rate for a country. | `data.country_code`, `data.tax_rate`. Optional: `data.is_active` |
+| `update_tax_rate` | Changes a tax rate or turns it on or off. | `record_id`. Optional: `data.tax_rate`, `data.is_active` |
+| `delete_tax_rate` | Deletes a tax rate for future orders. | `record_id`, `data.confirm_delete` |
+
+### Edit store details
+
+`mcp:profile:write` · sensitive. Edit the store name, description, activity, logo and main link.
+
+| Tool | What it does | Arguments |
+|---|---|---|
+| `update_store_profile` | Changes the store name, description, activities or subdomain. A new subdomain changes the store address. | Sometimes required: `data.confirm` (`true`, for a new subdomain). Optional: `data.name`, `data.description`, `data.subdomain`, `data.sbc_id`, `data.activities` |
+
+### Pause the store plan
+
+`mcp:plan:pause` · sensitive. Moves the store to the free plan, uses one of its pauses and stops MCP access. The plan can only be resumed from the dashboard.
+
+| Tool | What it does | Arguments |
+|---|---|---|
+| `pause_store_subscription` | Pauses the store's RMZ plan and moves it to the free plan. MCP stops. Resume only from the dashboard. | `data.confirm`, `data.acknowledge_mcp_access_loss` |
+
+### Manage store languages and translations
+
+`mcp:languages:write` · sensitive. Add, show, hide and remove store languages, and translate products, categories, pages and posts. Visitors see it immediately in shown languages.
+
+| Tool | What it does | Arguments |
+|---|---|---|
+| `update_store_languages` | Adds, shows, hides or removes languages. An added language stays hidden until you show it. | `revision`, `confirm`. Optional: `add`, `show`, `hide`, `remove`, `default`, `automatic` |
+| `update_store_translations` | Saves translations of up to 50 records. Live at once in shown languages. | `resource` (`product`, `category`, `page`, `blog_post`, `store`, `section`, `announcement`), `locale`, `items[]` (`id`, `values`, `opened`) |
+
+### Controls and social links
+
+`mcp:settings:write` · sensitive. Edit the store controls, maintenance mode and social links.
+
+| Tool | What it does | Arguments |
+|---|---|---|
+| `update_store_controls` | Changes store controls, maintenance mode and its message. | Optional: `data.settings.show_out_of_stock_products`, `data.settings.show_product_available_stock`, `data.settings.auto_accept_reviews`, `data.settings.fast_checkout`, `data.settings.show_product_sales_count`, `data.settings.hide_products_review`, `data.settings.hide_rmz_copyright`, `data.settings.hide_share_product`, `data.settings.bnpl_banner_enabled`, `data.settings.currency_selection`, `data.settings.auto_currency`, `data.settings.enable_sitemap`, `data.settings.search_products`, `data.settings.enable_all_products_page` and 7 more |
+| `update_store_contacts` | Replaces the list of social and contact links. | `data.social[]` (`method`, `link`) |
+
+### Manage the default domain
+
+`mcp:domains:configure` · sensitive. Turn the store's default domain on or off.
+
+| Tool | What it does | Arguments |
+|---|---|---|
+| `update_default_domain` | Turns the default store address on or off. Needs an active custom domain to turn it off. | `data.disabled` |
+
+### Delete domains
+
+`mcp:domains:delete` · sensitive. Disconnect external domains that are not active from the store.
+
+| Tool | What it does | Arguments |
+|---|---|---|
+| `delete_store_domain` | Queues disconnecting an external domain. Refuses a domain that is active. | `record_id`, `data.confirm_delete` |
+
+### Edit DNS records
+
+`mcp:domains:dns` · sensitive. Add and delete domain records. This may affect email and other services on the domain.
+
+| Tool | What it does | Arguments |
+|---|---|---|
+| `add_domain_dns_record` | Queues a new DNS record on a domain bought through RMZ. | `record_id`, `data.name`, `data.type` (`A`, `AAAA`, `CNAME`, `MX`, `TXT`), `data.address`, `data.confirm`. Optional: `data.mxpref` |
+| `delete_domain_dns_record` | Queues deleting a DNS record. | `record_id`, `data.name`, `data.type` (`A`, `AAAA`, `CNAME`, `MX`, `TXT`), `data.address`, `data.confirm`. Optional: `data.mxpref` |
+
+### Set up e-invoicing
+
+`mcp:zatca:write` · sensitive. Edit the invoicing identity and start the steps of linking with ZATCA (the Zakat, Tax and Customs Authority).
+
+| Tool | What it does | Arguments |
+|---|---|---|
+| `update_zatca_profile` | Saves the legal details of the store for e-invoicing. | `data.legal_name`, `data.vat_number`, `data.scheme_id`, `data.scheme_value`, `data.building_no`, `data.street`, `data.district`, `data.city`, `data.postal_code`. Optional: `data.additional_no`, `data.region`, `data.industry`, `data.environment` (`sandbox`, `simulation`, `production`) |
+| `advance_zatca_onboarding` | Queues the next e-invoicing step with ZATCA. | `data.step` (`generate_csr`, `compliance_certificate`, `compliance_checks`, `production_certificate`), `data.expected_status` (`draft`, `csr_generated`, `compliance_csid`, `compliance_passed`, `failed`), `data.confirm`. Sometimes required: `data.otp` (for the `compliance_certificate` step) |
+
+## Staff
+
+### Manage staff
+
+`mcp:staff:write` · sensitive. Create staff, change their roles, and disable or delete them. An invitation may be sent to the staff member's email.
+
+| Tool | What it does | Arguments |
+|---|---|---|
+| `create_staff` | Creates a staff member with an existing role and queues an invitation email. A role with sensitive permissions can only be given in the dashboard. | `data.name`, `data.email`, `data.role_id`. Optional: `data.phone`, `data.country_code`, `data.is_active` |
+| `update_staff` | Changes the name, phone, role or state of a staff member. Use the dashboard to change an email or to give a role with sensitive permissions. | `record_id`. Optional: `data.name`, `data.email`, `data.role_id`, `data.phone`, `data.country_code`, `data.is_active` |
+| `delete_staff` | Deletes a staff member and ends their sessions. | `record_id`, `data.confirm_delete` |
+
+### Manage staff roles
+
+`mcp:staff:roles` · sensitive. Create roles, edit their permissions and delete them. Sensitive staff permissions can only be granted in the dashboard.
+
+| Tool | What it does | Arguments |
+|---|---|---|
+| `create_preset_staff_roles` | Creates the ready-made roles when the store has none. | `data.confirm` |
+| `create_staff_role` | Creates a role with chosen permissions. Sensitive ones can only be granted in the dashboard. | `data.name`, `data.permissions` (at least one). Optional: `data.permissions.orders`, `data.permissions.subscriptions`, `data.permissions.products`, `data.permissions.categories`, `data.permissions.coupons`, `data.permissions.reviews`, `data.permissions.customers`, `data.permissions.analytics`, `data.permissions.reports`, `data.permissions.benefits`, `data.permissions.pages`, `data.permissions.settings`, `data.permissions.withdrawals`, `data.permissions.complaints` |
+| `update_staff_role` | Changes a role. New `permissions` end the current sessions of its staff. Sensitive ones can only be granted in the dashboard. | `record_id`. Optional: `data.name`, `data.permissions.orders`, `data.permissions.subscriptions`, `data.permissions.products`, `data.permissions.categories`, `data.permissions.coupons`, `data.permissions.reviews`, `data.permissions.customers`, `data.permissions.analytics`, `data.permissions.reports`, `data.permissions.benefits`, `data.permissions.pages`, `data.permissions.settings`, `data.permissions.withdrawals`, `data.permissions.complaints` |
+| `delete_staff_role` | Deletes a custom role that nobody has. | `record_id`, `data.confirm_delete` |
+
+### Restore staff and reset sign-in
+
+`mcp:staff:lifecycle` · sensitive. Restore staff, reset passwords and send sign-in details to the staff member's email. Sending an invitation again also resets the password.
+
+| Tool | What it does | Arguments |
+|---|---|---|
+| `restore_staff` | Restores a deleted staff member and emails new sign-in details. Refuses staff whose role has sensitive permissions. | `record_id`, `data.confirm_email` |
+| `resend_staff_invitation` | Emails a new invitation with a new password. The old password stops working and current sessions end. | `record_id`, `data.confirm_email` |
+| `reset_staff_password` | Resets a password and emails the staff member. The password is not returned. | `record_id`, `data.confirm_email` |
+
+## Integrations
+
+### Resend webhooks
+
+`mcp:webhooks:retry`. Send a recorded delivery again to the address it was first sent to.
+
+| Tool | What it does | Arguments |
+|---|---|---|
+| `retry_webhook_delivery` | Queues a recorded delivery again, to the address saved on it. Refused if the webhook has a new address now, or if the delivery is older than 7 days. | `data.delivery_id`, `data.confirm` |
+
+### Sync products to outside services
+
+`mcp:integrations:sync`. Send published product data to the Google Merchant account linked to the store.
+
+| Tool | What it does | Arguments |
+|---|---|---|
+| `sync_google_merchant_products` | Sends 1 to 20 published products to the connected Google Merchant account. | `data.product_ids`, `data.confirm_sync` |
+
+### Manage store tags
+
+`mcp:tags:write`. Create, edit and delete meta tags.
+
+| Tool | What it does | Arguments |
+|---|---|---|
+| `create_custom_tag` | Adds a meta tag to the store. No JavaScript or free HTML. | `data.type` (`meta`), `data.name`, `data.content`, `data.position` (`head`, `body_start`, `body_end`). Optional: `data.label`, `data.is_enabled`, `data.sort_order` |
+| `update_custom_tag` | Replaces a meta tag. | `record_id`, `data.type` (`meta`), `data.name`, `data.content`, `data.position` (`head`, `body_start`, `body_end`). Optional: `data.label`, `data.is_enabled`, `data.sort_order` |
+| `delete_custom_tag` | Deletes a meta tag. | `record_id`, `data.confirm_delete` |
+
+### Manage webhooks
+
+`mcp:webhooks:write` · sensitive. Create webhooks, edit their destination and events, and delete them. Events may send store data to the chosen destination.
+
+| Tool | What it does | Arguments |
+|---|---|---|
+| `create_webhook` | Creates a webhook to a public HTTPS address. The signing secret is not returned. | `data.event` (`all`), `data.url`. Optional: `data.name`, `data.tries`, `data.is_enabled` |
+| `update_webhook` | Changes a webhook. | `record_id`. Optional: `data.name`, `data.event` (`all`), `data.url`, `data.tries`, `data.is_enabled` |
+| `delete_webhook` | Deletes a webhook. | `record_id`, `data.confirm_delete` |
+
+### Manage tracking integrations
+
+`mcp:integrations:write` · sensitive. Change tracking IDs and turn on sharing visitor events with analytics providers.
+
+| Tool | What it does | Arguments |
+|---|---|---|
+| `sync_tracking_integration` | Changes one tracking integration with its public ID. | `data.type` (`gtag`, `facebook_pixel`, `tiktok_pixel`, `snap_pixel`, `google_ads`), `data.identifier`, `data.is_enabled`. Sometimes required: `data.conversion_label` (for `google_ads` only) |
+
+### Rotate webhook keys
+
+`mcp:webhooks:rotate` · sensitive. Change the signing keys. The receiving integrations must be updated.
+
+| Tool | What it does | Arguments |
+|---|---|---|
+| `rotate_webhook_key` | Changes the signing key. The old one stops at once and the new one is not returned. | `record_id`, `data.confirm_rotate` |
+
+### Manage embedding
+
+`mcp:embed:write` · sensitive. Edit the allowed domains, turn embedding on or off and rotate the embed key.
+
+| Tool | What it does | Arguments |
+|---|---|---|
+| `update_embed_settings` | Turns embedding on or off and sets the allowed websites. | Optional: `data.is_enabled`, `data.allowed_origins`, `data.allow_all_origins` |
+| `rotate_embed_key` | Changes the public embed key. | `data.confirm_rotate` |
+
+### Manage FiveM servers
+
+`mcp:fivem:write` · sensitive. Create, edit, disable and delete the store's servers without revealing their keys.
+
+| Tool | What it does | Arguments |
+|---|---|---|
+| `create_fivem_server` | Creates a FiveM server. Three per store at most. Its key is not returned. | `data.name`. Optional: `data.ip_address` |
+| `update_fivem_server` | Changes a server's name, IP limit or state. | `record_id`. Optional: `data.name`, `data.ip_address`, `data.is_active` |
+| `delete_fivem_server` | Deletes a server that has no commands waiting or not confirmed yet. | `record_id`, `data.confirm_delete` |
