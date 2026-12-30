@@ -12,19 +12,24 @@ description: "All 13 webhook events, when RMZ sends each one, and a real payload
 | `order.created` | An order was placed |
 | `order.status.changed` | An order moved to another status |
 | `subscription.created` | A subscription started |
-| `subscription.activated` | A trial that was already paid for moved to its paid period |
+| `subscription.activated` | A trial that was already paid for moved to its paid period, or a refund or cancellation was undone and the subscription is active again |
 | `subscription.renewed` | A new period started, after an automatic charge or a payment the customer made. Also sent when a free trial ends and the first charge succeeds |
 | `subscription.renewal_failed` | A renewal charge failed, and RMZ will try again |
-| `subscription.past_due` | A renewal is due and not paid |
-| `subscription.expired` | The third charge failed, so the subscription ended |
+| `subscription.past_due` | A renewal is due and not paid. Also sent when an undone refund or cancellation gives back a subscription that was past due |
+| `subscription.expired` | The subscription ended: the third charge failed, nothing renewed it, or a refund or canceled order took its last paid time |
 | `subscription.canceled` | The subscription was canceled, or its automatic renewal was stopped |
-| `subscription.updated` | The period was extended |
+| `subscription.updated` | The period was extended, or an undone refund or cancellation gave back a trial |
 | `subscription.resumed` | A canceled subscription was resumed before its period ended |
 | `subscription.paused` | The subscription was paused |
 | `subscription.unpaused` | A paused subscription continues |
 
 <Warning>
-  A refund or a canceled order can end a subscription too. Then you may get only the order's `order.status.changed`, with status `5` or `6`. Close the access on those statuses as well, and when `current_period_end` passes with no renewal, or check with [Look up subscriptions](/merchant-api/subscriptions/lookup-subscriptions).
+  A refund or a canceled order can end a subscription too. You get `order.status.changed` with status `6` or `5` first. For a card refund, `subscription.expired` follows only once the bank approves it.
+
+  - If the customer still has time paid by another order, `subscription.activated` follows the order's event: seconds later, or once the bank approves a card refund. Open the access again then.
+  - If the bank declines the refund, or you reopen the order, you get `subscription.activated`, `subscription.past_due`, or `subscription.updated` for a trial.
+
+  An event can still be lost if your server is down for all its attempts. When it matters, check with [Look up subscriptions](/merchant-api/subscriptions/lookup-subscriptions).
 </Warning>
 
 A webhook set to all events also gets events RMZ adds later. Answer `2xx` to an event you don't know, and ignore it.
@@ -320,9 +325,9 @@ A subscription started: a customer bought a plan. `status` is `active`, or `tria
 
 ### subscription.activated
 
-A trial that was already paid for moved to its paid period.
+A trial that was already paid for moved to its paid period, or a declined refund or a reopened order made the subscription active again. Open the access.
 
-You rarely get this event. When a free trial ends and RMZ charges the card, you get [`subscription.renewed`](#subscription-renewed).
+You rarely get this event for a trial. When a free trial ends and RMZ charges the card, you get [`subscription.renewed`](#subscription-renewed).
 
 ```json
 {
@@ -442,7 +447,7 @@ RMZ tries again 1 day after the first failure, then 2 days after the second. If 
 
 ### subscription.past_due
 
-A renewal is due and not paid. Sent once, with the first failure, not with every attempt.
+A renewal is due and not paid. Sent once, with the first failure, not with every attempt. Also sent when a declined refund or a reopened order gives back a subscription that was past due.
 
 ```json
 {
@@ -479,7 +484,14 @@ You can also get it without `subscription.renewal_failed`, when the period ends 
 
 ### subscription.expired
 
-The third charge failed, so the subscription ended. End the access.
+The subscription ended. End the access. It is sent when:
+
+- the third charge failed
+- the period or free trial ended and there is no saved card to renew it
+- the final day of a cancellation set for the end of the period came
+- a refund or a canceled order took the last paid time
+
+An event that is no longer true when it is sent, such as when the customer renewed first, is not sent.
 
 ```json
 {
@@ -557,7 +569,7 @@ The subscription was canceled, or its automatic renewal was stopped.
 | `behavior` | string | `end_of_period` or `immediate` |
 
 <Warning>
-  Look at `behavior` before you end the access. With `end_of_period` the customer paid until `effective_date`: `status` does not change, so it is usually still `active`, and `auto_renew` is `false`. Usually no event comes on that date, so end the access yourself. In some cases you get this event a second time, with `behavior: "immediate"` and `canceled_by: "system_scheduled"`.
+  Look at `behavior` before you end the access. With `end_of_period` the customer paid until `effective_date`: `status` does not change, so it is usually still `active`, and `auto_renew` is `false`. On that date you get one more event: `subscription.expired`, or this one again with `behavior: "immediate"` and `canceled_by: "system_scheduled"`. End the access on either.
 </Warning>
 
 An immediate cancellation:
@@ -600,7 +612,7 @@ An immediate cancellation:
 
 ### subscription.updated
 
-You extended the period with the [extend endpoint](/merchant-api/subscriptions/extend-subscription).
+You extended the period with the [extend endpoint](/merchant-api/subscriptions/extend-subscription). Also sent, without the extra fields, when a declined refund or a reopened order gives back a subscription that is still on trial.
 
 ```json
 {

@@ -204,18 +204,18 @@ createServer(async (request, response) => {
 | Event | When it is sent |
 |-------|-----------------|
 | `subscription.created` | A customer bought a subscription |
-| `subscription.activated` | A trial that was already paid for moved to its paid period. A trial that is charged when it ends sends `subscription.renewed` instead |
+| `subscription.activated` | A trial that was already paid for moved to its paid period, or a declined refund or a reopened order gave the subscription back. A trial that is charged when it ends sends `subscription.renewed` instead |
 | `subscription.renewed` | A renewal was paid. `current_period_end` has the new date |
 | `subscription.renewal_failed` | The first or second charge failed. Adds `attempt_number`, `failure_reason` and `next_retry_at` |
 | `subscription.past_due` | The first charge failed, right after `subscription.renewal_failed` |
-| `subscription.expired` | The third charge failed |
+| `subscription.expired` | The subscription ended: the third charge failed, nothing renewed it, or a refund or canceled order took the last paid time |
 | `subscription.canceled` | The subscription was canceled, now or for the end of the period. Adds `behavior`, `effective_date` and `canceled_by` |
 | `subscription.resumed` | The customer resumed a canceled subscription |
 | `subscription.paused`, `subscription.unpaused` | The subscription was put on hold or restarted |
 | `subscription.updated` | You extended the subscription. Adds `extended_days` and `new_end_date` |
 
 <Warning>
-  A subscription or free trial that ends because it has no saved card usually sends no webhook, and usually neither does the final day of a cancellation set for the end of the period. Do not wait for an event to close access. Store `current_period_end`, or check with the lookup endpoint.
+  Do not depend on events alone to close access, since your server can miss one. Store `current_period_end` as well, or check with the lookup endpoint.
 </Warning>
 
 A `subscription.canceled` event with `behavior` set to `end_of_period` does not mean access has ended. Keep it open until `effective_date`.
