@@ -50,6 +50,23 @@ A store can have up to 50 webhooks. Each one has its own key and its own events.
 - With `https`, your certificate must be valid.
 - Enter the final address. A redirect can turn the `POST` into a `GET` without a body.
 
+## Allow RMZ in your firewall
+
+RMZ sends every webhook from a fixed IP address. That includes retries and events you send again. If a firewall protects your server, allow incoming requests from both addresses:
+
+```text
+18.194.83.62
+51.102.0.242
+```
+
+RMZ sends from the first one. The second is a spare that RMZ can switch to without notice, so allow both now.
+
+<Warning>
+  An IP address doesn't prove that a request is about your store: webhooks for every RMZ store come from the same addresses. Always [verify the signature](/webhooks/signature-verification) too.
+</Warning>
+
+You can copy the list from your dashboard, under **Settings > API & webhooks**. These addresses are only for webhooks. Don't use them to reach the RMZ APIs.
+
 ## What you receive
 
 ```http

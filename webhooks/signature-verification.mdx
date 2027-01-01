@@ -5,6 +5,8 @@ description: "Make sure a webhook request came from RMZ, with samples you can co
 
 Anyone who learns your address can send it a request. The `Signature` header proves that a request came from RMZ and that nobody changed it.
 
+The sender's [IP address](/webhooks/overview#allow-rmz-in-your-firewall) is not enough on its own, because all RMZ stores share the same addresses.
+
 Signing is on for new webhooks. If you turned it off, requests have no `Signature` header, and your server can't tell who sent them.
 
 ## How it works

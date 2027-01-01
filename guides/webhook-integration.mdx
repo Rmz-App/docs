@@ -293,7 +293,7 @@ Webhooks never carry codes or license keys. If your server needs them, call [Get
 | You see | Check |
 |---------|-------|
 | Status code `401` | The key on your server. Each webhook has its own, and renewing it replaces the old one at once. |
-| Status code `0` | Your server didn't answer: the address, the certificate, a firewall, or an answer slower than 3 seconds |
+| Status code `0` | Your server didn't answer: the address, the certificate, a firewall that doesn't [allow the RMZ addresses](/webhooks/overview#allow-rmz-in-your-firewall), or an answer slower than 3 seconds |
 | Status code `404` or `405` | The path, and that it accepts `POST` |
 | Status code `419` | Your framework's CSRF check. Leave the webhook path out of it. |
 | Nothing in the log | The webhook is on, and it has this event |

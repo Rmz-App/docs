@@ -58,7 +58,7 @@ Events can arrive out of order, because a failed one is tried later. Don't assum
 | Failed | Every attempt so far failed |
 | Sending | Not sent yet, or waiting for an answer |
 
-Open a delivery to see the payload, the headers, the status code and how long it took. A status code of `0` means your server gave no answer at all. What your server wrote in its answer is not shown, so log it on your side.
+Open a delivery to see the payload, the headers, the status code and how long it took. A status code of `0` means your server gave no answer at all. If you use a firewall, check that it [allows the RMZ addresses](/webhooks/overview#allow-rmz-in-your-firewall). What your server wrote in its answer is not shown, so log it on your side.
 
 ## Send again
 
@@ -79,6 +79,7 @@ The webhook must be on. You can resend up to 30 deliveries a minute from the log
 ## Checklist
 
 - [Verify the signature](/webhooks/signature-verification) on every request.
+- [Allow the RMZ addresses](/webhooks/overview#allow-rmz-in-your-firewall) if your server is behind a firewall.
 - Answer `2xx` within 3 seconds.
 - Skip an `event_id` you already handled.
 - Answer `2xx` to events you don't use.
